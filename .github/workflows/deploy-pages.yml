@@ -1,0 +1,46 @@
+name: Deploy game to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Collect the hosted web build (Yes, Your Grace! 1.0.0)
+        run: |
+          set -euo pipefail
+          BASE="https://realmbreakers-1c4qyq.freebuff.site"
+          mkdir -p _site
+          for f in index.html index.js index.wasm index.pck index.png index.audio.worklet.js index.audio.position.worklet.js; do
+            curl -fsSL --retry 5 --retry-delay 3 "$BASE/$f" -o "_site/$f"
+          done
+          ls -la _site
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
