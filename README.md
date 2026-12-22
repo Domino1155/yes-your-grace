@@ -17,7 +17,7 @@ No install is needed. The first click starts the audio.
 3. Press **COPY LINK** and send the invite link (or the 6-character room code) to your friends (1-4 players).
 4. Friends open the link, press ENTER and join the party. Pick heroes and press **READY UP**; the host presses **START MISSION**.
 
-Online rooms run the full Mission 1 "Bandit Territory" (`m1_bandit_territory`: 12 sections, 18 waves, 4 civilians, 14 containers, boss Rusk). The online HUD shows a boss bar when a boss is alive. Solo Mission 1 (all five heroes) and the Combat Arena run on all three links.
+Online rooms run the full Mission 1 "Bandit Territory" (`m1_bandit_territory`: 12 sections, 18 waves, 4 civilians, 14 containers, boss Rusk). The online HUD is compact: a top-left hero panel (HP, mana, stamina, potions, ability state), up to three small teammate tabs with name and HP bar only, one buff line under them, the mission panel, a net pill, and centred toasts and control hints; the boss bar appears when a boss is alive. There is no second hero tab at the bottom of the screen. Solo Mission 1 (all five heroes) and the Combat Arena run on all three links.
 
 **Story cutscenes:** each level can start with a short story video, set in `shared/data/missions.json` under `missions[].cutscene`. Mission 1 plays a 51.5 s skippable intro video (`client/assets/video/mission_1_intro.ogv`, Ogg Theora, 640 x 360, 15 fps, about 4.3 MB) before the level starts, solo and in online co-op: it shows Eldoria, the King in his throne hall, the dragon Drakmor, the bandits on the northern road, the heroes, the Ashen Crown insignia and the title card. Any key, mouse click or gamepad button skips it.
 
