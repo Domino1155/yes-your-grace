@@ -20,3 +20,7 @@ server/.certs/
 
 # Generated static site payload (node site/build_site.mjs)
 site/public/
+
+# Release archive and its staging parts (uploaded as release assets)
+dist/
+site-data/public/
