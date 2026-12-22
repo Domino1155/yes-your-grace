@@ -1,0 +1,22 @@
+# Dependencies and build output
+node_modules/
+server/dist/
+client/build/
+client/.godot/
+client/data/
+*.log
+
+# Local secrets and certificates
+.env
+server/.certs/
+*.pem
+*.key
+*.crt
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/
+
+# Generated static site payload (node site/build_site.mjs)
+site/public/
