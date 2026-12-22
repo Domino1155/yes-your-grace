@@ -23,7 +23,7 @@ jobs:
       - name: Collect the hosted web build (Yes, Your Grace! 1.0.0)
         run: |
           set -euo pipefail
-          BASE="https://realmbreakers-1c4qyq.freebuff.site"
+          BASE="https://yes-your-grace-4k28nh.freebuff.site"
           mkdir -p _site
           for f in index.html index.js index.wasm index.pck index.png index.audio.worklet.js index.audio.position.worklet.js; do
             curl -fsSL --retry 5 --retry-delay 3 "$BASE/$f" -o "_site/$f"
