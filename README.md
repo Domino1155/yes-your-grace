@@ -6,7 +6,7 @@ A 1-4 player co-operative 2D side-scrolling run-and-gun for the browser. Built w
 
 - **Play with friends (one browser link, online co-op included):** https://yes-your-grace-coop.fly.dev/
 - **Solo page (GitHub Pages):** https://domino1155.github.io/yes-your-grace/
-- **Mirror (Freebuff site):** https://realmbreakers-1c4qyq.freebuff.site/
+- **Mirror (Freebuff site):** https://yes-your-grace-4k28nh.freebuff.site/
 
 No install is needed. The first click starts the audio.
 
