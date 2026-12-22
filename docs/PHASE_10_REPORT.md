@@ -7,14 +7,15 @@
 | Hosted release (production) | https://realmbreakers-1c4qyq.freebuff.site/ |
 | GitHub Pages | https://domino1155.github.io/yes-your-grace/ |
 | Hosted preview | https://realmbreakers-1c4qyq-preview.freebuff.site/ |
+| Online co-op (one link, game page + server) | https://yes-your-grace-coop.fly.dev/ |
 | Evidence folder | `docs/evidence/` (in the v1.0.0 release archive; browser results JSON, bot JSON, screenshots, party JSON) |
-| Status | delivered for approval; **not** declared finished; the online (Node/WSS) backend is **not** hosted (see §9.3) |
+| Status | delivered for approval; **not** declared finished; online co-op is hosted on Fly.io and was checked with two players in Chromium (§10); see §12 for what is not verified |
 
 ---
 
 ## 1. Result in one sentence
 
-The browser build 1.0.0 is exported, hosted over HTTPS and published, and the hosted page was tested in Chromium (loading, menu, solo Mission 1 start, input, movement, pause, ambience/music state). The online multiplayer backend, the remaining browsers and human play-tests are not verified here and are listed in §12.
+The browser build 1.0.0 is exported, hosted over HTTPS and published, and the hosted page was tested in Chromium (loading, menu, solo Mission 1 start, input, movement, pause, ambience/music state). Online co-op is hosted as one Fly.io app (`https://yes-your-grace-coop.fly.dev/`) and was checked there with two browser clients (create party, invite-link join, lobby, START MISSION, movement sync). The remaining browsers, 3–4 player sessions, a full hosted 4-wave clear and human play-tests are not verified here and are listed in §12.
 
 ---
 
@@ -32,6 +33,7 @@ Only verified problems were fixed. No system was rewritten.
 | `client/src/app.gd`, `client/project.godot` | VERSION 1.0.0, PHASE 10 | Release marker. |
 | `client/export_presets.cfg` | `html/head_include`: inline favicon + meta description | Removed the only 404 (`/favicon.ico`) from the browser console. |
 | `site/worker.mjs` | `/healthz` JSON (`ok`, `service`, `release`, `serverTime`), try/catch error logging, JSON 500 | Basic monitoring and error logging for the static host. |
+| `Dockerfile`, `.dockerignore`, `fly.toml` (new, added with the Fly.io deployment) | One Fly.io app serves the game page (`client/build/web`) and the co-op server (`/ws`: WebSocket protocol v2, `/healthz`), with the `coop_data` volume for profiles | One-link online co-op with no local Node setup and no `?ws=` parameter. |
 | `tests/phase10.test.mjs` (new, 7 tests), `tests/rules.test.mjs`, `tools/test_phase3.gd`, `tools/test_combat.gd`, `tools/test_phase9.gd` | New Phase 10 tests; expected values updated for jump and hero stats | Test coverage of the fixes. |
 | `tools/playthrough_phase10.gd` (new), `tools/balance_party.mjs` (new) | Solo Mission 1 bot (any hero, JSON evidence) and 2–4 player bot driver for the server simulation | QA tooling. Not shipped in the game. |
 
@@ -46,10 +48,10 @@ Only verified problems were fixed. No system was rewritten.
 | 3 | Party scaling 1/2/3/4 (1.0/1.6/2.2/2.8), no damage scaling, boss HP independent | Implemented and covered by tests (§6). Encounter composition and quantity unchanged. |
 | 4 | Boss testing | Attacks, telegraphs, enraged phase, death, Mission Success covered by automated tests and bot fights (§7). Boss cannot get stuck: arena walls + 45-min bot runs never lost the boss. |
 | 5 | Mission testing with every hero, solo, 2, 3, 4 players; 15–20 min; civilians and loot | Solo bots: 3/5 complete in 8.3–15.7 min; 2/5 fail (melee). 2–4 player bots fail the full encounter in the server simulation; boss-only fights pass (§8). |
-| 6 | Multiplayer testing (party, codes, joins, select, ready, launch, movement, combat, revives, potions, loot, disconnects, completion, Next Mission, failure) | Server tests 91/91, stress 2/2, client↔server integration 30/30 against a local server; **not** played from the hosted site (§9). |
+| 6 | Multiplayer testing (party, codes, joins, select, ready, launch, movement, combat, revives, potions, loot, disconnects, completion, Next Mission, failure) | Server tests 91/91, stress 2/2, client↔server integration 30/30 against a local server; plus a two-player browser check on the hosted Fly.io link (create party, invite-link join, ready, START MISSION, movement; §10). Not verified: 3–4 players, a full mission on the hosted link (§9). |
 | 7 | Browser compatibility | Hosted production build tested in Chromium only. Firefox, Edge and Safari are not available here (§10). |
 | 8 | Performance | Measured on the hosted build. Menu 60 fps; mission 13 fps at 1280×720 on the Cloud browser's virtual Intel UHD graphics adapter. No optimisation was applied because no single code hot spot was identified and the frame cost follows pixel count (§11). |
-| 9 | Deployment | Production Web export (1.0.0) exported, hosted on HTTPS, published. WSS backend, database and server hosting are **not** deployed (§12.1). |
+| 9 | Deployment | Production Web export (1.0.0) exported, hosted on HTTPS, published. The game page and the Node/WSS backend are deployed together on Fly.io (`https://yes-your-grace-coop.fly.dev/`, §12.1); no database (JSON profile file on a Fly volume). |
 | 10 | Final report | This document. |
 
 ---
@@ -110,6 +112,7 @@ Before the Healer change the Healer bot needed 20.98 min and 130 deaths. With 14
 
 ---
 
+
 ## 7. Boss testing (Rusk)
 
 Automated (existing Phase 6/7 suites, `tests/rules.test.mjs`, `tools/balance_party.mjs --bossOnly=true`, solo bot logs):
@@ -162,12 +165,12 @@ Evidence: `docs/evidence/phase-10-party-2p-boss.json`, `-3p-boss.json`, `-4p-bos
 - Client ↔ server integration: `tools/test_mp_client.gd` against the local server (port 3100, `ws://127.0.0.1:3100/ws`) → **30 passed, 0 failed**. Covers party creation, room code join, character selection, ready states, mission launch, movement, combat events, revives, potions, loot, disconnect/reconnect, mission completion, Next Mission and mission failure.
 
 ### 9.2 Not verified
-- Multiplayer was **not** played from the hosted site (§9.3).
+- Hosted online play was checked with two players in the browser on the Fly.io link (§10). Not checked: 3–4 players, a full 4-wave clear to Mission Complete, a normal home-network test, and the static sites connected with `?ws=` (§9.3).
 - Human 2–4 player sessions were not run; party results are bot simulations only.
 - The online room still runs the short slice `m1_forest_road_slice` (2600 px, 4 waves, 9 spawns, no boss), not the full Mission 1. `client/src/mission/mp_mission.gd` has no boss bar or cinematic. Not changed in Phase 10 (would be a rewrite).
 
-### 9.3 Why the hosted site has no online mode
-The production site is a static Worker hosting (HTML + wasm + pck). Online play needs the Node.js 24 server with WebSocket (`wss://`). No Node/WSS hosting was available in this environment (the available hosting runs static Workers only; realtime would need Freebuff authentication). So the online backend, its database (`PROFILE_STORE` JSON on the server; PostgreSQL was the roadmap target and is **not** set up) and the `wss://` endpoint are **not deployed**. See §12.1 for the hosting requirements.
+### 9.3 Why the static sites have no online mode
+The production site and GitHub Pages are static hosting (HTML + wasm + pck). Online play needs the Node.js 24 server with WebSocket (`wss://`). The static sites stay files-only. Online play is hosted on a separate Fly.io app (`yes-your-grace-coop`) that serves both the game page at `/` and `/ws` over WSS (§12.1); the game page connects to `/ws` on its own origin, so players need only the one link. PostgreSQL is still **not** set up: profiles are a JSON file on the Fly volume.
 
 ---
 
@@ -178,9 +181,9 @@ The production site is a static Worker hosting (HTML + wasm + pck). Online play 
 | Chromium (Chrome/15x, Windows 10 x64, Cloud browser via Playwright, 8 cores, WebGL 2 on ANGLE / Intel UHD virtual adapter) | **Tested** on the hosted production build, see below |
 | Firefox (desktop) | **Not tested** — not installed here |
 | Microsoft Edge | **Not tested** — not installed here; same Chromium engine as tested |
-| Safari (macOS / iOS) | **Not tested** — not available here |
+| Safari (macOS / iOS) | **Not tested** — not installed here; same Chromium engine as tested |
 
-Hosted production build checks (`https://realmbreakers-1c4qyq.freebuff.site/`, final deploy `p10prod-20261222-0521`, `published: true`):
+Hosted production build checks (`https://realmbreakers-1c4qyq.freebuff.site/`, final deploy `p10prod-20261222-0832`, `published: true`):
 - **Loading**: reload → ready in 2.86 s; `index.js` 103 ms (zstd), `index.wasm` 748 ms / 9.2 MB transfer (zstd 3.3:1 from 32.0 MB), `index.pck` 5.56 MB (from a 5,557,708-byte payload); secure context `true`; service worker registered. `GET /healthz` → `{"ok":true,"service":"realmbreakers-site","release":"1.0.0"}`.
 - **Version**: 1.0.0, phase 10.
 - **Menu**: real click on ENTER THE HALL → main menu, menu music playing, audio unlocked (1 gesture).
@@ -196,6 +199,12 @@ Hosted production build checks (`https://realmbreakers-1c4qyq.freebuff.site/`, f
 - **Window sizes**: 1280×720, 960×540, 640×360 in Phase 10; 1024×768, 1600×500, 600×800 were verified in Phase 9.
 
 GitHub Pages copy (`https://domino1155.github.io/yes-your-grace/`): the same build (index 5,455 bytes, pck 5,557,708 bytes, wasm 32,012,415 bytes as `application/wasm`) was loaded in Chromium after deploy: version 1.0.0, phase 10, secure context, ENTER → menu with music, solo Archer mission starts, hold `D` 1.8 s → camera moved 282 px, shots fired (`bow_shot`), 12 fps on the same virtual adapter.
+
+Fly.io single-app deployment (`https://yes-your-grace-coop.fly.dev/`, app `yes-your-grace-coop`, one `shared-cpu-1x` 512 MB Machine `4d891d2dea93e8` in `iad`, volume `coop_data` 1 GB, deployed 2026-12-22 with `fly deploy --ha=false --remote-only`):
+- **curl**: `/healthz` 200; `/` 200 (5,455 bytes, `text/html`); `index.js` 200 (282,807 bytes); `index.wasm` 200 (32,012,415 bytes, `application/wasm`); `index.pck` 200; `/?room=ABC123` 200. SHA-256 of `index.html`, `index.js`, `index.wasm`, `index.pck` matches the local `client/build/web` build (`2d64623c…`, `c430d0e8…`, `ff9a6dd1…`, `1f7fc6f4…`).
+- **Browser (Chromium, two separate browser contexts = two players, both on the hosted link)**: page loads (version 1.0.0, phase 10) → ENTER → MULTIPLAYER → CREATE PARTY → lobby shows room code `HDT7UA`, invite link `https://yes-your-grace-coop.fly.dev/?room=HDT7UA`, "ONLINE - PING 123 MS - SERVER AUTHORITATIVE", host `HERO5399` (Archer). The second context opens the invite link → ENTER → joins the same lobby automatically as `HERO4926` (Templar); the host lobby then shows 2 / 4 players. Both press READY UP; the host presses START MISSION → both clients switch to `mp_mission` within 1.4 s. Both show "BANDIT TERRITORY — WAVES 0/4" with both players (Archer 90/90 HP, Templar 170/170 HP) at the same positions. The guest holds `D` for 1.2 s → its x changes 142 → 402 and the host shows the same new position. No console errors.
+- **Server log**: `Room created` (`HDT7UA`), `Player joined room`, `Mission started`, then `Player disconnected` on close.
+- **Not tested on the hosted link**: 3–4 players, a full 4-wave clear to Mission Complete, play from a normal home network (both clients ran in the Cloud browser), Firefox / Edge / Safari, and the static copies connected with `?ws=`.
 
 Full data: [phase-10-browser-results.json](evidence/phase-10-browser-results.json).
 
@@ -221,28 +230,29 @@ Full data: [phase-10-browser-results.json](evidence/phase-10-browser-results.jso
 ## 12. Deployment, hosting and known limits
 
 ### 12.1 What is deployed
-- **GitHub Pages (primary page):** `https://domino1155.github.io/yes-your-grace/` — built by `.github/workflows/deploy-pages.yml` from the hosted build; HTTPS enforced. Repository: `https://github.com/Domino1155/yes-your-grace`. Release `v1.0.0` has the complete project archive (`yes-your-grace-1.0.0-complete.zip`, 63,356,211 bytes).
-- **Static site** (Worker hosting, HTTPS): `https://realmbreakers-1c4qyq.freebuff.site/` — environment `production`, `published: true`, deployed `2026-12-22T05:21:04Z` (request `p10prod-20261222-0521`); publish request `p10pub-20261222-0516`.
+- **Fly.io single app (game page + co-op server, online play):** `https://yes-your-grace-coop.fly.dev/` — app `yes-your-grace-coop`, region `iad`, one Machine `4d891d2dea93e8` (`shared-cpu-1x`, 512 MB), volume `coop_data` (1 GB) mounted at `/data` for `PROFILE_STORE=/data/profiles.json`, `min_machines_running = 1`, `auto_stop_machines = "off"`, `force_https = true`, health check `GET /healthz` every 30 s. Image built remotely from the project root (`Dockerfile` multi-stage `node:24-slim`, `.dockerignore`, `fly.toml`). `[env]`: `POC_STATIC_DIR=/app/client/build/web` (server serves the game page at `/`), `DATA_DIR=/app/shared/data`, `ALLOWED_ORIGINS` = `https://yes-your-grace-coop.fly.dev,https://domino1155.github.io,https://realmbreakers-1c4qyq.freebuff.site,https://realmbreakers-1c4qyq-preview.freebuff.site`. Same-origin WebSocket `/ws` (protocol `realmbreakers.v2`). Deployed 2026-12-22; `fly deploy --ha=false --remote-only`, `fly scale count 1`. The Fly.io free plan needs a payment card.
+- **GitHub Pages (primary page):** `https://domino1155.github.io/yes-your-grace/` — built by `.github/workflows/deploy-pages.yml` from the hosted build; HTTPS enforced. Repository: `https://github.com/Domino1155/yes-your-grace`. Last deploy: workflow run `51011213055` (`workflow_dispatch`), completed `2026-12-22T08:30:51Z`, same 1.0.0 build. Release `v1.0.0` has the complete project archive (`yes-your-grace-1.0.0-complete.zip`, 63,356,211 bytes).
+- **Static site** (Worker hosting, HTTPS): `https://realmbreakers-1c4qyq.freebuff.site/` — environment `production`, `published: true`, deployed `2026-12-22T08:29:57Z` (request `p10prod-20261222-0832`; same 1.0.0 build as `p10prod-20261222-0521`); publish request `p10pub-20261222-0516`. Preview environment `https://realmbreakers-1c4qyq-preview.freebuff.site/`: `published: true`, deployed `2026-12-22T08:29:45Z` (request `p10prev-20261222-0832`).
 - Files: `index.html` (5.4 KB), `index.js` (283 KB), `index.wasm` split into 2 chunks (32.0 MB), `index.pck` (5.56 MB), load image, audio worklets. `deploy.json` + `site/public/` built by `node site/build_site.mjs`.
-- **Health/monitoring**: `GET /healthz` returns JSON with `ok`, `service`, `release`, `serverTime` (Worker hosting); Worker errors are caught, logged with `console.error` and returned as JSON 500; Cloudflare Web Analytics beacon is active on the site.
-- **HTTPS**: automatic on both hosts. **WSS**: not deployed (no backend hosted).
+- **Health/monitoring**: `GET /healthz` returns JSON with `ok`, `service`, `release`, `serverTime` (Worker hosting) and the Node server's health JSON on Fly.io; Worker errors are caught, logged with `console.error` and returned as JSON 500; Cloudflare Web Analytics beacon is active on the static site. Fly.io HTTP check polls `/healthz` every 30 s.
+- **HTTPS**: automatic on all three hosts. **WSS**: `wss://yes-your-grace-coop.fly.dev/ws` (the Fly.io page uses it automatically; the static copies can use it with `?ws=wss://yes-your-grace-coop.fly.dev/ws`).
 
-### 12.2 Not deployed (hosting requirements for online play)
+### 12.2 Hosting requirements for online play (now deployed on Fly.io)
 | Item | Requirement |
 | --- | --- |
-| Multiplayer backend | Node.js 24 host (long-running process or container) with outbound WebSocket, e.g. Fly.io / Render / Railway / a VPS. Build: `cd server && npm ci && npm run build`, start: `node dist/server/src/index.js`. |
-| Environment | `PORT` (host-provided), `ALLOWED_ORIGINS=https://domino1155.github.io,https://realmbreakers-1c4qyq.freebuff.site`, TLS terminated by the host (client uses `wss://<host>/ws`), `PROFILE_STORE=<path or volume for profiles.json>`, `LOG_LEVEL=info`. |
-| Database | Not set up. The server currently stores profiles in a JSON file (`PROFILE_STORE`); the roadmap target PostgreSQL is not implemented or deployed. |
-| Client switch | Set the server address in the client's network settings / launch config to `wss://<host>/ws` and re-export. |
-| Error logging / monitoring | Node server: `LOG_LEVEL=info` logs + `/healthz` on the server; host log drain optional. |
+| Multiplayer backend | Node.js 24 host (long-running process or container) with outbound WebSocket. **Implemented:** Fly.io app `yes-your-grace-coop` (see §12.1), built from `Dockerfile`. Manual: `cd server && npm ci && npm run build`, start: `node dist/server/src/index.js`. |
+| Environment | Set in `fly.toml` `[env]`: `HOST`, `PORT` (8080), `ALLOWED_ORIGINS`, `POC_STATIC_DIR`, `DATA_DIR`, `PROFILE_STORE=/data/profiles.json`, `LOG_LEVEL=info`. TLS is terminated by Fly.io; the client uses `wss://<host>/ws`. |
+| Database | Not set up. The server stores profiles in a JSON file on the Fly.io volume (`PROFILE_STORE`); the roadmap target PostgreSQL is not implemented or deployed. |
+| Client switch | Not needed on the Fly.io page: the web client connects to `/ws` on its own origin when `?ws=` is absent, and the invite link is `origin + pathname + '?room=CODE'`. Other copies connect with `?ws=wss://yes-your-grace-coop.fly.dev/ws`. |
+| Error logging / monitoring | Node server: `LOG_LEVEL=info` logs (`fly logs`) + `/healthz` health check; host log drain optional. |
 
-The exact backend section is also in `README.md` (server commands) and `docs/PHASE_5_REPORT.md` (protocol).
+The backend section is also in `README.md` (server commands and Fly.io steps) and `docs/PHASE_5_REPORT.md` (protocol).
 
 ### 12.3 Known bugs
 1. **Berserker and Templar solo bot runs fail** in the outer camp (bot only; cause not isolated; human play not tested). Closes with a human play-test.
 2. **Party bots (2–4p) wipe at outer camp wave 3** in the full-encounter simulation; could be a real difficulty spike for human groups at 1.6/2.2/2.8 HP scaling. Needs a human group test.
 3. **Low frame rate on weak/virtual GPUs** (13 fps at 1280×720 in the Cloud browser). See §11.
-4. **Online mode uses the short slice, not Mission 1** (§9.2); no boss bar or cinematic in `mp_mission.gd`.
+4. **Online mode uses the short slice, not Mission 1** (§9.2); no boss bar or cinematic in `mp_mission.gd`. This also applies to the hosted Fly.io rooms.
 5. **`/favicon.ico` 404** in builds exported before this phase (fixed by the inline favicon in `export_presets.cfg`).
 6. Solo play has no defeat state: the hero revives (by design since Phase 1; unchanged).
 7. Bots report `ERROR: Invalid color name: <null>` on Enrage — fixed in the final build (buff colour fallback), covered by `tools/test_combat.gd` (885/0).
@@ -250,8 +260,8 @@ The exact backend section is also in `README.md` (server commands) and `docs/PHA
 ### 12.4 Remaining limitations
 - Audio: synthesised chiptune; not heard during QA (state checks only).
 - Browser matrix: only Chromium tested; Firefox, Edge, Safari unknown.
-- No hosted online multiplayer, no WSS, no PostgreSQL.
-- No human play-test with 2, 3 or 4 players; all multiplayer play evidence is automated (server simulation + local client↔server test).
+- Online play is hosted on one Fly.io Machine (`https://yes-your-grace-coop.fly.dev/`) and runs the short 4-wave slice only; 3–4 players, a full 4-wave clear to Mission Complete and a home-network test on the hosted page were not run. No PostgreSQL (JSON profile file on the Fly.io volume).
+- No human play-test with 2, 3 or 4 players; all multiplayer play evidence is automated (server simulation + local client↔server test) plus the two-player browser check on the Fly.io link.
 - Mission duration for humans is not measured; bot times are 8–16 min.
 - Frame rate measured only on a virtualised Intel UHD adapter.
 
@@ -282,6 +292,8 @@ The exact backend section is also in `README.md` (server commands) and `docs/PHA
 | `node site/build_site.mjs` | OK (wasm split into 2 chunks) |
 | Hosted production URL (curl + Chromium) | index 200, wasm 200, pck 200, `/healthz` ok, browser checks pass (§10) |
 | GitHub Pages URL (curl + Chromium) | index 200, wasm 200 (`application/wasm`), pck 200, browser checks pass (§10) |
+| Fly.io URL (curl) | `/healthz` 200, `/` 200, `index.js` / `index.wasm` / `index.pck` 200, SHA-256 matches the local build (§10) |
+| Fly.io online co-op (Chromium, 2 browser contexts) | create party → invite link → auto join → 2 players in lobby → READY UP → START MISSION → `mp_mission`, both clients show the same positions; guest movement seen by host (§10) |
 | Release `v1.0.0` data archive | 63,356,211 bytes downloaded; SHA-256 matches `75855fede35ee839c6eeadd938a160af65a2e5eda4f99e14186fe6697cd4e151` |
 
 GDScript tests older than Phase 10 that were not re-run in this phase: none known to be affected beyond those above (the suites that cover changed code were re-run after the last edit: phase3, combat, phase4, phase6, phase7, phase8, phase9, menu, actions, input map; terrain was run after the stairs change).
@@ -293,5 +305,5 @@ GDScript tests older than Phase 10 that were not re-run in this phase: none know
 1. Accept 1.0.0 as the candidate release, pending the unverified items above.
 2. Decide on Berserker / Templar solo difficulty: keep the tuned values (Healer 14 dmg, Berserker 140 HP / 21 dmg) or adjust after a human play-test.
 3. Decide whether the outer camp waves need a difficulty pass for 2–4 players or this is left to human play-testing.
-4. Decide whether to host the Node/WSS backend separately (needs a Node host) or to ship the release as static (solo + arena) only.
+4. Decide whether the Fly.io single-app deployment (`yes-your-grace-coop`, free plan needs a card, one Machine in `iad`) stays the online host or moves to another Node host.
 5. Decide whether a real-GPU performance check and a Firefox/Safari check are required before "finished" is declared.
