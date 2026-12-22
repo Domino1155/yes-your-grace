@@ -23,7 +23,7 @@ Online co-op is not hosted on GitHub Pages (static files only). The GitHub Pages
 
 ## All project data
 
-The complete project data is attached to the [v1.1.0 release](https://github.com/Domino1155/yes-your-grace/releases/tag/v1.0.0):
+The complete project data is attached to the [v1.0.0 release](https://github.com/Domino1155/yes-your-grace/releases/tag/v1.0.0):
 
 - `yes-your-grace-1.0.0-complete.zip` - 63,356,211 bytes. SHA-256: `75855fede35ee839c6eeadd938a160af65a2e5eda4f99e14186fe6697cd4e151`.
 - Content: Godot client (source, assets, audio), Node.js server, shared data, static site Worker, QA tools and tests, docs and evidence, source art, and the ready Godot Web export in `client/build/web`.
