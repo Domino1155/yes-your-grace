@@ -19,6 +19,8 @@ No install is needed. The first click starts the audio.
 
 Online rooms run the full Mission 1 "Bandit Territory" (`m1_bandit_territory`: 12 sections, 18 waves, 4 civilians, 14 containers, boss Rusk). The online HUD shows a boss bar when a boss is alive. Solo Mission 1 (all five heroes) and the Combat Arena run on all three links.
 
+**Story cutscenes:** each level can start with a short story video, set in `shared/data/missions.json` under `missions[].cutscene`. Mission 1 plays a 51.5 s skippable intro video (`client/assets/video/mission_1_intro.ogv`, Ogg Theora, 640 x 360, 15 fps, about 4.3 MB) before the level starts, solo and in online co-op: it shows Eldoria, the King in his throne hall, the dragon Drakmor, the bandits on the northern road, the heroes, the Ashen Crown insignia and the title card. Any key, mouse click or gamepad button skips it. The video is made by `art_src/cutscenes/make_mission_1_cutscene.py` (Pillow, numpy and ffmpeg with libtheora); key frames: `docs/art/cutscene_mission_1_review.png`.
+
 Online co-op is not hosted on GitHub Pages (static files only). The GitHub Pages and Freebuff copies can connect to the Fly.io server with `?ws=wss://yes-your-grace-coop.fly.dev/ws`.
 
 ## All project data
@@ -117,7 +119,7 @@ In the release archive under `docs/`:
 
 ## Release status
 
-Version 1.0.0 (phase marker 10). The hosted build was tested in Chromium. Online co-op was tested on the Fly.io link with two players in Chromium (create party, invite-link join, lobby, START MISSION, position sync). A 2-player online run of the full Mission 1 (archer + healer bots over WebSocket) cleared all 18 waves, 4 civilians, 14 containers and the boss on the hosted server. Not yet verified: Firefox, Edge, Safari, a real-GPU frame rate test and human 3-4 player sessions. See the [Phase 10 Report](docs/PHASE_10_REPORT.md) section 12 for the full list.
+Version 1.0.0 (phase marker 10). The hosted build was tested in Chromium. Online co-op was tested on the Fly.io link with two players in Chromium (create party, invite-link join, lobby, START MISSION, position sync). A 2-player online run of the full Mission 1 (archer + healer bots over WebSocket) cleared all 18 waves, 4 civilians, 14 containers and the boss on the hosted server. Mission 1 now opens with a 51.5 s skippable story video in solo and online co-op (tested in Chromium on the hosted link with two tabs). Not yet verified: Firefox, Edge, Safari, a real-GPU frame rate test and human 3-4 player sessions. See the [Phase 10 Report](docs/PHASE_10_REPORT.md) section 12 for the full list.
 
 ## License
 
