@@ -17,13 +17,13 @@ No install is needed. The first click starts the audio.
 3. Press **COPY LINK** and send the invite link (or the 6-character room code) to your friends (1-4 players).
 4. Friends open the link, press ENTER and join the party. Pick heroes and press **READY UP**; the host presses **START MISSION**.
 
-Online rooms run the short 4-wave "Bandit Territory" slice (`m1_forest_road_slice`). Solo Mission 1 (all five heroes) and the Combat Arena run on all three links.
+Online rooms run the full Mission 1 "Bandit Territory" (`m1_bandit_territory`: 12 sections, 18 waves, 4 civilians, 14 containers, boss Rusk). The online HUD shows a boss bar when a boss is alive. Solo Mission 1 (all five heroes) and the Combat Arena run on all three links.
 
 Online co-op is not hosted on GitHub Pages (static files only). The GitHub Pages and Freebuff copies can connect to the Fly.io server with `?ws=wss://yes-your-grace-coop.fly.dev/ws`.
 
 ## All project data
 
-The complete project data is attached to the [v1.0.0 release](https://github.com/Domino1155/yes-your-grace/releases/tag/v1.0.0):
+The complete project data is attached to the [v1.1.0 release](https://github.com/Domino1155/yes-your-grace/releases/tag/v1.0.0):
 
 - `yes-your-grace-1.0.0-complete.zip` - 63,356,211 bytes. SHA-256: `75855fede35ee839c6eeadd938a160af65a2e5eda4f99e14186fe6697cd4e151`.
 - Content: Godot client (source, assets, audio), Node.js server, shared data, static site Worker, QA tools and tests, docs and evidence, source art, and the ready Godot Web export in `client/build/web`.
@@ -117,7 +117,7 @@ In the release archive under `docs/`:
 
 ## Release status
 
-Version 1.0.0 (phase marker 10). The hosted build was tested in Chromium. Online co-op was tested on the Fly.io link with two players in Chromium (create party, invite-link join, lobby, START MISSION, position sync). Not yet verified: Firefox, Edge, Safari, a real-GPU frame rate test, human 3-4 player sessions, and a full 4-wave clear on the hosted page. See the [Phase 10 Report](docs/PHASE_10_REPORT.md) section 12 for the full list.
+Version 1.0.0 (phase marker 10). The hosted build was tested in Chromium. Online co-op was tested on the Fly.io link with two players in Chromium (create party, invite-link join, lobby, START MISSION, position sync). A 2-player online run of the full Mission 1 (archer + healer bots over WebSocket) cleared all 18 waves, 4 civilians, 14 containers and the boss on the hosted server. Not yet verified: Firefox, Edge, Safari, a real-GPU frame rate test and human 3-4 player sessions. See the [Phase 10 Report](docs/PHASE_10_REPORT.md) section 12 for the full list.
 
 ## License
 
