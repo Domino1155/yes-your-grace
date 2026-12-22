@@ -1,17 +1,20 @@
 # syntax=docker/dockerfile:1
 #
-# Yes, Your Grace! - co-op server image for Fly.io.
+# Yes, Your Grace! - browser game + co-op server image for Fly.io.
 #
-# Build context: the project root (the folder with server/ and shared/).
-#   docker build -t yes-your-grace-coop .
+# Build context: the project root (the folder with server/, shared/, client/).
+#   docker build -t yes-your-grace .
 #
-# The game client stays on GitHub Pages / Freebuff Sites. This image only runs
-# the authoritative Node.js 24 co-op server: WebSocket /ws (protocol v2) and
-# GET /healthz.
+# One app serves both:
+#   - the browser game (client/build/web) at /
+#   - the authoritative Node.js 24 co-op server: WebSocket /ws (protocol v2)
+#     and GET /healthz
+# The web client connects to /ws on its own origin, so players need only the
+# page link (https://<app>.fly.dev/).
 #
 # Stage 1 compiles server/src and shared/protocol (TypeScript) into server/dist.
-# Stage 2 ships only server/dist, the production dependencies (ws, zod) and the
-# game data that the server reads at startup.
+# Stage 2 ships the browser build, server/dist, the production dependencies
+# (ws, zod) and the game data that the server reads at startup.
 
 FROM node:24-slim AS build
 WORKDIR /app
@@ -33,15 +36,15 @@ WORKDIR /app
 COPY server/package.json server/package-lock.json ./server/
 RUN cd server && npm ci --omit=dev && npm cache clean --force
 
+# The browser game, served by the same server (POC_STATIC_DIR in fly.toml).
+COPY client/build/web ./client/build/web
 # Compiled JavaScript and the JSON game data used at startup.
 # fly.toml sets DATA_DIR=/app/shared/data.
 COPY --from=build /app/server/dist ./server/dist
 COPY --from=build /app/shared/data ./shared/data
 
 # /data is where the Fly volume is mounted (PROFILE_STORE=/data/profiles.json).
-# /app/static is an empty folder for POC_STATIC_DIR: this image does not serve
-# the browser game, so static requests get a clear 503 instead of a path error.
-RUN mkdir -p /data /app/static
+RUN mkdir -p /data
 
 WORKDIR /app/server
 EXPOSE 8080

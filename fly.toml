@@ -1,27 +1,28 @@
-# Fly.io configuration for the Yes, Your Grace! co-op server.
+# Fly.io configuration for the Yes, Your Grace! browser game + co-op server.
 #
-# What this app does: runs the Node.js 24 multiplayer server (server/) for
-# online rooms. The browser game stays on GitHub Pages / Freebuff Sites; it
-# connects to this app over wss://<app>.fly.dev/ws.
+# One app serves both:
+#   - the browser game (client/build/web) at /
+#   - the co-op server (server/) at /ws (WebSocket, protocol v2) and /healthz
+# Players open https://<app>.fly.dev/ and choose MULTIPLAYER -> Create Party.
+# The web client connects to /ws on its own origin, so friends only need the
+# page link and the room code (or the invite link the lobby copies).
 #
-# Deploy from the project root (the folder with server/, shared/, Dockerfile
-# and this file), on a full copy of the project (for example the release zip
-# extracted, plus these files):
+# Deploy from the project root (the folder with server/, shared/, client/,
+# Dockerfile and this file), on a full copy of the project (for example the
+# release zip extracted, plus these files):
 #   fly auth login
 #   fly apps create yes-your-grace-coop
 #   fly volumes create coop_data --region iad --size 1
 #   fly deploy --ha=false
 #   fly scale count 1
 #
-# Share link (the web client reads the server from the ?ws= query parameter):
-#   https://domino1155.github.io/yes-your-grace/?ws=wss://yes-your-grace-coop.fly.dev/ws
-# Mirror:
-#   https://realmbreakers-1c4qyq.freebuff.site/?ws=wss://yes-your-grace-coop.fly.dev/ws
-# The in-game "copy invite link" does not keep ?ws=, so friends should open the
-# share link above and join with the room code (or add &ws= to the invite link).
+# Game link to share:
+#   https://yes-your-grace-coop.fly.dev/
 #
-# If Fly says the app name is taken, change `app` below and replace the host in
-# the share link with <new-app>.fly.dev.
+# If Fly says the app name is taken, change `app` below and use
+# https://<new-app>.fly.dev/ as the game link.
+# The GitHub Pages and Freebuff copies can also connect to this server with
+# ?ws=wss://yes-your-grace-coop.fly.dev/ws (their origins are in ALLOWED_ORIGINS).
 
 app = "yes-your-grace-coop"
 
@@ -34,8 +35,8 @@ kill_signal = "SIGTERM"
 kill_timeout = 10
 
 [build]
-  # Build context is the project root. The image only needs server/ and shared/
-  # (see .dockerignore).
+  # Build context is the project root. The image needs server/, shared/ and
+  # client/build/web (see .dockerignore).
   dockerfile = "Dockerfile"
 
 [deploy]
@@ -47,15 +48,16 @@ kill_timeout = 10
   HOST = "0.0.0.0"
   PORT = "8080"
   LOG_LEVEL = "info"
+  # Browser game served by the co-op server at /.
+  POC_STATIC_DIR = "/app/client/build/web"
   # Game data (shared/data/*.json) is baked into the image at this path.
   DATA_DIR = "/app/shared/data"
   # Player profiles live on the volume, so they survive restarts and deploys.
   PROFILE_STORE = "/data/profiles.json"
-  # This image does not serve the browser game; static requests return 503.
-  POC_STATIC_DIR = "/app/static"
   # Browser origins allowed to open /ws. Exact origin only: no path, no trailing
-  # slash. Add your own origin here if the game page is hosted somewhere else.
-  ALLOWED_ORIGINS = "https://domino1155.github.io,https://realmbreakers-1c4qyq.freebuff.site,https://realmbreakers-1c4qyq-preview.freebuff.site"
+  # slash. The first entry is this app's own page; the others let the GitHub
+  # Pages and Freebuff copies connect with ?ws=wss://<app>.fly.dev/ws.
+  ALLOWED_ORIGINS = "https://yes-your-grace-coop.fly.dev,https://domino1155.github.io,https://realmbreakers-1c4qyq.freebuff.site,https://realmbreakers-1c4qyq-preview.freebuff.site"
 
 [http_service]
   internal_port = 8080

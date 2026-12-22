@@ -1,9 +1,17 @@
-# Docker build context for the Fly.io co-op server image.
-# The image needs only server/ and shared/ (Dockerfile lives at the project root).
+# Docker build context for the Fly.io image (browser game + co-op server).
+# The image needs server/, shared/ and the browser build client/build/web.
 *
 !server
 !shared
 !Dockerfile
+
+# The browser build is the only part of client/ the image needs.
+!client
+client/*
+!client/build
+client/build/*
+!client/build/web
+client/build/web/preview
 
 # Local state and build output stay out of the image.
 server/node_modules
