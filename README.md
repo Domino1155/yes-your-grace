@@ -4,14 +4,22 @@ A 1-4 player co-operative 2D side-scrolling run-and-gun for the browser. Built w
 
 ## Play now
 
-- **Play in the browser:** https://domino1155.github.io/yes-your-grace/ (GitHub Pages, built by GitHub Actions)
+- **Play with friends (one browser link, online co-op included):** https://yes-your-grace-coop.fly.dev/
+- **Solo page (GitHub Pages):** https://domino1155.github.io/yes-your-grace/
 - **Mirror (Freebuff site):** https://realmbreakers-1c4qyq.freebuff.site/
 
 No install is needed. The first click starts the audio.
 
-What you can play on the hosted page: **solo Mission 1 (Bandit Territory)** with all five heroes, and the **Combat Arena** (training dummies and pedestal buffs).
+**Play with friends on the Fly.io link:** the game page and the co-op server run together in one app (`yes-your-grace-coop`).
 
-Online co-op rooms need the Node.js game server (see `server/` and `docs/PHASE_10_REPORT.md` section 12.2). Online co-op is not hosted on GitHub Pages.
+1. Open https://yes-your-grace-coop.fly.dev/ and press ENTER.
+2. Choose **MULTIPLAYER**, type your name and press **CREATE PARTY**.
+3. Press **COPY LINK** and send the invite link (or the 6-character room code) to your friends (1-4 players).
+4. Friends open the link, press ENTER and join the party. Pick heroes and press **READY UP**; the host presses **START MISSION**.
+
+Online rooms run the short 4-wave "Bandit Territory" slice (`m1_forest_road_slice`). Solo Mission 1 (all five heroes) and the Combat Arena run on all three links.
+
+Online co-op is not hosted on GitHub Pages (static files only). The GitHub Pages and Freebuff copies can connect to the Fly.io server with `?ws=wss://yes-your-grace-coop.fly.dev/ws`.
 
 ## All project data
 
@@ -20,7 +28,7 @@ The complete project data is attached to the [v1.0.0 release](https://github.com
 - `yes-your-grace-1.0.0-complete.zip` - 63,356,211 bytes. SHA-256: `75855fede35ee839c6eeadd938a160af65a2e5eda4f99e14186fe6697cd4e151`.
 - Content: Godot client (source, assets, audio), Node.js server, shared data, static site Worker, QA tools and tests, docs and evidence, source art, and the ready Godot Web export in `client/build/web`.
 
-This repository holds the README, the GitHub Pages deploy workflow (`.github/workflows/deploy-pages.yml`) and the data archive upload workflow (`.github/workflows/upload-data.yml`).
+This repository holds the README, the Fly.io deploy files (`Dockerfile`, `.dockerignore`, `fly.toml`), the GitHub Pages deploy workflow (`.github/workflows/deploy-pages.yml`) and the data archive upload workflow (`.github/workflows/upload-data.yml`).
 
 ## Controls
 
@@ -84,6 +92,19 @@ node site/build_site.mjs
 
 After unzipping, run `node tools/sync_client_data.mjs` once to create `client/data/` from `shared/data/`. Do not edit `client/data/` by hand.
 
+## Deploy online co-op (Fly.io)
+
+Run from a full project root (the release archive plus `Dockerfile`, `.dockerignore` and `fly.toml`):
+
+```bash
+fly apps create yes-your-grace-coop                  # first time only
+fly volumes create coop_data --region iad --size 1   # first time only
+fly deploy --ha=false --remote-only
+fly scale count 1
+```
+
+One Machine serves the game page at `/` and the WebSocket at `/ws`. Keep one Machine only: rooms live in memory. The Fly.io free plan needs a payment card. The player profiles are stored in `/data/profiles.json` on the `coop_data` volume.
+
 ## Documentation
 
 In the release archive under `docs/`:
@@ -96,7 +117,7 @@ In the release archive under `docs/`:
 
 ## Release status
 
-Version 1.0.0 (phase marker 10). The hosted build was tested in Chromium. Not yet verified: Firefox, Edge, Safari, a real-GPU frame rate test, human 2-4 player sessions, and hosted online co-op. See the [Phase 10 Report](docs/PHASE_10_REPORT.md) section 12 for the full list.
+Version 1.0.0 (phase marker 10). The hosted build was tested in Chromium. Online co-op was tested on the Fly.io link with two players in Chromium (create party, invite-link join, lobby, START MISSION, position sync). Not yet verified: Firefox, Edge, Safari, a real-GPU frame rate test, human 3-4 player sessions, and a full 4-wave clear on the hosted page. See the [Phase 10 Report](docs/PHASE_10_REPORT.md) section 12 for the full list.
 
 ## License
 
