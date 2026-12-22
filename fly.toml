@@ -1,0 +1,87 @@
+# Fly.io configuration for the Yes, Your Grace! co-op server.
+#
+# What this app does: runs the Node.js 24 multiplayer server (server/) for
+# online rooms. The browser game stays on GitHub Pages / Freebuff Sites; it
+# connects to this app over wss://<app>.fly.dev/ws.
+#
+# Deploy from the project root (the folder with server/, shared/, Dockerfile
+# and this file), on a full copy of the project (for example the release zip
+# extracted, plus these files):
+#   fly auth login
+#   fly apps create yes-your-grace-coop
+#   fly volumes create coop_data --region iad --size 1
+#   fly deploy --ha=false
+#   fly scale count 1
+#
+# Share link (the web client reads the server from the ?ws= query parameter):
+#   https://domino1155.github.io/yes-your-grace/?ws=wss://yes-your-grace-coop.fly.dev/ws
+# Mirror:
+#   https://realmbreakers-1c4qyq.freebuff.site/?ws=wss://yes-your-grace-coop.fly.dev/ws
+# The in-game "copy invite link" does not keep ?ws=, so friends should open the
+# share link above and join with the room code (or add &ws= to the invite link).
+#
+# If Fly says the app name is taken, change `app` below and replace the host in
+# the share link with <new-app>.fly.dev.
+
+app = "yes-your-grace-coop"
+
+# Change to the Fly region closest to your players (fly platform regions).
+# The volume must be in the same region.
+primary_region = "iad"
+
+# The server handles SIGTERM (closes rooms and WebSockets) within 3 seconds.
+kill_signal = "SIGTERM"
+kill_timeout = 10
+
+[build]
+  # Build context is the project root. The image only needs server/ and shared/
+  # (see .dockerignore).
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # Replace the single Machine in place on each deploy. Do not use "bluegreen"
+  # or "canary": they start a second Machine next to the old one.
+  strategy = "rolling"
+
+[env]
+  HOST = "0.0.0.0"
+  PORT = "8080"
+  LOG_LEVEL = "info"
+  # Game data (shared/data/*.json) is baked into the image at this path.
+  DATA_DIR = "/app/shared/data"
+  # Player profiles live on the volume, so they survive restarts and deploys.
+  PROFILE_STORE = "/data/profiles.json"
+  # This image does not serve the browser game; static requests return 503.
+  POC_STATIC_DIR = "/app/static"
+  # Browser origins allowed to open /ws. Exact origin only: no path, no trailing
+  # slash. Add your own origin here if the game page is hosted somewhere else.
+  ALLOWED_ORIGINS = "https://domino1155.github.io,https://realmbreakers-1c4qyq.freebuff.site,https://realmbreakers-1c4qyq-preview.freebuff.site"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # One Machine, always on. Rooms, the simulation and open sockets live in
+  # memory: the app must not stop when idle and must not run a second copy.
+  # fly.toml has no "max machines" key, so deploy with --ha=false and keep
+  # the count at 1 with `fly scale count 1`.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/healthz"
+
+[mounts]
+  # Fly volume for PROFILE_STORE. One volume, one Machine, one region.
+  source = "coop_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "512mb"

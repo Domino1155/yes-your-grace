@@ -1,0 +1,15 @@
+# Docker build context for the Fly.io co-op server image.
+# The image needs only server/ and shared/ (Dockerfile lives at the project root).
+*
+!server
+!shared
+!Dockerfile
+
+# Local state and build output stay out of the image.
+server/node_modules
+server/dist
+server/.env
+server/.env.*
+server/.certs
+server/tests
+*.log
