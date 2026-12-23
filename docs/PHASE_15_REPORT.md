@@ -111,7 +111,7 @@ For PostgreSQL in production: create a managed database (the architecture docume
 | Check | Result |
 | --- | --- |
 | `cd server && npm run build` | OK (no errors) |
-| `cd server && npm test` (SQLite) | **148 tests: 147 pass, 0 fail, 1 skipped** (the PostgreSQL test skips without `TEST_DATABASE_URL`). Previous suite 136; `tests/accounts-cloud.test.mjs` adds 12. |
+| `cd server && npm test` (SQLite) | **148 tests: 147 pass, 0 fail, 1 skipped** (the PostgreSQL test skips without `TEST_DATABASE_URL`). Previous suite 136; `tests/accounts-cloud.test.mjs` adds 12. After the run the server folder has no new database file (`server/var/` stays empty; `:memory:` fallback stays in memory). |
 | `TEST_DATABASE_URL=postgres://…/yyg_test node --test tests/accounts-cloud.test.mjs` against a real local **PostgreSQL 19.0** | **12 / 12 pass**, including the PostgreSQL test (accounts, sessions, cloud merge, guest claim, weekly bests, reports, JSON backup/wipe/restore, legacy import) |
 | `node:sqlite` (SQLite 3.53.4 in Node 24.22.1) | used for every other server test and the local browser run |
 | Manual server run (local SQLite): `/healthz`, register → sync → `/auth/me`, `npm run backup`, wipe, `npm run restore` (JSON), snapshot via `BackupService`, wipe, `npm run restore` (`.db`), login + `/auth/me` + `/healthz` after each restore | all OK |
@@ -176,6 +176,6 @@ No script errors, no page errors and no `window.__rbErrors` entries on any page.
 
 **Client, changed:** `project.godot` (autoload `Account`), `src/autoload/profile.gd` (`adopt_profile`, `raw_json`, `replace_from_json`), `src/ui/main_menu.gd` (top-right account button), `src/app.gd`, `src/core/web_bridge.gd` (debug target `account`), Web export (`client/build/web`).
 
-**Tests:** `tests/accounts-cloud.test.mjs` (new, 12 tests); `tests/phase7.test.mjs`, `tests/replay-rewards.test.mjs`, `tests/feedback-reports.test.mjs` updated for the database stores (SQLite row checks, corrupt file handling instead of JSON files); `tools/test_accounts.gd` (new).
+**Tests:** `tests/accounts-cloud.test.mjs` (new, 12 tests); `tests/phase7.test.mjs`, `tests/replay-rewards.test.mjs`, `tests/feedback-reports.test.mjs` updated for the database stores (SQLite row checks, corrupt file handling instead of JSON files); `tests/ws-multiplayer.test.mjs` and `tests/stress-ws.stress.mjs` now give the spawned server a temporary database folder (`DATABASE_PATH` in the system temp folder, `BACKUP_DIR` empty) so no database file is written into the repository; `tools/test_accounts.gd` (new).
 
 **Deployment/docs:** `fly.toml`, `Dockerfile` (comments), `docs/PHASE_15_REPORT.md`, `README.md`, `docs/DEVELOPMENT_ROADMAP.md`, `docs/GAME_DESIGN.md`, `docs/NETWORK_PROTOCOL.md`, `docs/TECHNICAL_ARCHITECTURE.md`, `docs/PROJECT_STRUCTURE.md`; screenshots `docs/art/account_01_menu_guest.png` … `docs/art/account_10_signin_again.png`.

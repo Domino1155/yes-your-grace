@@ -271,7 +271,8 @@ export async function openDatabase(options: DatabaseOptions = {}): Promise<Db> {
     }
     return openPostgres(url);
   }
-  const file = options.path ? path.resolve(options.path) : ":memory:";
+  // `:memory:` must stay as-is: path.resolve(":memory:") would create a file with that name.
+  const file = !options.path || options.path === ":memory:" ? ":memory:" : path.resolve(options.path);
   return openSqlite(file);
 }
 

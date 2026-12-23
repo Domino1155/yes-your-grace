@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { test, before, after } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,6 +13,8 @@ import WebSocket from "ws";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const serverDir = path.join(repoRoot, "server");
+// The spawned server keeps its database and legacy files in a temp folder, not in the repository.
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "yyg-ws-"));
 const PORT = 39000 + Math.floor(Math.random() * 2000);
 const ORIGIN = "http://localhost:3000";
 const HTTP_URL = `http://127.0.0.1:${PORT}`;
@@ -42,6 +46,11 @@ before(async () => {
       ALLOWED_ORIGINS: ORIGIN,
       POC_STATIC_DIR: "../client/build/web",
       LOG_LEVEL: "error",
+      DATABASE_PATH: path.join(dataDir, "game.db"),
+      BACKUP_DIR: "",
+      PROFILE_STORE: path.join(dataDir, "profiles.json"),
+      WEEKLY_BEST_STORE: path.join(dataDir, "weekly_best.json"),
+      FEEDBACK_STORE: path.join(dataDir, "feedback.json"),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -52,6 +61,7 @@ before(async () => {
 
 after(() => {
   if (child) child.kill();
+  fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
 function connectV2(name) {
