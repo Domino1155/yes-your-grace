@@ -2,7 +2,7 @@ name: Import source code (one-time)
 
 # One-time import: downloads the source archive from the temporary drop,
 # checks its SHA-256, extracts it over the repository and commits the result.
-# This workflow removes itself in the same commit.
+# Workflow files are added separately (GITHUB_TOKEN cannot change them).
 on:
   workflow_dispatch:
 
@@ -37,8 +37,9 @@ jobs:
           # Keep the curated README and the Phase 10 report (checked by hash).
           echo "808413b610553613ac9c3c26983e950126cd13a32b8caef918de3ab76cbd6ce5  README.md" | sha256sum -c -
           echo "2a5b5972d996f5c638c84e0f699ca24fd384c20cc3490458cada254c921f0d50  docs/PHASE_10_REPORT.md" | sha256sum -c -
-          # The one-time import workflow is not part of the source tree.
-          rm -f .github/workflows/import-source.yml
+          # GITHUB_TOKEN lacks the workflows permission: drop workflow files here.
+          # The tests workflow is added later through the GitHub integration.
+          rm -f .github/workflows/tests.yml
           git add -A
           git -c user.name="Domino1155" -c user.email="joshuasaid11000@gmail.com" \
             commit -q -m "Import full source code (deck, footer, art and co-op reload fixes)"
