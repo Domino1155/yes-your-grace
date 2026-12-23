@@ -2674,23 +2674,28 @@ func aim_world_point() -> Vector2:
 	return cursor_world
 
 
-## Phone / tablet aim: the nearest enemy in front of the hero, else a point in
-## front of the hero. With an ability armed the point stays close so area
-## abilities (heal, volley, ice blast) land on the hero and the allies nearby.
+## Phone / tablet aim (see Touch.aim_for): the nearest enemy in front for
+## normal attacks; with an ability armed the spot that makes the ability hit a
+## real target (the hero or an ally for heal, the enemy group for volley and
+## ice blast).
 func _touch_aim_world() -> Vector2:
 	if hero == null or engine == null:
 		return cursor_world
 	var origin: Vector2 = hero.center()
-	var target := Vector2.INF
+	var points: Array = []
+	for entry in engine.combatants:
+		var c: Combatant = entry
+		if c == hero or c.team == hero.team or not c.is_targetable():
+			continue
+		points.append(c.center())
+	var primary: Dictionary = hero.ability_in_slot("primary")
+	var primary_range := float(primary.get("range", 0.0)) if not primary.is_empty() else 0.0
 	if not ability_armed:
-		var points: Array = []
-		for entry in engine.combatants:
-			var c: Combatant = entry
-			if c == hero or c.team == hero.team or not c.is_targetable():
-				continue
-			points.append(c.center())
-		target = Touch.nearest_in_front(origin, int(hero.facing), points)
-	return Touch.aim_point(origin, int(hero.facing), target, ability_armed)
+		return Touch.aim_for(origin, int(hero.facing), points, primary_range)
+	var ability: Dictionary = hero.ability_in_slot("ability1")
+	if ability.is_empty():
+		return Touch.aim_for(origin, int(hero.facing), points, primary_range)
+	return Touch.aim_for(origin, int(hero.facing), points, primary_range, ability, float(ability.get("radius", 0.0)), [], hero.stats.hp, hero.stats.max_hp())
 
 
 ## Touch overlay: hidden and ignored while a pause, story, cutscene, briefing

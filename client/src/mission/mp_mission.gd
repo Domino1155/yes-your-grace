@@ -91,6 +91,11 @@ var _dbg_crouching := false
 
 # Ability aiming mode (R), dash prediction and block state.
 var ability_armed := false
+# Phone / tablet: seconds left to keep the armed touch aim on an ability cast that
+# was just requested. The server merges the input packets of one tick (edges are
+# OR-merged) and casts with the aim of the LAST packet of that tick, so the armed
+# aim must be sent for a few packets after the ability press, not only with it.
+var _touch_cast_aim := 0.0
 var _dash_latch := false
 var _dash_time := 0.0
 var _dash_cd := 0.0
@@ -741,6 +746,7 @@ func _begin(start_msg: Dictionary) -> void:
 		world.queue_redraw()
 	active = true
 	ability_armed = false
+	_touch_cast_aim = 0.0
 	_dash_latch = false
 	_dash_time = 0.0
 	_dash_cd = 0.0
@@ -1179,7 +1185,7 @@ func _handle_event(ev: Dictionary) -> void:
 	if last_events.size() > 40:
 		last_events.pop_front()
 	var brief := {"type": type}
-	for key in ["target_id", "source_id", "playerId", "caster_id", "owner_id", "ability_id", "amount", "reason", "name", "civilianId", "pickupId", "waveId", "targetName", "playerName", "hp_after", "slot", "tick"]:
+	for key in ["target_id", "source_id", "playerId", "caster_id", "owner_id", "ability_id", "amount", "reason", "name", "civilianId", "pickupId", "waveId", "targetName", "playerName", "hp_after", "slot", "tick", "healed_count", "affected", "position", "radius"]:
 		if ev.has(key):
 			brief[key] = ev[key]
 	last_events.append(brief)
@@ -1523,22 +1529,42 @@ func _on_weekly_best(_weekly: Dictionary) -> void:
 # Input + local prediction (physics)
 # ---------------------------------------------------------------------------
 
-## Phone / tablet aim: the nearest living enemy in front of the hero, else a
-## point in front of the hero. With an ability armed the point stays close so
-## area abilities (heal, volley, ice blast) land on the hero and the allies
-## nearby.
+## Phone / tablet aim (see Touch.aim_for): the nearest living enemy in front
+## for normal attacks; with an ability armed the spot that makes the ability hit
+## a real target: a heal covers the hero and the hurt allies, volley and ice
+## blast land on the enemy group, shield goes to the most hurt ally in reach.
 func _touch_aim_world() -> Vector2:
 	var origin: Vector2 = local_pred + Vector2(0.0, -30.0)
-	var target := Vector2.INF
-	if not ability_armed:
-		var points: Array = []
-		for eid in enemies:
-			var e: Dictionary = enemies[eid]
-			if not bool(e.get("alive", false)):
-				continue
-			points.append(Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)) - 22.0))
-		target = Touch.nearest_in_front(origin, local_facing, points)
-	return Touch.aim_point(origin, local_facing, target, ability_armed)
+	var points: Array = []
+	for eid in enemies:
+		var e: Dictionary = enemies[eid]
+		if not bool(e.get("alive", false)):
+			continue
+		points.append(Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)) - 22.0))
+	var primary := _local_ability_def("primary")
+	var primary_range := float(primary.get("range", 0.0)) if not primary.is_empty() else 0.0
+	if not ability_armed and _touch_cast_aim <= 0.0:
+		return Touch.aim_for(origin, local_facing, points, primary_range)
+	var ability := _local_ability_def()
+	if ability.is_empty():
+		return Touch.aim_for(origin, local_facing, points, primary_range)
+	var allies: Array = []
+	var hero_hp := 1.0
+	var hero_max := 1.0
+	for pid in players:
+		var v: Dictionary = players[pid]
+		if str(pid) == local_id:
+			hero_hp = float(v.get("hp", 1.0))
+			hero_max = maxf(1.0, float(v.get("maxHp", 1.0)))
+			continue
+		if bool(v.get("downed", false)) or not bool(v.get("connected", true)):
+			continue
+		allies.append({
+			"point": Vector2(float(v.get("x", 0.0)), float(v.get("y", 0.0)) - 30.0),
+			"hp": float(v.get("hp", 0.0)),
+			"maxHp": maxf(1.0, float(v.get("maxHp", 1.0))),
+		})
+	return Touch.aim_for(origin, local_facing, points, primary_range, ability, float(ability.get("radius", 0.0)), allies, hero_hp, hero_max)
 
 
 ## Touch overlay: hidden and ignored while the in-game menu, the result panel
@@ -1566,8 +1592,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("primary_attack"):
 		if ability_armed:
 			# Left click in ability aiming mode casts the ability at the cursor.
-			ability_armed = false
-			Net.press_ability()
+			# On a phone or tablet the armed touch aim (Touch.aim_for) is computed
+			# here, sent with the ability press edge and kept for the next packets
+			# (see _touch_cast_aim) so the server cast uses it.
+			if Touch.controls_active:
+				var cast_aim := _touch_aim_world()
+				ability_armed = false
+				_touch_cast_aim = 0.3
+				Net.press_ability_at(cast_aim)
+			else:
+				ability_armed = false
+				Net.press_ability()
 		else:
 			Net.press_primary()
 	elif event.is_action_pressed("use_ability"):
@@ -1617,12 +1652,12 @@ func _toggle_ability_armed() -> void:
 	ability_armed = true
 
 
-## Ability definition of the local hero in slot ability1 (empty if none).
-func _local_ability_def() -> Dictionary:
+## Ability definition of the local hero in a slot (default ability1; empty if none).
+func _local_ability_def(slot := "ability1") -> Dictionary:
 	var lv: Dictionary = players.get(local_id, {})
 	var hero_def: Dictionary = heroes_data.get(str(lv.get("heroId", "")), {})
 	for ab in hero_def.get("abilities", []):
-		if ab is Dictionary and str((ab as Dictionary).get("inputSlot", "")) == "ability1":
+		if ab is Dictionary and str((ab as Dictionary).get("inputSlot", "")) == slot:
 			return ab
 	return {}
 
@@ -1839,6 +1874,8 @@ func _physics_process(delta: float) -> void:
 			local_drop_ignore_y = -1.0e9
 
 	Net.tick_input(delta)
+	if _touch_cast_aim > 0.0:
+		_touch_cast_aim = maxf(0.0, _touch_cast_aim - delta)
 
 
 func _being_revived_tick(delta: float) -> void:
@@ -2870,6 +2907,7 @@ func get_debug_state() -> Dictionary:
 			"predX": local_pred.x, "predY": local_pred.y,
 			"serverX": local_server.x, "onGround": local_on_ground,
 			"floorY": local_ground_y, "crouching": _dbg_crouching,
+			"aimX": local_aim_world.x, "aimY": local_aim_world.y,
 			"abilityArmed": ability_armed, "dashTime": _dash_time, "dashCooldown": _dash_cd,
 			"stamina": lv.get("stamina", 0.0), "maxStamina": lv.get("maxStamina", 0.0),
 			"blocking": lv.get("blocking", false), "dashing": lv.get("dashing", false),
@@ -2903,5 +2941,6 @@ func get_debug_state() -> Dictionary:
 			"locked": _dbg_input_locked, "moveAxis": _dbg_move_axis, "holdsRevive": _dbg_holds_revive,
 			"blocked": _dbg_blocked, "frozen": _dbg_frozen, "downed": _dbg_downed,
 			"abilityArmed": ability_armed, "dashTime": _dash_time, "dashCooldown": _dash_cd,
+			"netInput": Net.get_debug_state().get("input", {}),
 		},
 	}

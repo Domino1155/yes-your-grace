@@ -340,6 +340,7 @@ Because Godot GDScript cannot import TypeScript, the proof client keeps its smal
 - The server sends `welcome` first, then the resumed `room.state`, `mission.start` or `mission.result`.
 - Every mission (re)start begins a new input stream near `seq` 1. The simulation holds an `awaitStreamStart` flag (set when a mission is created and when a player reconnects). While it is set, inputs with `seq > 30` are treated as stale packets from the previous stream and dropped without touching `ackSeq`; the first input with `seq ≤ 30` clears the flag and re-bases `ackSeq` to 0. This prevents stale packets (sent just before the client processed `mission.start`) from poisoning the new stream after a retry or reconnect.
 - Out-of-order and duplicate inputs are rejected (`seq <= ackSeq` when no input is pending); inputs received within one tick are merged (press edges are OR-merged).
+- Touch aim on an armed ability (2026-12-23): the phone / tablet client sends the armed aim (`Touch.aim_for`, see `docs/PHASE_16_REPORT.md`) as `aimX`/`aimY` in the packet that carries the `ability: true` press edge (`Net.press_ability_at`) **and** keeps sending that armed aim for the next 0.3 s (`_touch_cast_aim` in `mp_mission.gd`). The merge uses the aim of the last packet of the tick, so the ability cast takes this aim instead of the normal attack aim. No field changed.
 
 ### 8.0.1 Phase 7: profiles, loot and potions (implemented)
 

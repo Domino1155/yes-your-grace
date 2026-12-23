@@ -89,6 +89,13 @@ var _primary_held := false
 var _edge_jump := false
 var _edge_primary := false
 var _edge_ability := false
+# Aim point that travels with the queued ability press edge (phone / tablet touch aim).
+var _ability_aim := Vector2.ZERO
+var _ability_aim_set := false
+# Last input packet sent (debug state): aim and ability press edge it carried.
+var _last_sent_aim_x := 0.0
+var _last_sent_aim_y := 0.0
+var _last_sent_ability := false
 var _edge_potion := false
 var _edge_dash := false
 var _send_accum := 0.0
@@ -611,6 +618,7 @@ func _clear_edges() -> void:
 	_edge_jump = false
 	_edge_primary = false
 	_edge_ability = false
+	_ability_aim_set = false
 	_edge_dash = false
 	_edge_potion = false
 
@@ -643,6 +651,15 @@ func set_primary_held(held: bool) -> void:
 
 func press_ability() -> void:
 	_edge_ability = true
+	_ability_aim_set = false
+
+
+## Ability press with an explicit aim point: the next input packet carries this aim
+## together with the ability press edge (phone / tablet touch aim, see Touch.aim_for).
+func press_ability_at(aim: Vector2) -> void:
+	_edge_ability = true
+	_ability_aim = aim
+	_ability_aim_set = true
 
 
 ## Shift: dash toward the cursor (press edge; spends stamina on the server).
@@ -667,12 +684,14 @@ func tick_input(delta: float) -> void:
 	if status != "connected" or start_payload.is_empty():
 		return
 	_input_seq += 1
+	var aim_x := _ability_aim.x if _edge_ability and _ability_aim_set else _aim_x
+	var aim_y := _ability_aim.y if _edge_ability and _ability_aim_set else _aim_y
 	var message := {
 		"type": "input",
 		"seq": _input_seq,
 		"move": _move,
-		"aimX": snappedf(_aim_x, 0.1),
-		"aimY": snappedf(_aim_y, 0.1),
+		"aimX": snappedf(aim_x, 0.1),
+		"aimY": snappedf(aim_y, 0.1),
 		"jump": _edge_jump,
 		"primary": _edge_primary or _primary_held,
 		"ability": _edge_ability,
@@ -683,6 +702,9 @@ func tick_input(delta: float) -> void:
 		"block": _block_held,
 		"dash": _edge_dash,
 	}
+	_last_sent_aim_x = snappedf(aim_x, 0.1)
+	_last_sent_aim_y = snappedf(aim_y, 0.1)
+	_last_sent_ability = _edge_ability
 	_interact_pending = false
 	_clear_edges()
 	_input_sends += 1
@@ -797,5 +819,6 @@ func get_debug_state() -> Dictionary:
 			"crouch": _crouch_held, "block": _block_held, "edgeDash": _edge_dash,
 			"edgePrimary": _edge_primary, "edgeAbility": _edge_ability,
 			"edgeJump": _edge_jump, "edgePotion": _edge_potion,
+			"lastSentAimX": _last_sent_aim_x, "lastSentAimY": _last_sent_aim_y, "lastSentAbility": _last_sent_ability,
 		},
 	}

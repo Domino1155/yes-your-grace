@@ -406,6 +406,26 @@ Delivered:
 
 ---
 
+## Phone Touch Aim on Real Targets (QA fix, 2026-12-23)
+
+Not a numbered phase and no rule or data change: a QA fix for the phone / tablet touch aim (requested: check that touch aim hits real targets for heal, volley, ice blast, USE and REVIVE and fix anything that misses). Full report: [PHASE_16_REPORT.md](PHASE_16_REPORT.md).
+
+Fixed:
+
+- **Touch aim (`Touch.aim_for` in `client/src/autoload/touch.gd`):** with an ability armed the aim was always 96 px ahead of the hero, so heal missed allies and volley / ice blast landed near the hero. Now: heal aims at the spot that covers the most living allies (hurt allies count twice, ties keep the hero), shield at the most hurt ally in range else the hero, self abilities at the hero, volley / ice blast at the enemy point covering the most enemies in front clamped to the ability range; normal attack at the nearest enemy in front within the primary reach (else 260 px ahead). Used by `_touch_aim_world()` in `mission.gd`, `arena.gd` and `mp_mission.gd`.
+- **Online cast aim:** the armed touch aim is sent with the ability press edge (`Net.press_ability_at`) and kept on the armed spot for 0.3 s (`_touch_cast_aim`), because the server merges the input packets of one tick and casts with the aim of the last one. Input fields and the server are unchanged.
+- **USE and REVIVE** are proximity-based; both hit with real touches, no code change.
+
+Checks:
+
+- Headless `Touch.aim_for` 25 / 25.
+- Phone emulation (Chromium 844 × 390, real touches): volley (cursor 1320; swordsmen 110 → 60, archer → 80), ice blast (cursor 1280; both swordsmen 110 → 94, frozen), solo heal (40 → 70 HP), USE at `loot_cache_chest_3` (opened, `containersOpened` 1); online mission (healer phone + templar WebSocket partner through MULTIPLAYER → CREATE PARTY → lobby): heal on the templar 72 px behind the healer (+16, 154 → 170, `area_pulse` at 468.7, `healed_count` 1), REVIVE held 11.2 s on the downed templar at 1010 → revived at 60 / 170 HP.
+- `tools/test_phase3.gd` 1041 / 56, identical to the pre-change baseline.
+
+Limits: no real phone or tablet; hosted copies not updated; the online check used Chromium phone emulation only.
+
+---
+
 ## Cross-Phase Dependencies and Approval
 
 ```text

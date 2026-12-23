@@ -107,6 +107,8 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   │   ├── app.gd                    Implemented: screen manager, state publish, browser bridge hook
 │   │   ├── autoload/settings.gd      Implemented: settings, bindings, runtime InputMap, audio buses, localStorage/ConfigFile
 │   │   ├── autoload/account.gd       Implemented 2026-12-23: Account autoload — session storage, guest backup, register/sign in/out, auto cloud save, debug commands
+│   │   ├── autoload/touch.gd         Implemented 2026-12-23: Touch autoload — phone/tablet detection, rotate/computer gates, touch aim (aim_for: heal area on allies, volley/ice blast on the enemy group, shield on the hurt ally, nearest enemy in front for attacks)
+│   │   ├── core/touch_controls.gd    Implemented 2026-12-23: touch overlay — movement stick and buttons (ATTACK, JUMP, ABILITY, DASH, BLOCK, REVIVE, USE, POTION)
 │   │   ├── core/
 │   │   │   ├── ui_kit.gd             Implemented: pixel UI kit and drawing helpers
 │   │   │   ├── medal_rules.gd        Implemented 2026-12-23: medal tiers, points, ranks (mirror of server sim/medals.ts)
@@ -150,7 +152,7 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   │   │   └── test_hud.gd           Implemented: placeholder HUD and pause overlay
 │   │   ├── proof/connection_proof.gd Phase 0 proof script (unchanged)
 │   │   ├── audio/                    Reserved: music/SFX managers (Phase 9)
-│   │   ├── net/net.gd                Implemented Phase 5: Net autoload (v2 WebSocket, snapshot buffer, input stream, resume, reconnect)
+│   │   ├── net/net.gd                Implemented Phase 5: Net autoload (v2 WebSocket, snapshot buffer, input stream, resume, reconnect); 2026-12-23 press_ability_at sends the touch aim with the ability press edge
 │   │   └── mission/                  Implemented Phase 5: mp_mission.gd, mp_world.gd, mp_fx.gd (multiplayer mission); mission.gd / mission_world.gd (solo)
 │   ├── assets/
 │   │   ├── fonts/silkscreen/         Implemented: OFL Silkscreen font + OFL.txt

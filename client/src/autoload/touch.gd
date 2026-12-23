@@ -180,6 +180,137 @@ func nearest_in_front(origin: Vector2, facing: int, points: Array, max_dist := 4
 	return found
 
 
+## Touch aim for the hero (solo mission, arena and online mission).
+## `origin` is the hero's body centre, `facing` +1 (right) or -1 (left),
+## `enemies` the world points of the living enemies and `primary_range` the
+## reach of the normal attack (0 = the default 480).
+## Without an armed ability the hero aims at the nearest enemy in front within
+## that reach, else at a point in front.
+## With an armed `ability` the point is chosen so the effect hits a real target:
+##   area_heal                 the spot that covers the most (and most hurt)
+##                             allies, the hero included; the hero's spot if none
+##   shield / ally abilities   the most hurt ally within range, else the hero
+##   self abilities            the hero's spot
+##   area attacks (volley,     the enemy spot that covers the most enemies,
+##   ice blast)                clamped to the ability range
+##   other aimed abilities     the nearest enemy in front within the range
+## `radius` is the ability area radius. `allies` holds {"point", "hp", "maxHp"}
+## for the other living heroes. `hero_hp` / `hero_max_hp` are the caster's
+## health. Without a target the point sits `AIM_SHORT` in front of the hero.
+func aim_for(origin: Vector2, facing: int, enemies: Array, primary_range := 0.0, ability: Dictionary = {}, radius := 0.0, allies: Array = [], hero_hp := 1.0, hero_max_hp := 1.0) -> Vector2:
+	var dir_x := float(facing)
+	if ability.is_empty():
+		var reach := primary_range if primary_range > 0.0 else 480.0
+		var target := nearest_in_front(origin, facing, enemies, reach)
+		if target.is_finite():
+			return target
+		return origin + Vector2(dir_x * AIM_FORWARD, 0.0)
+	var kind := str(ability.get("kind", ""))
+	var targeting := str(ability.get("targeting", ""))
+	var range_max := float(ability.get("range", 0.0))
+	if kind == "area_heal":
+		return _heal_point(origin, radius, allies, hero_hp, hero_max_hp)
+	if kind == "shield" or targeting == "cursor_ally" or targeting == "cursor_ally_or_self":
+		return _ally_point(origin, range_max, allies)
+	if targeting == "self" or kind == "self_buff" or kind == "block":
+		return origin
+	if kind == "area_barrage" or kind == "area_freeze" or targeting == "aimed_point":
+		var cluster := _cluster_point(origin, facing, enemies, radius)
+		if cluster.is_finite():
+			return _clamp_to_range(origin, cluster, range_max)
+		return origin + Vector2(dir_x * minf(AIM_SHORT, range_max if range_max > 0.0 else AIM_SHORT), 0.0)
+	var reach_other := range_max if range_max > 0.0 else 480.0
+	var target_other := nearest_in_front(origin, facing, enemies, reach_other)
+	if target_other.is_finite():
+		return target_other
+	return origin + Vector2(dir_x * AIM_SHORT, 0.0)
+
+
+## Best centre for the heal area: covers the most living allies (the hero and
+## the other heroes), each hurt ally counts twice. Ties keep the hero's spot.
+func _heal_point(origin: Vector2, radius: float, allies: Array, hero_hp: float, hero_max_hp: float) -> Vector2:
+	var r := radius if radius > 0.0 else 100.0
+	var points: Array = [{"point": origin, "hurt": hero_hp < hero_max_hp - 0.5}]
+	for entry in allies:
+		if entry is Dictionary:
+			var a: Dictionary = entry
+			var max_hp := maxf(1.0, float(a.get("maxHp", 1.0)))
+			points.append({"point": a.get("point", origin), "hurt": float(a.get("hp", max_hp)) < max_hp - 0.5})
+	var best := origin
+	var best_score := -1.0
+	for cand in points:
+		var centre: Vector2 = cand["point"]
+		var score := 0.0
+		for other in points:
+			var p: Vector2 = other["point"]
+			if centre.distance_to(p) <= r + 10.0:
+				score += 2.0 if bool(other["hurt"]) else 1.0
+		if score > best_score + 0.0001:
+			best_score = score
+			best = centre
+	return best
+
+
+## Most hurt living ally in reach, else the hero's own spot (self target).
+func _ally_point(origin: Vector2, range_max: float, allies: Array) -> Vector2:
+	var best := origin
+	var best_frac := 2.0
+	var best_dist := INF
+	for entry in allies:
+		if not (entry is Dictionary):
+			continue
+		var a: Dictionary = entry
+		var p: Vector2 = a.get("point", origin)
+		var max_hp := maxf(1.0, float(a.get("maxHp", 1.0)))
+		var frac := float(a.get("hp", max_hp)) / max_hp
+		var d := p.distance_to(origin)
+		if range_max > 0.0 and d > range_max:
+			continue
+		if frac < best_frac - 0.0001 or (absf(frac - best_frac) <= 0.0001 and d < best_dist):
+			best_frac = frac
+			best_dist = d
+			best = p
+	return best
+
+
+## Enemy point in front whose area covers the most enemies (nearest on ties),
+## or Vector2.INF when no enemy is in front.
+func _cluster_point(origin: Vector2, facing: int, enemies: Array, radius: float) -> Vector2:
+	var r := radius if radius > 0.0 else 100.0
+	var dir_x := float(facing)
+	var candidates: Array = []
+	for entry in enemies:
+		var p: Vector2 = entry
+		if (p.x - origin.x) * dir_x >= -12.0:
+			candidates.append(p)
+	if candidates.is_empty():
+		return Vector2.INF
+	var best := Vector2.INF
+	var best_score := -1
+	var best_dist := INF
+	for cand in candidates:
+		var c: Vector2 = cand
+		var score := 0
+		for other in candidates:
+			if c.distance_to(other) <= r + 10.0:
+				score += 1
+		var d := c.distance_to(origin)
+		if score > best_score or (score == best_score and d < best_dist):
+			best = c
+			best_score = score
+			best_dist = d
+	return best
+
+
+func _clamp_to_range(origin: Vector2, point: Vector2, range_max: float) -> Vector2:
+	if range_max <= 0.0:
+		return point
+	var reach := point - origin
+	if reach.length() > range_max:
+		return origin + reach.normalized() * range_max
+	return point
+
+
 # --- Debug / browser verification -------------------------------------------
 
 ## Forces a device state (headless checks and the browser test queue). The
