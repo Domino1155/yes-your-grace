@@ -16,6 +16,7 @@ const HERO_SHOWCASE_DELAY := 2.4
 const HERO_SHOWCASE_STAGGER := 1.8
 
 var _buttons := {}
+var _account_button: Button = null
 var _backdrop: Control = null
 var _title_tex: Texture2D = null
 var _heroes: Array = []
@@ -60,6 +61,14 @@ func _ready() -> void:
 	credits.pressed.connect(func() -> void: go("credits", {"from": "main_menu"}))
 	feedback.pressed.connect(func() -> void: go("feedback", {"from": "main_menu"}))
 	UiKit.link_vertical_focus([play, tutorial, arena, multi, settings, credits, feedback], true)
+	# Account button (2026-12-23): top-right corner, outside the menu column.
+	# Shows "SIGN IN" for a guest or "ACCOUNT: NAME" when signed in.
+	_account_button = MenuStyle.make_menu_button(Account.menu_label(), 8, false, 140)
+	add_child(_account_button)
+	_wire_hover_focus(_account_button, "ui_confirm")
+	_account_button.pressed.connect(func() -> void: go("account", {"from": "main_menu"}))
+	Account.changed.connect(_refresh_account_button)
+	_refresh_account_button()
 	play.grab_focus()
 	# Focus marker layer above the buttons (gold highlight, diamond, underline
 	# and the animated title glint).
@@ -67,6 +76,15 @@ func _ready() -> void:
 	Audio.play_music("menu")
 	Audio.stop_ambience()
 	set_process(true)
+
+
+## Keeps the account button text in step with the sign-in state. The button
+## grows with the name and stays pinned to the top-right corner (16 px margin).
+func _refresh_account_button() -> void:
+	if _account_button != null and is_instance_valid(_account_button):
+		_account_button.text = Account.menu_label()
+		var width := maxf(140.0, _account_button.get_combined_minimum_size().x)
+		_place(_account_button, 624.0 - width, 12, width, 22)
 
 
 ## Places the five real hero sprites on the foreground bank (anchors from
@@ -181,6 +199,11 @@ func get_debug_state() -> Dictionary:
 	return {
 		"focused": focused,
 		"buttons": _button_rects(_buttons),
+		"accountButton": {
+			"text": _account_button.text if _account_button != null and is_instance_valid(_account_button) else "",
+			"rect": _rect_info(_account_button) if _account_button != null and is_instance_valid(_account_button) else {},
+		},
+		"account": Account.to_debug(),
 		"title": TITLE,
 		"animated": bool(backdrop_state.get("cloudsLoaded", false)) and int(backdrop_state.get("frame", -1)) >= 0,
 		"backdrop": backdrop_state,

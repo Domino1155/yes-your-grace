@@ -390,6 +390,22 @@ Done:
 
 ---
 
+## Accounts, Cloud Saves and the Database (content drop, 2026-12-23)
+
+Not a numbered phase: sign-in, cloud saves and a real database with backups on the existing server pipeline (requested as a new, medium feature). Full report: [PHASE_15_REPORT.md](PHASE_15_REPORT.md).
+
+Delivered:
+
+- **Database:** one schema (meta, accounts, sessions, profiles, weekly_bests, reports) in `server/src/db/`; PostgreSQL via `DATABASE_URL` or SQLite via `DATABASE_PATH` (default `var/game.db`, Node 24 `node:sqlite`); `pg` is the only new package. Stores keep their in-memory API; writes are queued and flushed on shutdown.
+- **Accounts:** name (3–20, unique without case) + password (8–64, scrypt hash); 192-bit session token (SHA-256 hash stored), 30-day expiry; `POST /auth/register`, `/auth/login`, `/auth/logout`, `GET /auth/me`, `POST /profile/sync`; CORS, body limits, per-address rate limits, clear error codes.
+- **Cloud saves:** `POST /profile/sync` merges the device profile into the account's save (XP max, newer potions, better records, union of unlocks, higher stats) and returns it; a guest row is claimed, a key of another account is never taken.
+- **Client:** `Account` autoload + `AccountClient` helpers, Account screen (SIGN IN / CREATE ACCOUNT / SIGN OUT / SAVE NOW), main-menu top-right `SIGN IN` / `ACCOUNT: NAME` button; guest profile backup restored on sign-out; auto-save 2 s after a change; Profile `adopt_profile` / `raw_json` / `replace_from_json`.
+- **Backups:** `BackupService` timer (SQLite `VACUUM INTO` snapshots or JSON dumps; `BACKUP_DIR`, `BACKUP_INTERVAL_MINUTES`, `BACKUP_KEEP`); `npm run backup`, `npm run restore -- <file>`; `/healthz` shows `database` and `backups`; one-time import of the old JSON files into empty tables (`*.migrated` kept).
+- **Checks:** server `npm test` 148 (147 pass, 1 skipped on SQLite) and `tests/accounts-cloud.test.mjs` 12 / 12 on a real local PostgreSQL 19.0 (`TEST_DATABASE_URL`); CLI backup/restore on a real SQLite file; `tools/test_accounts.gd` 175 / 0 offline, 179 / 0 with a live local server; `tools/test_menu.gd` 46 / 0; `tools/test_feedback.gd` 201 / 0; `tools/test_replay_rewards.gd` 214 / 0; `tools/test_phase9.gd` 487 / 20 and `tools/test_phase7.gd` 386 / 38 (same pre-existing stale checks); data validation OK; Web export OK; browser (Chromium, local Web export, same-origin server): create account, auto cloud save after a won mission, wrong password line, second browser context gets the cloud save, sign out restores the guest profile and clears the form, reload, sign in again.
+- **Limits:** hosted copies not redeployed; PostgreSQL tested locally only; Chromium only; no password reset or account deletion; backups on the same disk; rate limits in memory.
+
+---
+
 ## Cross-Phase Dependencies and Approval
 
 ```text

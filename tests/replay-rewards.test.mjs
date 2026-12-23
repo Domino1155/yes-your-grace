@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -204,11 +205,12 @@ test("ProfileStore: a successful run saves the hero record (medals, rank, best t
   assert.equal(store.get(KEY_A).records.mission_2_blackthorn_fortress, undefined);
 });
 
-test("ProfileStore: records survive a save/reload and normalize drops unknown missions, heroes and bad values", () => {
+test("ProfileStore: records survive a save/reload and normalize drops unknown missions, heroes and bad values", async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "rb-replay-"));
-  const file = path.join(dir, "profiles.json");
+  const file = path.join(dir, "profiles.db");
   try {
     const store = new ProfileStore(data, { path: file, now: () => 2_000 });
+    await store.init();
     store.recordMission(KEY_A, {
       missionId: MISSION_1,
       heroId: "healer",
@@ -217,12 +219,21 @@ test("ProfileStore: records survive a save/reload and normalize drops unknown mi
       stats: { banditsDefeated: 72, civiliansRescued: 4, containersOpened: 6, pickupsCollected: 5, deaths: 1 },
       potions: 3,
     });
-    const saved = JSON.parse(readFileSync(file, "utf8"));
-    assert.equal(saved.profiles[KEY_A].records[MISSION_1].healer.bestSeconds, 800);
+    await store.flush();
+    const raw = new DatabaseSync(file, { readOnly: true });
+    try {
+      const row = raw.prepare("SELECT data FROM profiles WHERE profile_key = ?").get(KEY_A);
+      assert.equal(JSON.parse(row.data).records[MISSION_1].healer.bestSeconds, 800, "the record is saved in the database row");
+    } finally {
+      raw.close();
+    }
+    await store.close();
 
     const reloaded = new ProfileStore(data, { path: file, now: () => 3_000 });
+    await reloaded.init();
     assert.equal(reloaded.get(KEY_A).records[MISSION_1].healer.rank, "B");
     assert.equal(reloaded.get(KEY_A).records[MISSION_1].healer.medals.downs, "silver");
+    await reloaded.close();
 
     // Junk on disk is cleaned up.
     const dirty = {
@@ -312,16 +323,23 @@ test("weekly list: keeps the best time of each player, sorts fastest first, filt
   assert.equal(top1.total, 3);
 });
 
-test("weekly list: the list starts again every Monday (UTC) and old weeks are pruned from the file", () => {
+test("weekly list: the list starts again every Monday (UTC) and old weeks are pruned from the database", async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "rb-weekly-"));
-  const file = path.join(dir, "weekly_best.json");
+  const file = path.join(dir, "weekly_best.db");
   try {
     let now = Date.UTC(2026, 11, 27, 23, 59); // Sunday, 2026-W52
     const store = new WeeklyBestStore({ path: file, now: () => now });
+    await store.init();
     store.record({ missionId: MISSION_1, heroId: "archer", name: "Alice", identity: "rb_alice_0001", seconds: 650, rank: "B", score: 7 });
     assert.equal(store.list(MISSION_1).total, 1);
-    const saved = JSON.parse(readFileSync(file, "utf8"));
-    assert.ok(saved.weeks["2026-W52"], "current week is written to the file");
+    await store.flush();
+    const raw = new DatabaseSync(file, { readOnly: true });
+    try {
+      const weeks = raw.prepare("SELECT DISTINCT week_id FROM weekly_bests").all().map((r) => r.week_id);
+      assert.deepEqual(weeks, ["2026-W52"], "current week is written to the weekly_bests table");
+    } finally {
+      raw.close();
+    }
 
     // Monday 00:00 UTC: new week, empty list.
     now = Date.UTC(2026, 11, 28, 0, 0);
@@ -329,23 +347,34 @@ test("weekly list: the list starts again every Monday (UTC) and old weeks are pr
     assert.equal(nextWeek.weekId, "2026-W53");
     assert.equal(nextWeek.total, 0);
     assert.equal(nextWeek.entries.length, 0);
-    // A new record in the new week replaces the old week in memory and on disk.
+    // A new record in the new week replaces the old week in memory and in the database.
     store.record({ missionId: MISSION_1, heroId: "mage", name: "Bob", identity: "rb_bob_0002", seconds: 900, rank: "C", score: 4 });
-    const after = JSON.parse(readFileSync(file, "utf8"));
-    assert.equal(after.weeks["2026-W52"], undefined, "old week is pruned");
-    assert.equal(after.weeks["2026-W53"].length, 1);
+    await store.flush();
+    await store.close();
+    const check = new DatabaseSync(file, { readOnly: true });
+    try {
+      const rows = check.prepare("SELECT week_id, name FROM weekly_bests").all();
+      assert.deepEqual(rows.map((r) => r.week_id), ["2026-W53"], "old week rows are pruned");
+      assert.equal(rows[0].name, "Bob");
+    } finally {
+      check.close();
+    }
 
-    // Reload from file: the new week's entry is there.
+    // Reload from the database: the new week's entry is there.
     const reloaded = new WeeklyBestStore({ path: file, now: () => now });
+    await reloaded.init();
     const list = reloaded.list(MISSION_1);
     assert.equal(list.total, 1);
     assert.equal(list.entries[0].name, "Bob");
     assert.equal(list.entries[0].seconds, 900);
     assert.equal(list.entries[0].heroId, "mage");
+    await reloaded.close();
 
-    // Week id is stored with the entry, so a file from a past week never shows up in the current week.
+    // A row from a past week is never listed in the current week.
     const stale = new WeeklyBestStore({ path: file, now: () => Date.UTC(2027, 0, 6, 12) });
+    await stale.init();
     assert.equal(stale.list(MISSION_1).total, 0);
+    await stale.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

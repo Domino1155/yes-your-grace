@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -111,56 +112,74 @@ test("FeedbackStore: list returns newest first, filters by kind and clamps the l
   assert.equal(store.list()[0].message, "third");
 });
 
-test("FeedbackStore: reports survive a save and reload from the JSON file; junk rows are cleaned, broken files are ignored", () => {
+test("FeedbackStore: reports survive a save and reload from the database; junk rows are cleaned, broken files are ignored", async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "yyg-feedback-"));
   try {
-    const file = path.join(dir, "nested", "feedback.json");
+    const file = path.join(dir, "nested", "feedback.db");
     let now = 10_000;
     const store = new FeedbackStore({ path: file, now: () => now++ });
+    await store.init();
     const first = store.add({ kind: "feedback", message: "The reload bug is still there", category: "bug", contact: "ana", context: { browser: "Safari", screen: "lobby" } });
     store.add({ kind: "error", message: "Uncaught TypeError: x is not a function", category: "promise", stack: "at a.js:1", context: { screen: "mp_mission" } });
     assert.ok(first);
+    await store.flush();
     assert.equal(store.writes, 2);
-    const onDisk = JSON.parse(readFileSync(file, "utf8"));
-    assert.equal(onDisk.version, 1);
-    assert.equal(onDisk.entries.length, 2);
-    assert.equal(onDisk.entries[0].category, "bug");
+    const onDisk = new DatabaseSync(file, { readOnly: true });
+    try {
+      const rows = onDisk.prepare("SELECT id, category, message FROM reports ORDER BY seq").all();
+      assert.equal(rows.length, 2, "both reports are rows in the reports table");
+      assert.equal(rows[0].category, "bug");
+      assert.equal(rows[0].id, first.id);
+    } finally {
+      onDisk.close();
+    }
+    await store.close();
 
     const reloaded = new FeedbackStore({ path: file });
+    await reloaded.init();
     assert.equal(reloaded.error, "");
     assert.equal(reloaded.count, 2);
     const listed = reloaded.list();
     assert.equal(listed[0].kind, "error");
     assert.deepEqual(listed[1].context, { browser: "Safari", screen: "lobby" });
+    await reloaded.close();
 
-    // A file with junk rows mixed in keeps only the valid rows and cleans them.
-    const mixedFile = path.join(dir, "mixed.json");
-    writeFileSync(
-      mixedFile,
-      JSON.stringify({
-        version: 1,
-        entries: [
-          null,
-          { message: "" },
-          { message: "  kept  ", kind: "weird", category: "BAD CATEGORY!", at: 1234, context: { ok: 1, "no!": 2 } },
-        ],
-      }),
-    );
+    // Rows with junk mixed in keep only the valid rows and are cleaned when loaded.
+    const mixedFile = path.join(dir, "mixed.db");
+    const seed = new FeedbackStore({ path: mixedFile });
+    await seed.init();
+    await seed.flush();
+    await seed.close();
+    const raw = new DatabaseSync(mixedFile);
+    try {
+      const insert = raw.prepare("INSERT INTO reports (id, seq, at, kind, category, message, contact, stack, context, profile_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      insert.run("r_junk_1", 1, 1234, "weird", "BAD CATEGORY!", "  kept  ", "", "", JSON.stringify({ ok: 1, "no!": 2 }), "");
+      insert.run("r_junk_2", 2, 1234, "feedback", "bug", "   ", "", "", "{}", "");
+      insert.run("r_junk_3", 3, 1234, "feedback", "bug", "also kept", "", "", "not json", "");
+    } finally {
+      raw.close();
+    }
     const mixed = new FeedbackStore({ path: mixedFile });
-    assert.equal(mixed.count, 1);
-    const kept = mixed.list()[0];
+    await mixed.init();
+    assert.equal(mixed.count, 2, "the empty-message row is dropped");
+    const kept = mixed.list().find((row) => row.id === "r_junk_1");
     assert.equal(kept.message, "kept");
     assert.equal(kept.kind, "feedback");
     assert.equal(kept.category, "other");
     assert.equal(kept.at, 1234);
     assert.deepEqual(kept.context, { ok: 1 });
+    const other = mixed.list().find((row) => row.id === "r_junk_3");
+    assert.deepEqual(other.context, {}, "broken context JSON becomes an empty context");
+    await mixed.close();
 
-    // A broken file is ignored: empty store, error noted, no throw.
-    const brokenFile = path.join(dir, "broken.json");
+    // A file that is not a database is ignored: empty store, error noted, no throw.
+    const brokenFile = path.join(dir, "broken.db");
     writeFileSync(brokenFile, "{not json");
     const broken = new FeedbackStore({ path: brokenFile });
+    await broken.init();
     assert.equal(broken.count, 0);
     assert.notEqual(broken.error, "");
+    await broken.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,22 +1,23 @@
 /**
- * Player feedback and automatic error reports (2026-12-23).
+ * Player feedback and automatic error reports (2026-12-23; database-backed
+ * since the accounts/cloud-save/database change, same day).
  *
- * The store keeps the newest reports from players in memory and, when a path
- * is configured, writes them to a JSON file (atomic replace) so the reports
+ * The store keeps the newest reports from players in memory and inserts each
+ * report into the database table `reports` (SQLite or PostgreSQL), so reports
  * survive a server restart. Each report is clamped and cleaned before it is
  * stored: message text, a small category, an optional contact line and a
  * bounded context object (browser, screen, game state, recent errors).
  *
- * Reading the reports back: the file itself, or `GET /reports?key=<key>` when
- * FEEDBACK_KEY is set on the server.
+ * Reading the reports back: `GET /reports?key=<key>` when FEEDBACK_KEY is set
+ * on the server, or the database itself / a backup file.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { Db } from "../db/db.js";
+import { openDatabase } from "../db/db.js";
 
 export type ReportKind = "feedback" | "error";
 
-const FILE_VERSION = 1;
 const DEFAULT_MAX_ENTRIES = 500;
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 200;
@@ -58,7 +59,9 @@ export interface FeedbackInput {
 }
 
 export interface FeedbackStoreOptions {
-  /** JSON file for durable reports. Omit or pass null for an in-memory store. */
+  /** Shared database handle. */
+  db?: Db | null;
+  /** SQLite file path (convenience for tests and tools). Ignored when `db` is given. */
   path?: string | null;
   now?: () => number;
   /** Maximum reports kept (oldest drop first). Default 500. */
@@ -146,19 +149,66 @@ function newReportId(nowMs: number): string {
   return `r_${nowMs.toString(36)}_${randomBytes(3).toString("hex")}`;
 }
 
+interface FeedbackRow {
+  id: string;
+  seq: number | string;
+  at: number | string;
+  kind: string;
+  category: string;
+  message: string;
+  contact: string;
+  stack: string;
+  context: string;
+  profile_key: string;
+}
+
+/** Cleans one untrusted report row (from the old JSON files or a client). Returns null when it has no message. */
+export function normalizeFeedbackEntry(raw: unknown): FeedbackEntry | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const e = raw as Record<string, unknown>;
+  const message = cleanBlock(e.message, MAX_MESSAGE_CHARS);
+  if (!message) return null;
+  const at = typeof e.at === "number" && Number.isFinite(e.at) ? Math.max(0, Math.round(e.at)) : 0;
+  const id = cleanLine(e.id, 40) || newReportId(at);
+  return {
+    id,
+    kind: e.kind === "error" ? "error" : "feedback",
+    at,
+    message,
+    category: cleanCategory(e.category),
+    contact: cleanLine(e.contact, MAX_CONTACT_CHARS),
+    stack: cleanBlock(e.stack, MAX_MESSAGE_CHARS),
+    context: sanitizeContext(e.context),
+  };
+}
+
+function parseContext(raw: unknown): Record<string, unknown> {
+  if (typeof raw !== "string" || raw === "") return {};
+  try {
+    return sanitizeContext(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
 export class FeedbackStore {
   private readonly now: () => number;
+  private readonly explicitDb: Db | null;
   private readonly filePath: string | null;
   private readonly maxEntries: number;
+  private db: Db | null = null;
+  private initPromise: Promise<void> | null = null;
   private entries: FeedbackEntry[] = [];
+  private seq = 0;
   private writeCount = 0;
   private loadError = "";
+  private pending: Promise<void> = Promise.resolve();
 
   constructor(options: FeedbackStoreOptions = {}) {
     this.now = options.now ?? (() => Date.now());
+    this.explicitDb = options.db ?? null;
     this.filePath = options.path ? path.resolve(options.path) : null;
     this.maxEntries = Math.max(1, Math.floor(options.maxEntries ?? DEFAULT_MAX_ENTRIES));
-    this.load();
   }
 
   get path(): string | null {
@@ -177,26 +227,80 @@ export class FeedbackStore {
     return this.entries.length;
   }
 
-  /** Reads the store file when one is configured. Invalid files are ignored. */
-  load(): void {
+  /** True when a database is attached (false for a memory-only test store). */
+  get persistent(): boolean {
+    return this.db !== null;
+  }
+
+  /** Attaches the database, creates tables when needed and loads the stored reports. */
+  init(): Promise<void> {
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = this.openAndLoad();
+    return this.initPromise;
+  }
+
+  private async openAndLoad(): Promise<void> {
+    if (!this.explicitDb && !this.filePath) return;
+    if (this.explicitDb) {
+      this.db = this.explicitDb;
+    } else if (this.filePath) {
+      try {
+        this.db = await openDatabase({ path: this.filePath });
+      } catch (error) {
+        this.loadError = (error as Error).message;
+        this.db = await openDatabase({ path: ":memory:" });
+      }
+    }
+    const openError = this.loadError;
+    await this.reload();
+    if (openError) this.loadError = openError;
+  }
+
+  /** Re-reads the newest reports from the database, oldest first in memory. */
+  async reload(): Promise<void> {
+    if (!this.db) return;
     this.entries = [];
     this.loadError = "";
-    if (!this.filePath || !existsSync(this.filePath)) return;
     try {
-      const parsed: unknown = JSON.parse(readFileSync(this.filePath, "utf8"));
-      if (!parsed || typeof parsed !== "object") return;
-      const list = (parsed as { entries?: unknown }).entries;
-      if (!Array.isArray(list)) return;
-      for (const raw of list) {
-        const entry = this.normalizeEntry(raw);
-        if (entry) this.entries.push(entry);
+      const rows = await this.db.all<FeedbackRow>(
+        "SELECT id, seq, at, kind, category, message, contact, stack, context, profile_key FROM reports ORDER BY seq ASC",
+      );
+      let maxSeq = 0;
+      for (const row of rows) {
+        const entry = normalizeFeedbackEntry({
+          id: row.id,
+          kind: row.kind,
+          at: Number(row.at),
+          message: row.message,
+          category: row.category,
+          contact: row.contact,
+          stack: row.stack,
+          context: parseContext(row.context),
+        });
+        if (!entry) continue;
+        this.entries.push(entry);
+        maxSeq = Math.max(maxSeq, Number(row.seq) || 0);
       }
       if (this.entries.length > this.maxEntries) {
         this.entries = this.entries.slice(this.entries.length - this.maxEntries);
       }
+      this.seq = maxSeq;
     } catch (error) {
       this.loadError = (error as Error).message;
     }
+  }
+
+  /** Waits until every queued database write has finished. */
+  async flush(): Promise<void> {
+    await this.pending;
+  }
+
+  /** Closes a database this store opened itself (a shared database stays open). */
+  async close(): Promise<void> {
+    await this.flush();
+    if (this.db && !this.explicitDb) await this.db.close();
+    this.db = null;
+    this.initPromise = null;
   }
 
   /** Stores one report. Returns null when the message is empty (nothing stored). */
@@ -218,7 +322,7 @@ export class FeedbackStore {
     if (this.entries.length > this.maxEntries) {
       this.entries = this.entries.slice(this.entries.length - this.maxEntries);
     }
-    this.persist();
+    this.persist(entry);
     return entry;
   }
 
@@ -237,41 +341,25 @@ export class FeedbackStore {
     return out;
   }
 
-  private normalizeEntry(raw: unknown): FeedbackEntry | null {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-    const e = raw as Record<string, unknown>;
-    const message = cleanBlock(e.message, MAX_MESSAGE_CHARS);
-    if (!message) return null;
-    const at = typeof e.at === "number" && Number.isFinite(e.at) ? Math.max(0, Math.round(e.at)) : 0;
-    const id = cleanLine(e.id, 40) || newReportId(at);
-    return {
-      id,
-      kind: e.kind === "error" ? "error" : "feedback",
-      at,
-      message,
-      category: cleanCategory(e.category),
-      contact: cleanLine(e.contact, MAX_CONTACT_CHARS),
-      stack: cleanBlock(e.stack, MAX_MESSAGE_CHARS),
-      context: sanitizeContext(e.context),
-    };
-  }
-
-  /** Writes the file (atomic replace) when a path is configured. */
-  private persist(): void {
+  /** Inserts the report into the database and drops rows past `maxEntries`. */
+  private persist(entry: FeedbackEntry): void {
     this.writeCount += 1;
-    if (!this.filePath) return;
-    try {
-      mkdirSync(path.dirname(this.filePath), { recursive: true });
-      const payload = {
-        version: FILE_VERSION,
-        savedAt: this.now(),
-        entries: this.entries,
-      };
-      const tmp = `${this.filePath}.tmp`;
-      writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8");
-      renameSync(tmp, this.filePath);
-    } catch (error) {
-      this.loadError = (error as Error).message;
-    }
+    this.seq += 1;
+    const db = this.db;
+    if (!db) return;
+    const seq = this.seq;
+    const keep = this.maxEntries;
+    const params = [entry.id, seq, entry.at, entry.kind, entry.category, entry.message, entry.contact, entry.stack, JSON.stringify(entry.context), ""];
+    this.pending = this.pending
+      .then(async () => {
+        await db.run(
+          "INSERT INTO reports (id, seq, at, kind, category, message, contact, stack, context, profile_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          params,
+        );
+        await db.run("DELETE FROM reports WHERE seq NOT IN (SELECT seq FROM reports ORDER BY seq DESC LIMIT ?)", [keep]);
+      })
+      .catch((error: unknown) => {
+        this.loadError = (error as Error).message;
+      });
   }
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -25,7 +26,7 @@ const KEY_B = "rb_test_player_bbbb2222";
 
 function tempStorePath() {
   const dir = mkdtempSync(path.join(os.tmpdir(), "rb-profiles-"));
-  return { dir, file: path.join(dir, "profiles.json") };
+  return { dir, file: path.join(dir, "profiles.db") };
 }
 
 function simWith(players, seed = 4242) {
@@ -250,10 +251,11 @@ test("ProfileStore: recordMission adds XP, level, completion, future unlocks and
   assert.equal(store.get(KEY_A).potions, 1);
 });
 
-test("ProfileStore: profiles persist to the JSON file and survive a reload", () => {
+test("ProfileStore: profiles persist to the SQLite database and survive a reload", async () => {
   const { dir, file } = tempStorePath();
   try {
     const store = new ProfileStore(data, { path: file });
+    await store.init();
     store.recordMission(KEY_A, {
       missionId: "mission_1_bandit_territory",
       heroId: "archer",
@@ -264,21 +266,38 @@ test("ProfileStore: profiles persist to the JSON file and survive a reload", () 
       futureUnlocks: { relic_shard: 1 },
     });
     assert.ok(store.writes >= 1);
-    const onDisk = JSON.parse(readFileSync(file, "utf8"));
-    assert.equal(onDisk.profiles[KEY_A].potions, 1, "file holds the saved profile");
+    await store.flush();
+    await store.close();
+    assert.ok(existsSync(file), "the SQLite database file exists");
+
+    // The saved profile is a row in the profiles table.
+    const raw = new DatabaseSync(file, { readOnly: true });
+    try {
+      const row = raw.prepare("SELECT profile_key, account_id, data FROM profiles WHERE profile_key = ?").get(KEY_A);
+      assert.equal(row.profile_key, KEY_A);
+      assert.equal(row.account_id, null, "a guest profile has no account");
+      assert.equal(JSON.parse(row.data).potions, 1, "the row holds the saved profile");
+    } finally {
+      raw.close();
+    }
 
     const reloaded = new ProfileStore(data, { path: file });
+    await reloaded.init();
     const profile = reloaded.get(KEY_A);
     assert.equal(profile.potions, 1, "potions survive a restart");
     assert.equal(profile.xp, 5 * 5 + 25 + 20 + 20 + 150 + 200, "XP survives a restart");
     assert.equal(profile.completedMissions.mission_1_bandit_territory.count, 1, "completed missions survive a restart");
     assert.deepEqual(profile.futureUnlocks, { relic_shard: 1 }, "future unlocks survive a restart");
+    await reloaded.close();
 
+    // A file that is not a database is reported and ignored: empty store, no throw.
     writeFileSync(file, "{broken", "utf8");
     const broken = new ProfileStore(data, { path: file });
-    assert.equal(broken.size, 0, "a corrupt file is ignored");
+    await broken.init();
+    assert.equal(broken.size, 0, "a corrupt database file is ignored");
     assert.ok(broken.error.length > 0, "the load error is reported");
     assert.equal(broken.get(KEY_A).potions, 3, "falls back to a new profile");
+    await broken.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -435,11 +454,12 @@ function winMission(env, all) {
   return room;
 }
 
-test("multiplayer: hello profileKey loads stored potions into the mission and the result saves progress", () => {
+test("multiplayer: hello profileKey loads stored potions into the mission and the result saves progress", async () => {
   const { dir, file } = tempStorePath();
   try {
     // Seed a stored profile with 1 potion and 50 XP for player A.
     const seed = new ProfileStore(data, { path: file });
+    await seed.init();
     seed.applyMissionSnapshot(KEY_A, { potions: 1 });
     // XP: add via a failed run so the profile is no longer a fresh one.
     seed.recordMission(KEY_A, {
@@ -452,8 +472,11 @@ test("multiplayer: hello profileKey loads stored potions into the mission and th
     });
     const xpBefore = seed.get(KEY_A).xp;
     assert.equal(seed.get(KEY_A).potions, 1);
+    await seed.flush();
+    await seed.close();
 
     const store = new ProfileStore(data, { path: file });
+    await store.init();
     const env = setup({ profiles: store });
     const { host, guests, all } = startParty(env, [
       { name: "Ann", key: KEY_A },
@@ -502,12 +525,17 @@ test("multiplayer: hello profileKey loads stored potions into the mission and th
     assert.equal(bobProgress.potions, 2, "Bob's stored potions follow his sim count");
     assert.equal(bobProgress.futureUnlocks.relic_shard, undefined);
 
-    // Saved on disk: a fresh store from the same file sees the same data.
-    const after = new ProfileStore(data, { path: file }).get(KEY_A);
+    // Saved in the database: a fresh store from the same file sees the same data.
+    await store.flush();
+    await store.close();
+    const afterStore = new ProfileStore(data, { path: file });
+    await afterStore.init();
+    const after = afterStore.get(KEY_A);
     assert.equal(after.xp, xpBefore + expectedXp);
     assert.equal(after.potions, 1);
     assert.equal(after.completedMissions.mission_1_bandit_territory.count, 1, "completion saved");
     assert.deepEqual(after.futureUnlocks, { relic_shard: 1 });
+    await afterStore.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

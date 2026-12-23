@@ -1,18 +1,19 @@
 /**
- * Replay rewards: the online weekly best-time list.
+ * Replay rewards + 2026-12-23 (accounts, cloud saves and database): the
+ * online weekly best-time list.
  *
  * The store keeps the best clear time of each player for each mission and
  * hero in the current ISO week (UTC, Monday 00:00 to next Monday 00:00). It
- * keeps entries in memory and, when a path is configured, writes them to a
- * JSON file (atomic replace) so the list survives a server restart. Only the
- * current week is listed; older weeks are dropped on the next save, so the
- * list starts again every Monday.
+ * keeps the current week in memory and persists every change to the database
+ * table `weekly_bests` (one row per week, mission, hero and player identity).
+ * Only the current week is listed; rows of older weeks are deleted on the
+ * next record, so the list starts again every Monday.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { Db } from "../db/db.js";
+import { openDatabase } from "../db/db.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const FILE_VERSION = 1;
 const MAX_NAME_LENGTH = 24;
 const MAX_ID_LENGTH = 64;
 const DEFAULT_LIMIT = 10;
@@ -84,7 +85,9 @@ export interface WeeklyBestList extends WeekWindow {
 }
 
 export interface WeeklyBestStoreOptions {
-  /** JSON file for a durable list. Omit or pass null for an in-memory store. */
+  /** Shared database handle. */
+  db?: Db | null;
+  /** SQLite file path (convenience for tests and tools). Ignored when `db` is given. */
   path?: string | null;
   now?: () => number;
   /** Number of entries returned by list (default 10). */
@@ -95,6 +98,18 @@ export interface WeeklyBestRecordResult {
   entry: WeeklyBestListEntry | null;
   improved: boolean;
   week: WeekWindow;
+}
+
+interface WeeklyRow {
+  week_id: string;
+  mission_id: string;
+  hero_id: string;
+  identity: string;
+  name: string;
+  seconds: number | string;
+  at: number | string;
+  rank: string;
+  score: number | string;
 }
 
 function finiteAtLeast(value: unknown, fallback: number): number {
@@ -138,20 +153,38 @@ export function isoWeekWindow(nowMs: number): WeekWindow {
   return { weekId: `${isoYear}-W${String(week).padStart(2, "0")}`, weekStartMs, weekEndMs };
 }
 
+function entryFromRow(row: WeeklyRow, weekId: string): StoredEntry {
+  return {
+    missionId: cleanText(row.mission_id, MAX_ID_LENGTH),
+    weekId: cleanText(row.week_id, 16) || weekId,
+    identity: cleanIdentity(row.identity),
+    name: cleanText(row.name, MAX_NAME_LENGTH) || "HERO",
+    heroId: cleanText(row.hero_id, MAX_ID_LENGTH),
+    seconds: Math.round(finiteAtLeast(Number(row.seconds), 0) * 100) / 100,
+    at: Math.round(finiteAtLeast(Number(row.at), 0)),
+    rank: cleanRank(row.rank),
+    score: Math.max(0, Math.floor(finiteAtLeast(Number(row.score), 0))),
+  };
+}
+
 export class WeeklyBestStore {
   private readonly now: () => number;
+  private readonly explicitDb: Db | null;
   private readonly filePath: string | null;
   private readonly limit: number;
-  /** Entries per week id (current and recent weeks only). */
+  private db: Db | null = null;
+  private initPromise: Promise<void> | null = null;
+  /** Entries per week id (current week only). */
   private weeks = new Map<string, StoredEntry[]>();
   private writeCount = 0;
   private loadError = "";
+  private pending: Promise<void> = Promise.resolve();
 
   constructor(options: WeeklyBestStoreOptions = {}) {
     this.now = options.now ?? (() => Date.now());
+    this.explicitDb = options.db ?? null;
     this.filePath = options.path ? path.resolve(options.path) : null;
     this.limit = Math.max(1, Math.floor(options.limit ?? DEFAULT_LIMIT));
-    this.load();
   }
 
   get path(): string | null {
@@ -166,44 +199,100 @@ export class WeeklyBestStore {
     return this.loadError;
   }
 
-  /** Reads the store file when one is configured. Invalid files are ignored. */
-  load(): void {
+  /** Entries of the current week held in memory. */
+  get currentCount(): number {
+    return this.weeks.get(isoWeekWindow(this.now()).weekId)?.length ?? 0;
+  }
+
+  /** Attaches the database, creates tables when needed and loads the current week. */
+  init(): Promise<void> {
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = this.openAndLoad();
+    return this.initPromise;
+  }
+
+  private async openAndLoad(): Promise<void> {
+    if (!this.explicitDb && !this.filePath) return;
+    if (this.explicitDb) {
+      this.db = this.explicitDb;
+    } else if (this.filePath) {
+      try {
+        this.db = await openDatabase({ path: this.filePath });
+      } catch (error) {
+        this.loadError = (error as Error).message;
+        this.db = await openDatabase({ path: ":memory:" });
+      }
+    }
+    const openError = this.loadError;
+    await this.reload();
+    if (openError) this.loadError = openError;
+  }
+
+  /** Reads the current week from the database. */
+  async reload(): Promise<void> {
+    if (!this.db) return;
     this.weeks.clear();
     this.loadError = "";
-    if (!this.filePath || !existsSync(this.filePath)) return;
     try {
-      const parsed: unknown = JSON.parse(readFileSync(this.filePath, "utf8"));
-      if (!parsed || typeof parsed !== "object") return;
-      const weeks = (parsed as { weeks?: unknown }).weeks;
-      if (!weeks || typeof weeks !== "object") return;
-      for (const [weekId, rawEntries] of Object.entries(weeks as Record<string, unknown>)) {
-        if (!Array.isArray(rawEntries)) continue;
-        const entries: StoredEntry[] = [];
-        for (const raw of rawEntries) {
-          if (!raw || typeof raw !== "object") continue;
-          const e = raw as Record<string, unknown>;
-          const missionId = cleanText(e.missionId, MAX_ID_LENGTH);
-          const heroId = cleanText(e.heroId, MAX_ID_LENGTH);
-          const identity = cleanIdentity(e.identity);
-          if (!missionId || !heroId || !identity) continue;
-          const name = cleanText(e.name, MAX_NAME_LENGTH) || "HERO";
-          entries.push({
-            missionId,
-            weekId: cleanText(e.weekId, 16) || weekId,
-            identity,
-            name,
-            heroId,
-            seconds: Math.round(finiteAtLeast(e.seconds, 0) * 100) / 100,
-            at: Math.round(finiteAtLeast(e.at, 0)),
-            rank: cleanRank(e.rank),
-            score: Math.max(0, Math.floor(finiteAtLeast(e.score, 0))),
-          });
-        }
-        if (entries.length > 0) this.weeks.set(weekId, entries.slice(0, MAX_ENTRIES_PER_WEEK));
+      const week = isoWeekWindow(this.now());
+      const rows = await this.db.all<WeeklyRow>(
+        "SELECT week_id, mission_id, hero_id, identity, name, seconds, at, rank, score FROM weekly_bests WHERE week_id = ? ORDER BY at ASC",
+        [week.weekId],
+      );
+      const entries: StoredEntry[] = [];
+      for (const row of rows) {
+        const entry = entryFromRow(row, week.weekId);
+        if (!entry.missionId || !entry.heroId || !entry.identity) continue;
+        entries.push(entry);
       }
+      if (entries.length > 0) this.weeks.set(week.weekId, entries.slice(0, MAX_ENTRIES_PER_WEEK));
     } catch (error) {
       this.loadError = (error as Error).message;
     }
+  }
+
+  /** Waits until every queued database write has finished. */
+  async flush(): Promise<void> {
+    await this.pending;
+  }
+
+  /** Closes a database this store opened itself (a shared database stays open). */
+  async close(): Promise<void> {
+    await this.flush();
+    if (this.db && !this.explicitDb) await this.db.close();
+    this.db = null;
+    this.initPromise = null;
+  }
+
+  private queueWrite(work: () => Promise<void>): void {
+    this.pending = this.pending.then(work).catch((error: unknown) => {
+      this.loadError = (error as Error).message;
+    });
+  }
+
+  /** Writes one entry and drops the rows of older weeks. */
+  private persistEntry(entry: StoredEntry): void {
+    const db = this.db;
+    if (!db) return;
+    const row: WeeklyRow = {
+      week_id: entry.weekId,
+      mission_id: entry.missionId,
+      hero_id: entry.heroId,
+      identity: entry.identity,
+      name: entry.name,
+      seconds: entry.seconds,
+      at: entry.at,
+      rank: entry.rank,
+      score: entry.score,
+    };
+    this.queueWrite(async () => {
+      await db.run("DELETE FROM weekly_bests WHERE week_id <> ?", [row.week_id]);
+      await db.run(
+        "INSERT INTO weekly_bests (week_id, mission_id, hero_id, identity, name, seconds, at, rank, score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+          "ON CONFLICT(week_id, mission_id, hero_id, identity) DO UPDATE SET name = excluded.name, seconds = excluded.seconds, at = excluded.at, rank = excluded.rank, score = excluded.score",
+        [row.week_id, row.mission_id, row.hero_id, row.identity, row.name, row.seconds, row.at, row.rank, row.score],
+      );
+    });
   }
 
   /**
@@ -235,7 +324,8 @@ export class WeeklyBestStore {
         if (name !== prev.name) {
           prev.name = name;
           this.weeks.set(week.weekId, entries);
-          this.persist();
+          this.writeCount += 1;
+          this.persistEntry(prev);
         }
         return { entry: this.mineFor(week, missionId, identity), improved: false, week };
       }
@@ -247,7 +337,8 @@ export class WeeklyBestStore {
       entries.push({ missionId, weekId: week.weekId, identity, name, heroId, seconds, at: nowMs, rank, score });
     }
     this.weeks.set(week.weekId, entries);
-    this.persist();
+    this.writeCount += 1;
+    this.persistEntry(entries[index >= 0 ? index : entries.length - 1] as StoredEntry);
     return { entry: this.mineFor(week, missionId, identity), improved: true, week };
   }
 
@@ -301,28 +392,5 @@ export class WeeklyBestStore {
       score: e.score,
       identity: e.identity,
     }));
-  }
-
-  /** Drops weeks that are not the current one and writes the file. */
-  private persist(): void {
-    this.writeCount += 1;
-    if (!this.filePath) return;
-    try {
-      const current = isoWeekWindow(this.now()).weekId;
-      for (const id of [...this.weeks.keys()]) {
-        if (id !== current) this.weeks.delete(id);
-      }
-      mkdirSync(path.dirname(this.filePath), { recursive: true });
-      const payload = {
-        version: FILE_VERSION,
-        savedAt: this.now(),
-        weeks: Object.fromEntries(this.weeks.entries()),
-      };
-      const tmp = `${this.filePath}.tmp`;
-      writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8");
-      renameSync(tmp, this.filePath);
-    } catch (error) {
-      this.loadError = (error as Error).message;
-    }
   }
 }

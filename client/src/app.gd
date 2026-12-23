@@ -15,6 +15,7 @@ const SCREENS := {
 	"settings": "res://src/ui/settings_menu.gd",
 	"credits": "res://src/ui/credits_screen.gd",
 	"feedback": "res://src/ui/feedback_screen.gd",
+	"account": "res://src/ui/account_screen.gd",
 	"test_level": "res://src/gameplay/test_level.gd",
 	"combat_arena": "res://src/arena/arena.gd",
 	"mission": "res://src/mission/mission.gd",
@@ -326,6 +327,8 @@ func debug_command(cmd: String, args: Dictionary = {}) -> void:
 			_open_overlay("settings")
 		"openFeedback":
 			_open_overlay("feedback")
+		"openAccount":
+			_show_screen("account", {"from": "main_menu"})
 		"closeSettings":
 			_close_overlay()
 		"closeOverlay":
@@ -440,6 +443,7 @@ func _publish() -> void:
 		"phase": PHASE,
 		"net": Net.get_debug_state(),
 		"profile": Profile.to_debug(),
+		"account": Account.to_debug(),
 		"audio": audio_state,
 		"screen": _current_name,
 		"overlay": _overlay_kind if _settings_overlay != null and is_instance_valid(_settings_overlay) else "",

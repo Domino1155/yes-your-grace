@@ -52,8 +52,13 @@ kill_timeout = 10
   POC_STATIC_DIR = "/app/client/build/web"
   # Game data (shared/data/*.json) is baked into the image at this path.
   DATA_DIR = "/app/shared/data"
-  # Player profiles live on the volume, so they survive restarts and deploys.
-  PROFILE_STORE = "/data/profiles.json"
+  # Accounts, profiles (online + cloud saves), weekly bests and reports live in
+  # one SQLite database on the volume, so they survive restarts and deploys.
+  DATABASE_PATH = "/data/game.db"
+  # Automatic database backups (consistent SQLite snapshots) on the same volume.
+  BACKUP_DIR = "/data/backups"
+  BACKUP_INTERVAL_MINUTES = "60"
+  BACKUP_KEEP = "12"
   # Browser origins allowed to open /ws. Exact origin only: no path, no trailing
   # slash. The first entry is this app's own page; the others let the GitHub
   # Pages and Freebuff copies connect with ?ws=wss://<app>.fly.dev/ws.
@@ -78,7 +83,7 @@ kill_timeout = 10
     path = "/healthz"
 
 [mounts]
-  # Fly volume for PROFILE_STORE. One volume, one Machine, one region.
+  # Fly volume for DATABASE_PATH and BACKUP_DIR. One volume, one Machine, one region.
   source = "coop_data"
   destination = "/data"
   initial_size = "1gb"

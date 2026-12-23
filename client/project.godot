@@ -24,6 +24,7 @@ boot_splash/stretch_mode=0
 
 Settings="*res://src/autoload/settings.gd"
 Profile="*res://src/autoload/profile.gd"
+Account="*res://src/autoload/account.gd"
 Net="*res://src/net/net.gd"
 Audio="*res://src/audio/audio_director.gd"
 Touch="*res://src/autoload/touch.gd"

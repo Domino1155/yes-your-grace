@@ -1,16 +1,37 @@
 /**
- * Phase 7: server-validated player profile persistence for multiplayer.
+ * Phase 7 + 2026-12-23 (accounts, cloud saves and database): player profile
+ * persistence for multiplayer AND the player's cloud save.
  *
- * A profile holds what Phase 7 saves: potion inventory, player progression
- * (XP, level, lifetime stats), unlocked heroes, completed missions and future
- * unlock items. The server owns the profile: clients only send a stable
- * profile key in `hello`; potions used or collected and future items picked up
- * during a mission come from the authoritative simulation, never from the
- * client. The store keeps profiles in memory and, when a path is configured,
- * writes them to a JSON file (atomic replace) so they survive a server restart.
+ * A profile holds potion inventory, progression (XP, level, lifetime stats),
+ * unlocked heroes, completed missions, replay records (best time, medals,
+ * rank) and future unlock items. The server owns the profile: during online
+ * play clients only send a stable profile key in `hello`, and potions used or
+ * collected and future items picked up come from the authoritative
+ * simulation, never from the client.
+ *
+ * Storage: a SQLite or PostgreSQL database (see `db/db.ts`). One row per
+ * profile key in `profiles`:
+ *   profile_key  PRIMARY KEY — the key the client sends in `hello`
+ *   account_id   the owning account id, or NULL for a guest profile
+ *   data         the profile as JSON
+ *   updated_at   epoch ms
+ *
+ * The store keeps profiles in memory for fast synchronous reads (the lobby
+ * simulation needs them) and writes each change to the database in order on a
+ * small promise chain. `flush()` waits until every write has finished (the
+ * server flushes on shutdown). `init()` loads the rows from the database; a
+ * store created without a database (no `db` and no `path`) stays in memory
+ * only, which is what unit tests of pure logic use.
+ *
+ * Cloud saves (`syncCloud`): when a signed-in player sends their local profile
+ * the server merges it with the stored profile (best of both, see
+ * `mergeProfiles`) and saves the result under one profile key. The same row is
+ * the player's cloud save and their online profile.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import path from "node:path";
+import type { Db, SqlParam } from "../db/db.js";
+import { openDatabase } from "../db/db.js";
 import type { GameData } from "../data/loader.js";
 import { evaluateMedals, hasMedalRules, mergeHeroRecord, normalizeHeroRecord, type HeroRecord, type MedalRules } from "../sim/medals.js";
 
@@ -76,18 +97,35 @@ export interface MissionRecordResult {
 }
 
 export interface ProfileStoreOptions {
-  /** JSON file for durable profiles. Omit or pass null for an in-memory store. */
+  /** Shared database handle (preferred: one database for every store). */
+  db?: Db | null;
+  /** SQLite file path (convenience for tests and tools). Ignored when `db` is given. */
   path?: string | null;
   now?: () => number;
 }
 
+export interface CloudSyncResult {
+  /** Profile key the account row uses (the client adopts it). */
+  key: string;
+  /** The merged profile, with `profileKey` included for the client. */
+  profile: PlayerProfile & { profileKey: string };
+  /** True when a new row was created (first cloud save of this account). */
+  created: boolean;
+  /** True when stored data (the account save and/or a guest row) was merged in. */
+  merged: boolean;
+  updatedAt: number;
+}
+
 const PROFILE_KEY_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
-const FILE_VERSION = 1;
 
 /** Returns a valid profile key (8-64 chars of [a-zA-Z0-9_-]) or "" when invalid. */
 export function sanitizeProfileKey(value: unknown): string {
   if (typeof value !== "string") return "";
   return PROFILE_KEY_PATTERN.test(value) ? value : "";
+}
+
+function newProfileKey(): string {
+  return `rb_${randomBytes(10).toString("hex")}`;
 }
 
 function intAtLeast(value: unknown, fallback: number, min = 0): number {
@@ -235,19 +273,134 @@ export function normalizeProfile(raw: unknown, data: GameData, nowMs: number): P
   };
 }
 
+/** Keeps the better of two hero records: higher score, then lower best time, then more clears. */
+function betterRecord(a: HeroRecord, b: HeroRecord): HeroRecord {
+  if (b.score !== a.score) return b.score > a.score ? b : a;
+  const aTime = a.bestSeconds > 0 ? a.bestSeconds : Number.POSITIVE_INFINITY;
+  const bTime = b.bestSeconds > 0 ? b.bestSeconds : Number.POSITIVE_INFINITY;
+  if (bTime !== aTime) return bTime < aTime ? b : a;
+  return b.clears > a.clears ? b : a;
+}
+
+/**
+ * Cloud-save merge: combines two profiles of the same player (for example the
+ * browser save and the server save) without losing progress.
+ *   - XP: the higher value; level follows from XP
+ *   - potions: from the profile with the newer `updatedAt` (spending matters)
+ *   - unlocked heroes: union, plus the default roster
+ *   - completed missions: per mission, the higher count and the lower best time
+ *   - hero records: per mission and hero, the better record (score, then time)
+ *   - lifetime stats: the higher value of each counter
+ *   - future unlocks: the higher count per item
+ * Both inputs are normalized first; `updatedAt` of the result is `nowMs`.
+ */
+export function mergeProfiles(data: GameData, first: unknown, second: unknown, nowMs: number): PlayerProfile {
+  // With no profile on one side, the other side is the whole save (a fresh
+  // default profile must never count as "newer" and overwrite the potions).
+  const hasFirst = first !== null && first !== undefined && typeof first === "object";
+  const hasSecond = second !== null && second !== undefined && typeof second === "object";
+  if (!hasFirst || !hasSecond) {
+    const only = normalizeProfile(hasFirst ? first : hasSecond ? second : null, data, nowMs);
+    return { ...only, updatedAt: nowMs };
+  }
+  const a = normalizeProfile(first, data, nowMs);
+  const b = normalizeProfile(second, data, nowMs);
+  const save = data.progression.save;
+  const knownHeroes = new Set(data.heroes.heroes.map((h) => h.id));
+
+  const xp = Math.max(a.xp, b.xp);
+  const newer = b.updatedAt > a.updatedAt ? b : a;
+  const unlocked = new Set([...a.unlockedHeroes, ...b.unlockedHeroes]);
+  const unlockedHeroes = save.heroes.filter((h) => h.unlocked || unlocked.has(h.heroId)).map((h) => h.heroId);
+
+  const completedMissions: Record<string, ProfileCompletion> = {};
+  for (const missionId of new Set([...Object.keys(a.completedMissions), ...Object.keys(b.completedMissions)])) {
+    const left = a.completedMissions[missionId];
+    const right = b.completedMissions[missionId];
+    const count = Math.max(left?.count ?? 0, right?.count ?? 0);
+    const times = [left?.bestSeconds ?? 0, right?.bestSeconds ?? 0].filter((t) => t > 0);
+    const bestSeconds = times.length > 0 ? Math.min(...times) : 0;
+    completedMissions[missionId] = { count, bestSeconds };
+  }
+
+  const records: Record<string, Record<string, HeroRecord>> = {};
+  for (const missionId of new Set([...Object.keys(a.records), ...Object.keys(b.records)])) {
+    const out: Record<string, HeroRecord> = {};
+    const left = a.records[missionId] ?? {};
+    const right = b.records[missionId] ?? {};
+    for (const heroId of new Set([...Object.keys(left), ...Object.keys(right)])) {
+      if (!knownHeroes.has(heroId)) continue;
+      const lr = left[heroId];
+      const rr = right[heroId];
+      out[heroId] = lr && rr ? betterRecord(lr, rr) : ((lr ?? rr) as HeroRecord);
+    }
+    if (Object.keys(out).length > 0) records[missionId] = out;
+  }
+
+  const stats: ProfileStats = {
+    missionsCompleted: Math.max(a.stats.missionsCompleted, b.stats.missionsCompleted),
+    missionsFailed: Math.max(a.stats.missionsFailed, b.stats.missionsFailed),
+    banditsDefeated: Math.max(a.stats.banditsDefeated, b.stats.banditsDefeated),
+    bossesDefeated: Math.max(a.stats.bossesDefeated, b.stats.bossesDefeated),
+    civiliansRescued: Math.max(a.stats.civiliansRescued, b.stats.civiliansRescued),
+    containersOpened: Math.max(a.stats.containersOpened, b.stats.containersOpened),
+    pickupsCollected: Math.max(a.stats.pickupsCollected, b.stats.pickupsCollected),
+    deaths: Math.max(a.stats.deaths, b.stats.deaths),
+    playSeconds: Math.max(a.stats.playSeconds, b.stats.playSeconds),
+  };
+
+  const futureUnlocks: Record<string, number> = {};
+  for (const id of new Set([...Object.keys(a.futureUnlocks), ...Object.keys(b.futureUnlocks)])) {
+    futureUnlocks[id] = Math.max(a.futureUnlocks[id] ?? 0, b.futureUnlocks[id] ?? 0);
+  }
+
+  return {
+    version: save.version,
+    potions: newer.potions,
+    xp,
+    level: levelForXp(xp, save.levels),
+    unlockedHeroes,
+    completedMissions,
+    records,
+    stats,
+    futureUnlocks,
+    updatedAt: nowMs,
+  };
+}
+
+interface ProfileRow {
+  profile_key: string;
+  account_id: string | null;
+  data: string;
+  updated_at: number | string;
+}
+
+function parseStoredProfile(row: ProfileRow | undefined, data: GameData, nowMs: number): PlayerProfile | null {
+  if (!row) return null;
+  try {
+    return normalizeProfile(JSON.parse(String(row.data)), data, nowMs);
+  } catch {
+    return null;
+  }
+}
+
 export class ProfileStore {
   readonly data: GameData;
   private readonly now: () => number;
+  private readonly explicitDb: Db | null;
   private readonly filePath: string | null;
+  private db: Db | null = null;
+  private initPromise: Promise<void> | null = null;
   private readonly profiles = new Map<string, PlayerProfile>();
   private writeCount = 0;
   private loadError = "";
+  private pending: Promise<void> = Promise.resolve();
 
   constructor(data: GameData, options: ProfileStoreOptions = {}) {
     this.data = data;
     this.now = options.now ?? (() => Date.now());
+    this.explicitDb = options.db ?? null;
     this.filePath = options.path ? path.resolve(options.path) : null;
-    this.load();
   }
 
   /** Number of profiles currently held in memory. */
@@ -255,7 +408,7 @@ export class ProfileStore {
     return this.profiles.size;
   }
 
-  /** Writes performed so far (memory or file). */
+  /** Writes performed so far (memory or database). */
   get writes(): number {
     return this.writeCount;
   }
@@ -268,23 +421,92 @@ export class ProfileStore {
     return this.loadError;
   }
 
-  /** Reads the profile file when one is configured. Invalid files are ignored. */
-  load(): void {
-    this.profiles.clear();
-    this.loadError = "";
-    if (!this.filePath || !existsSync(this.filePath)) return;
+  /** True when a database is attached (false for a memory-only test store). */
+  get persistent(): boolean {
+    return this.db !== null;
+  }
+
+  /**
+   * Attaches the database (when needed), creates the tables and loads every
+   * profile into memory. A corrupt SQLite file falls back to an empty
+   * in-memory database and reports the error in `error`.
+   */
+  init(): Promise<void> {
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = this.openAndLoad();
+    return this.initPromise;
+  }
+
+  private async openAndLoad(): Promise<void> {
+    if (!this.explicitDb && !this.filePath) return;
+    if (this.explicitDb) {
+      this.db = this.explicitDb;
+    } else if (this.filePath) {
+      try {
+        this.db = await openDatabase({ path: this.filePath });
+      } catch (error) {
+        this.loadError = (error as Error).message;
+        this.db = await openDatabase({ path: ":memory:" });
+      }
+    }
+    await this.reload();
+  }
+
+  /** Re-reads all profiles from the database. */
+  async reload(): Promise<void> {
+    if (!this.db) return;
     try {
-      const parsed: unknown = JSON.parse(readFileSync(this.filePath, "utf8"));
-      if (!parsed || typeof parsed !== "object") return;
-      const list = (parsed as Record<string, unknown>).profiles;
-      if (!list || typeof list !== "object") return;
-      for (const [key, value] of Object.entries(list as Record<string, unknown>)) {
-        if (!sanitizeProfileKey(key)) continue;
-        this.profiles.set(key, normalizeProfile(value, this.data, this.now()));
+      const rows = await this.db.all<ProfileRow>("SELECT profile_key, account_id, data, updated_at FROM profiles");
+      this.profiles.clear();
+      for (const row of rows) {
+        const key = sanitizeProfileKey(row.profile_key);
+        if (!key) continue;
+        const profile = parseStoredProfile(row, this.data, this.now());
+        if (profile) this.profiles.set(key, profile);
       }
     } catch (error) {
       this.loadError = (error as Error).message;
     }
+  }
+
+  /** Waits until every queued database write has finished. */
+  async flush(): Promise<void> {
+    await this.pending;
+  }
+
+  /** Closes a database this store opened itself (a shared database stays open). */
+  async close(): Promise<void> {
+    await this.flush();
+    if (this.db && !this.explicitDb) await this.db.close();
+    this.db = null;
+    this.initPromise = null;
+  }
+
+  private queueWrite(work: () => Promise<void>): void {
+    this.pending = this.pending.then(work).catch((error: unknown) => {
+      this.loadError = (error as Error).message;
+    });
+  }
+
+  private persistRow(key: string, profile: PlayerProfile): void {
+    const db = this.db;
+    if (!db) return;
+    const json = JSON.stringify(profile);
+    this.queueWrite(async () => {
+      await db.run(
+        "INSERT INTO profiles (profile_key, account_id, data, updated_at) VALUES (?, NULL, ?, ?) " +
+          "ON CONFLICT(profile_key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+        [key, json, profile.updatedAt],
+      );
+    });
+  }
+
+  private deleteRow(key: string): void {
+    const db = this.db;
+    if (!db) return;
+    this.queueWrite(async () => {
+      await db.run("DELETE FROM profiles WHERE profile_key = ?", [key]);
+    });
   }
 
   /** Returns a copy of the stored profile, or the default profile for a new key. */
@@ -306,7 +528,7 @@ export class ProfileStore {
     if (!clean) return;
     this.profiles.set(clean, structuredClone(profile));
     this.writeCount += 1;
-    this.persist();
+    this.persistRow(clean, profile);
   }
 
   /**
@@ -393,23 +615,103 @@ export class ProfileStore {
   remove(key: string): void {
     const clean = sanitizeProfileKey(key);
     if (!clean) return;
-    if (this.profiles.delete(clean)) this.persist();
+    if (this.profiles.delete(clean)) this.deleteRow(clean);
   }
 
-  private persist(): void {
-    if (!this.filePath) return;
-    try {
-      mkdirSync(path.dirname(this.filePath), { recursive: true });
-      const payload = {
-        version: FILE_VERSION,
-        savedAt: this.now(),
-        profiles: Object.fromEntries(this.profiles.entries()),
-      };
-      const tmp = `${this.filePath}.tmp`;
-      writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8");
-      renameSync(tmp, this.filePath);
-    } catch (error) {
-      this.loadError = (error as Error).message;
-    }
+  // -------------------------------------------------------------------------
+  // Cloud saves (accounts)
+  // -------------------------------------------------------------------------
+
+  /** The profile row owned by an account, or null. */
+  async accountRow(accountId: string): Promise<{ key: string; profile: PlayerProfile; updatedAt: number } | null> {
+    if (!this.db || !accountId) return null;
+    const row = await this.db.get<ProfileRow>("SELECT profile_key, account_id, data, updated_at FROM profiles WHERE account_id = ?", [accountId]);
+    const profile = parseStoredProfile(row, this.data, this.now());
+    if (!row || !profile) return null;
+    return { key: row.profile_key, profile, updatedAt: Number(row.updated_at) };
   }
+
+  /**
+   * Merges the player's local profile into their account's cloud save and
+   * returns the merged profile. Handles the cases:
+   *   - the account has a save: merge it with the incoming profile
+   *   - the account has no save yet, and the incoming key belongs to a guest
+   *     row (for example from earlier online play): that row is claimed
+   *   - the account has a save under another key and a guest row exists under
+   *     the incoming key: both are merged, the guest row is removed
+   *   - the incoming key belongs to another account: it is ignored; the
+   *     account keeps its own key
+   */
+  async syncCloudProfile(accountId: string, incomingRaw: unknown, incomingKeyInput: unknown): Promise<CloudSyncResult> {
+    if (!this.db) throw new Error("Cloud saves need a database (call init() first).");
+    await this.flush();
+    const db = this.db;
+    const now = this.now();
+    const incoming = normalizeProfile(incomingRaw, this.data, now);
+    const incomingKey = sanitizeProfileKey(incomingKeyInput);
+
+    const accountRow = await db.get<ProfileRow>("SELECT profile_key, account_id, data, updated_at FROM profiles WHERE account_id = ?", [accountId]);
+    const keyedRow = incomingKey
+      ? await db.get<ProfileRow>("SELECT profile_key, account_id, data, updated_at FROM profiles WHERE profile_key = ?", [incomingKey])
+      : undefined;
+
+    let rowKey = accountRow?.profile_key ?? "";
+    let base: PlayerProfile | null = parseStoredProfile(accountRow, this.data, now);
+    let extra: PlayerProfile | null = null;
+    let extraKey = "";
+    const created = !accountRow;
+
+    if (accountRow) {
+      // A guest row on this device under another key joins the account save.
+      if (keyedRow && keyedRow.profile_key !== rowKey && (keyedRow.account_id === null || keyedRow.account_id === accountId)) {
+        extra = parseStoredProfile(keyedRow, this.data, now);
+        extraKey = keyedRow.profile_key;
+      }
+    } else if (keyedRow && (keyedRow.account_id === null || keyedRow.account_id === accountId)) {
+      rowKey = keyedRow.profile_key;
+      base = parseStoredProfile(keyedRow, this.data, now);
+    } else {
+      // Never take over a key that already belongs to another account.
+      const takenByOther = keyedRow !== undefined && keyedRow.account_id !== null && keyedRow.account_id !== accountId;
+      rowKey = incomingKey && !takenByOther ? incomingKey : newProfileKey();
+    }
+
+    let merged = mergeProfiles(this.data, base, incoming, now);
+    if (extra) merged = mergeProfiles(this.data, merged, extra, now);
+    merged.updatedAt = now;
+    const stored = JSON.stringify(merged);
+
+    await db.transaction(async (tx) => {
+      await tx.run(
+        "INSERT INTO profiles (profile_key, account_id, data, updated_at) VALUES (?, ?, ?, ?) " +
+          "ON CONFLICT(profile_key) DO UPDATE SET account_id = excluded.account_id, data = excluded.data, updated_at = excluded.updated_at",
+        [rowKey, accountId, stored, now],
+      );
+      if (extraKey && extraKey !== rowKey) {
+        await tx.run("DELETE FROM profiles WHERE profile_key = ? AND (account_id IS NULL OR account_id = ?)", [extraKey, accountId]);
+      }
+    });
+
+    this.profiles.set(rowKey, structuredClone(merged));
+    if (extraKey && extraKey !== rowKey) this.profiles.delete(extraKey);
+    this.writeCount += 1;
+
+    return {
+      key: rowKey,
+      profile: { ...structuredClone(merged), profileKey: rowKey },
+      created,
+      merged: base !== null || extra !== null,
+      updatedAt: now,
+    };
+  }
+}
+
+/** SQL helper used by the legacy JSON import: inserts one stored profile row as-is. */
+export async function insertProfileRow(db: Db, key: string, profile: PlayerProfile, accountId: string | null = null): Promise<void> {
+  const params: SqlParam[] = [key, accountId, JSON.stringify(profile), profile.updatedAt];
+  await db.run(
+    "INSERT INTO profiles (profile_key, account_id, data, updated_at) VALUES (?, ?, ?, ?) " +
+      "ON CONFLICT(profile_key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+    params,
+  );
 }

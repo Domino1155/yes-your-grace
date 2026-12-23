@@ -346,7 +346,7 @@ Because Godot GDScript cannot import TypeScript, the proof client keeps its smal
 - **Profile key:** the client sends a random `profileKey` (generated once and kept in its solo profile) in `hello`. The session stores it; a missing or invalid key means no server profile for that player (old behaviour, no `progress`, full 3-potion start).
 - **Potions:** the server's `ProfileStore` passes the stored potion count (0–3) into the mission roster on `mission.start`, `mission.retry` and every relaunch. Potions are changed only inside the authoritative simulation (potion use, potion revive, pickup collection, cap 3).
 - **Loot:** container loot now also rolls `mana` (restores 40 mana, stays in the world at full mana) and `future:<id>` (future unlock item). `pickup_collected` events carry `mana` / `restored` / `futureId` / `futureUnlocks` where relevant.
-- **Persistence:** on `mission.result` the server records potions kept, XP (kills 5, civilians 25, containers 10, pickups 5, boss 150 + completion 200 on success), level, completion and the future items picked up by that player, then adds `progress` to the result. A player who leaves or disconnects mid-mission has the current potion count saved. `ProfileStore` keeps profiles in memory and writes `server/var/profiles.json` (or the `PROFILE_STORE` path) atomically. Client messages cannot set potions, XP or unlocks.
+- **Persistence:** on `mission.result` the server records potions kept, XP (kills 5, civilians 25, containers 10, pickups 5, boss 150 + completion 200 on success), level, completion and the future items picked up by that player, then adds `progress` to the result. A player who leaves or disconnects mid-mission has the current potion count saved. `ProfileStore` keeps profiles in memory and writes the `profiles` table of the game database (SQLite file or PostgreSQL; see §12). Before 2026-12-23 this was the JSON file `server/var/profiles.json`, which is now imported once into the database. Client messages cannot set potions, XP or unlocks.
 
 ### 8.0.2 Phase 10: co-op checkpoints and soft retry (implemented)
 
@@ -422,9 +422,11 @@ From [`shared/data/balance.json`](../shared/data/balance.json):
 
 ## 9. Authentication (Planned), Rooms and Reconnection (Implemented in Phase 5)
 
-**Phase 5 state:** rooms and reconnect grace are implemented in memory (`server/src/lobby/RoomManager.ts`). A player is identified by a server-generated player id and a random resume token kept in the tab's `sessionStorage`; there are no accounts, cookies or database yet (§9.1). Room state, scores and stats are in memory: after a server restart rooms are lost and clients fall back to the party menu (verified in the browser after a server restart).
+**Phase 5 state:** rooms and reconnect grace are implemented in memory (`server/src/lobby/RoomManager.ts`). A player is identified by a server-generated player id and a random resume token kept in the tab's `sessionStorage`; online rooms use no accounts or cookies. The database added on 2026-12-23 (§12) holds accounts, profiles, weekly bests and feedback reports. Room state, scores and stats are in memory: after a server restart rooms are lost and clients fall back to the party menu (verified in the browser after a server restart).
 
 ### 9.1 Authentication and accounts (planned — not in Phase 5)
+
+**Implemented differently (2026-12-23):** optional player-name + password accounts exist now (the planned guest-cookie account and the `player_*` tables below were not built). Sessions are `Authorization: Bearer` tokens kept in `localStorage` (not cookies), and profiles live in one `profiles` row per key. See §12 for the routes and the cloud-save rules. The points below stay as the original design target.
 
 - Guests get a secure, `HttpOnly`, `SameSite=Strict`, `Secure` session cookie from the server in production.
 - Session tokens are random 256-bit values. Only a hash is stored in PostgreSQL.
@@ -482,3 +484,29 @@ When changing the protocol:
 3. Update the Godot codecs or proof constants.
 4. Update this document and the Technical Architecture if behavior changes.
 5. Bump the protocol version and subprotocol for any breaking change. Never leave server and client constants out of step.
+
+## 12. Accounts and Cloud Saves (HTTP, 2026-12-23)
+
+Separate from the WebSocket protocol (`/ws`): these are plain HTTP routes on the same server and port (`server/src/http/accountApi.ts`). All answers are JSON with `Cache-Control: no-store`, CORS `*` (`authorization`, `content-type` allowed), `OPTIONS` → 204. Bodies: auth routes 4 KB, sync 64 KB.
+
+| Route | Header / body | Answer |
+| --- | --- | --- |
+| `POST /auth/register` | `{username, password}` | 200 `{ok:true, token, account:{id, username, createdAt}}`; 400 `bad_username` / `bad_password` / `bad_body`; 409 `username_taken`; 413 `too_large`; 429 `rate_limited` (`Retry-After`) |
+| `POST /auth/login` | `{username, password}` | 200 same as register; 401 `wrong_login` (unknown name and wrong password look the same); 429 |
+| `POST /auth/logout` | `Authorization: Bearer <token>` | 200 `{ok:true}` |
+| `GET /auth/me` | `Authorization: Bearer <token>` | 200 `{ok:true, account, cloud:{hasSave, updatedAt}}`; 401 `no_session` |
+| `POST /profile/sync` | Bearer token, `{profile:{…}}` | 200 `{ok:true, key, profile:{…, profileKey}, created, merged, updatedAt}`; 401 `no_session`; 400 `bad_body`; 413 `too_large`; 429 |
+
+- **Names and passwords:** name 3–20 characters `[A-Za-z0-9_]`, trimmed, unique without letter case (login accepts any case, returns the stored spelling). Password 8–64 characters. Hash `scrypt$16384$8$1$<salt hex>$<hash hex>` (16-byte salt, 32-byte key, constant-time compare). The raw password is never stored or logged.
+- **Sessions:** 24 random bytes, base64url (32 characters); the database stores only the SHA-256 hex of the token (`sessions.token_hash`). 30-day expiry; an expired token answers 401 and its row is removed. Logout removes that one row.
+- **Rate limits (in memory, per client address):** 20 requests to `/auth/register` and `/auth/login` per 10 minutes (both share one budget); 120 `/profile/sync` requests per minute. `429` includes `Retry-After` in seconds.
+- **Cloud save:** the account's save is the `profiles` row with `account_id` = the account (one row per account, key `rb_…`). A guest row (`account_id` NULL) exists for devices that played online before signing in; a profile row's `data` is the same profile JSON the client stores.
+  1. First sync of an account: the device's key is claimed if it is free or a guest row (the guest row is merged in: `created:true, merged:true`). If the key belongs to another account, the account gets a new key and only its own data (`merged:false`); the other row is not touched.
+  2. Later syncs: the account keeps its key; the incoming profile is merged into the account's save. A guest row under the incoming key is merged and removed; a key of another account is ignored.
+  3. Merge: XP = higher (level follows XP); potions = from the newer `updatedAt`; unlocked heroes = union; completed missions = higher count, lower best time; hero records = better score, then better time (whole record); stats = higher per counter; future unlocks = higher per count; `updatedAt` = server time. If one side is missing, the other side is the whole save.
+- **Client storage (web):** `realmbreakers.account.v1` = `{version, token, account}`; `realmbreakers.guest.v1` = the guest profile JSON saved at sign-in and restored at sign-out. Desktop: `user://account.json` and `user://guest_profile.json`. The token is sent only in the `Authorization` header and is not part of the published game state.
+- **Automatic save (client):** `Profile.changed` starts a 2-second timer; `Account` then calls `POST /profile/sync`. A profile change while a sync is on its way keeps the local profile and is sent in the next request. A failed save retries after 15 s. A 401 answer ends the session on the device and restores the guest profile.
+- **Database:** PostgreSQL when `DATABASE_URL` is set, otherwise SQLite (`DATABASE_PATH`, default `var/game.db`). Tables, backups and the legacy JSON import: [PHASE_15_REPORT.md](PHASE_15_REPORT.md) §2, §5.
+
+---
+

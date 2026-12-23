@@ -27,6 +27,7 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   ├── PHASE_11_REPORT.md            Mission 2 Blackthorn Fortress: mission chain, enemies, hazards, boss, tests, limits
 │   ├── PHASE_12_REPORT.md            Mission 1 replay rewards: medals, rank, profile records, weekly list, tests, limits
 │   ├── PHASE_13_REPORT.md            Player feedback and automatic error reports: form, buttons, error capture, server routes, tests, limits
+│   ├── PHASE_15_REPORT.md            Accounts, cloud saves and the database (2026-12-23): schema, routes, merge rules, backups, checks, limits
 │   ├── PHASE_14_REPORT.md            Cross-browser smoke check (Chromium, Firefox, Edge) and sound check: WAV analysis, runtime audio state, limits
 │   ├── adr/                          Architecture decision records (reserved)
 │   └── evidence/                     Screenshots, browser results and automated check output
@@ -52,14 +53,15 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   ├── protocol.test.mjs             Shared v1 contract validation tests
 │   ├── data.test.mjs                 Data validation, heroes/abilities, training data, Mission 1 and Rusk alignment tests
 │   ├── replay-rewards.test.mjs       Replay rewards (2026-12-23): medals, profile records, weekly list, protocol, HTTP route, online flow
-│   └── feedback-reports.test.mjs     Feedback and error reports (2026-12-23): FeedbackStore, /feedback, /error-report, /reports, CORS, rate limit
+│   ├── feedback-reports.test.mjs     Feedback and error reports (2026-12-23): FeedbackStore, /feedback, /error-report, /reports, CORS, rate limit
+│   └── accounts-cloud.test.mjs       Accounts, cloud saves and the database (2026-12-23): accounts, sessions, sync merge, weekly/reports rows, backup/restore, legacy import (SQLite and PostgreSQL)
 ├── server/                           Node.js 24 + TypeScript authoritative server (Phase 0)
 │   ├── package.json, package-lock.json, tsconfig.json
 │   ├── .env.example
 │   ├── scripts/
 │   │   ├── clean-dist.mjs            Implemented: clear build output before tsc
 │   │   └── smoke.mjs                 Implemented: protocol/origin/subprotocol smoke test
-│   ├── migrations/                   Reserved: forward-only PostgreSQL migrations (Phase 7)
+│   ├── migrations/                   Reserved: forward-only PostgreSQL migrations (Phase 7; not used yet — tables are created in src/db/schema.ts)
 │   ├── src/
 │   │   ├── index.ts                  Implemented: HTTP + WS bootstrap, /healthz
 │   │   ├── config.ts                 Implemented: environment validation
@@ -69,16 +71,26 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   │   │   ├── loader.ts             Implemented: loader + cross-reference checks (incl. training data)
 │   │   │   └── ...
 │   │   ├── scripts/validateData.ts   Implemented: npm run validate:data
+│   │   ├── scripts/backup.ts         Implemented 2026-12-23: npm run backup (JSON dump of every table)
+│   │   ├── scripts/restore.ts        Implemented 2026-12-23: npm run restore -- <file> (.json dump or .db snapshot)
+│   │   ├── db/
+│   │   │   ├── schema.ts             Implemented 2026-12-23: six tables in portable SQL, schema version 1
+│   │   │   ├── db.ts                 Implemented 2026-12-23: PostgreSQL (DATABASE_URL) or SQLite (DATABASE_PATH) driver, ?→$n placeholders, transactions
+│   │   │   ├── backup.ts             Implemented 2026-12-23: JSON dump/restore, SQLite VACUUM INTO snapshots, BackupService timer and retention
+│   │   │   └── importLegacy.ts       Implemented 2026-12-23: one-time import of profiles.json / weekly_best.json / feedback.json (renamed *.migrated)
 │   │   ├── http/staticServer.ts      Implemented: safe static build server (also serves the Phase 1 game)
 │   │   ├── http/leaderboardApi.ts    Implemented 2026-12-23: GET/POST/OPTIONS /leaderboard/weekly (weekly best-time list)
 │   │   ├── http/feedbackApi.ts       Implemented 2026-12-23: POST /feedback, POST /error-report, GET /reports?key= (CORS, rate limit)
+│   │   ├── http/accountApi.ts        Implemented 2026-12-23: POST /auth/register, /auth/login, /auth/logout, GET /auth/me, POST /profile/sync (Bearer token, rate limit)
 │   │   ├── net/ConnectionHub.ts      Implemented: upgrade checks (v1/v2), handshake, rate limit, ping/pong, resume
 │   │   ├── lobby/RoomManager.ts      Implemented Phase 5: rooms, codes, host, ready state, mission launch, retry, results, grace, resume
 │   │   ├── sim/                      Implemented Phase 5: authoritative mission simulation (mission.ts, combat.ts, ai.ts, civilians.ts)
 │   │   │   └── medals.ts             Implemented 2026-12-23: medal and rank rules (mirror of client medal_rules.gd)
-│   │   └── persistence/              Implemented Phase 7: JSON profile store (ProfileStore.ts)
-│   │       ├── WeeklyBestStore.ts    Implemented 2026-12-23: weekly best-time list (ISO week UTC, top 10, prune old weeks)
-│   │       └── FeedbackStore.ts      Implemented 2026-12-23: player feedback and error reports (JSON file, max 500, cleaned and clamped)
+│   │   └── persistence/              Implemented Phase 7, database rows since 2026-12-23
+│   │       ├── ProfileStore.ts       Implemented: profiles table, queued writes, cloud sync + mergeProfiles
+│   │       ├── AccountStore.ts       Implemented 2026-12-23: accounts (scrypt) and sessions (SHA-256 token hash, 30 days)
+│   │       ├── WeeklyBestStore.ts    Implemented 2026-12-23: weekly best-time list (ISO week UTC, top 10, prune old weeks; weekly_bests table)
+│   │       └── FeedbackStore.ts      Implemented 2026-12-23: player feedback and error reports (reports table, max 500, cleaned and clamped)
 │   └── dist/                         Generated: dist/server/src + dist/shared/protocol (ignored)
 ├── client/                           Godot 4.8 project (Compatibility, single-thread Web)
 │   ├── project.godot                 Implemented: main scene app.tscn, Settings autoload, pixel display, 11 input actions
@@ -94,12 +106,14 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   ├── src/
 │   │   ├── app.gd                    Implemented: screen manager, state publish, browser bridge hook
 │   │   ├── autoload/settings.gd      Implemented: settings, bindings, runtime InputMap, audio buses, localStorage/ConfigFile
+│   │   ├── autoload/account.gd       Implemented 2026-12-23: Account autoload — session storage, guest backup, register/sign in/out, auto cloud save, debug commands
 │   │   ├── core/
 │   │   │   ├── ui_kit.gd             Implemented: pixel UI kit and drawing helpers
 │   │   │   ├── medal_rules.gd        Implemented 2026-12-23: medal tiers, points, ranks (mirror of server sim/medals.ts)
 │   │   │   ├── hero_puppet.gd        Implemented: procedural placeholder hero puppets
 │   │   │   ├── web_bridge.gd         Implemented: window.__realmbreakers bridge, event queue, browser error capture (drain_errors)
-│   │   │   └── feedback_client.gd    Implemented 2026-12-23: feedback / error payloads, cleaning, dedupe, server URL, device facts
+│   │   │   ├── feedback_client.gd    Implemented 2026-12-23: feedback / error payloads, cleaning, dedupe, server URL, device facts
+│   │   │   └── account_client.gd     Implemented 2026-12-23: AccountClient — name/password rules, auth/sync payloads, answer parsing, messages, storage keys
 │   │   ├── data/hero_data.gd         Implemented: loader for res://data/heroes.json, balance.json, buffs.json, training.json
 │   │   ├── combat/                   Implemented Phase 2: pure-logic combat framework (no scene nodes)
 │   │   │   ├── combat_rules.gd       Rules from balance.json (crit, caps, immunity, potion, revive)
@@ -126,7 +140,8 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   │   ├── lobby_screen.gd       Implemented Phase 5: party lobby, heroes, ready, start, invite URL, copy, leave
 │   │   │   ├── settings_menu.gd      Implemented: audio, display, keybinds, controller, reset, back
 │   │   │   ├── credits_screen.gd     Implemented: credits screen
-│   │   │   └── feedback_screen.gd    Implemented 2026-12-23: SEND FEEDBACK form (main-menu screen and in-game overlay)
+│   │   │   ├── feedback_screen.gd    Implemented 2026-12-23: SEND FEEDBACK form (main-menu screen and in-game overlay)
+│   │   │   └── account_screen.gd     Implemented 2026-12-23: Account screen (sign in, create account, cloud state, save now, sign out)
 │   │   ├── gameplay/
 │   │   │   ├── placeholder_hero.gd   Implemented: placeholder Knight movement and state
 │   │   │   ├── camera_rig.gd         Implemented: side-scrolling camera rig (bounds, zoom, targets)
@@ -152,6 +167,7 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
     ├── test_combat.gd                Implemented Phase 2: headless combat framework tests (885 checks)
     ├── test_replay_rewards.gd        Implemented 2026-12-23: headless replay rewards tests (214 checks: rules, profile, Mission 1 scene)
     ├── test_feedback.gd              Implemented 2026-12-23: headless feedback tests (201 checks: FeedbackClient, form, menu, pause menu, mission)
+    ├── test_accounts.gd              Implemented 2026-12-23: headless account tests (175 checks offline; 179 with --server= against a live server)
     └── sync_client_data.mjs          Implemented: copies shared/data/*.json to client/data/
 ```
 
@@ -159,7 +175,7 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 
 1. **`shared/data/` is canonical for gameplay numbers, and `docs/NARRATIVE_BIBLE.md` is canonical for story.** Never hand-edit generated copies in `client/data/`. Update data, run `npm run validate:data`, `npm test`, then `node tools/sync_client_data.mjs` before exporting. Story, mission, boss and dialogue work must follow the Narrative Bible. Do not add later-mission content before approval.
 2. **`shared/protocol/` is canonical for the network contract.** The server build imports the shared TypeScript contract directly. Any wire change updates the contract, the server, the Godot constants, the automated tests and `docs/NETWORK_PROTOCOL.md` together.
-3. **`server/` owns multiplayer truth and persistence.** Lobby, simulation and persistence code must not import client scripts. It reads shared data and its own modules. Database access lives in `server/src/persistence/`; forward-only SQL migrations live in `server/migrations/`.
+3. **`server/` owns multiplayer truth and persistence.** Lobby, simulation and persistence code must not import client scripts. It reads shared data and its own modules. Database access lives in `server/src/db/` (driver, schema, backups, legacy import); stores in `server/src/persistence/` read and write the tables. `server/migrations/` is reserved and not used: schema changes are forwarded in `server/src/db/schema.ts`.
 4. **`client/` owns presentation and Solo.** Gameplay scene scripts call `LocalSession` or `RemoteSession` through one interface. Render, HUD and audio never compute authoritative multiplayer outcomes. Phase 1 gameplay does not use that boundary yet. In Phase 2 the combat core (`client/src/combat/`) is pure logic with no scene nodes, so a session can wrap it; the arena calls `CombatEngine` directly as a client-side test harness and does not use the session boundary yet.
 5. **`tests/` holds cross-cutting automated tests.** Phase 0 tests build the server and shared contract first, then validate both through `cd server && npm test`. Protocol integration smoke tests stay in `server/scripts/smoke.mjs` because they need a running server.
 6. **`art_src/` stays outside `client/`.** Godot packs everything under `client/`; editable masters and unused frames must not increase the Web download.

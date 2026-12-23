@@ -187,7 +187,8 @@ static func drain_test_queue() -> void:
 					net_d.call("debug_simulate_drop")
 			"debug":
 				# Browser verification helpers. target "profile" forwards to
-				# Profile.debug_command; anything else forwards to Mission.web_debug
+				# Profile.debug_command, "account" to Account.debug_command;
+				# anything else forwards to Mission.web_debug
 				# (teleport / god / hurtBoss / heroMana / setPotions / dropPickup).
 				# Web build only; no effect on normal play.
 				var tree_w := Engine.get_main_loop() as SceneTree
@@ -201,6 +202,10 @@ static func drain_test_queue() -> void:
 						var audio_node: Node = tree_w.root.get_node_or_null("Audio")
 						if audio_node != null and audio_node.has_method("debug_command"):
 							audio_node.call("debug_command", str(cmd.get("cmd", "")), cmd.get("args", {}))
+					elif target == "account":
+						var acct_node: Node = tree_w.root.get_node_or_null("Account")
+						if acct_node != null and acct_node.has_method("debug_command"):
+							acct_node.call("debug_command", str(cmd.get("cmd", "")), cmd.get("args", {}))
 					elif target == "app":
 						var app_node: Node = tree_w.root.get_node_or_null("App")
 						if app_node != null and app_node.has_method("debug_command"):

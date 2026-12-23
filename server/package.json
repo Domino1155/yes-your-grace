@@ -13,14 +13,18 @@
     "validate:data": "tsx src/scripts/validateData.ts",
     "test": "npm run build && node --test ../tests/*.test.mjs tests/*.test.mjs",
     "test:stress": "npm run build && node --test tests/*.stress.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "backup": "tsx src/scripts/backup.ts",
+    "restore": "tsx src/scripts/restore.ts"
   },
   "dependencies": {
+    "pg": "^8.23.1",
     "ws": "^8.18.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"

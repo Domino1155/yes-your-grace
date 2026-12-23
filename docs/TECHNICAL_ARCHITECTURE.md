@@ -356,6 +356,8 @@ Data rules:
 
 ### Multiplayer persistence schema (planned)
 
+> **Implemented differently (2026-12-23):** the game database is in place (`server/src/db/schema.ts`): six small portable tables — `meta`, `accounts`, `sessions`, `profiles` (one profile JSON per `profile_key`, `account_id` for cloud saves), `weekly_bests`, `reports` — created at startup with `CREATE TABLE IF NOT EXISTS` on PostgreSQL (`DATABASE_URL`) or SQLite (`DATABASE_PATH`, default `var/game.db`). Accounts use player name + password (scrypt) and `Authorization: Bearer` session tokens; backups are SQLite `VACUUM INTO` snapshots or JSON dumps (`BACKUP_DIR`). The normalized tables below are the original design target and were not built. See [PHASE_15_REPORT.md](PHASE_15_REPORT.md).
+
 PostgreSQL tables, created by forward-only migrations in Phase 7:
 
 ```text
@@ -419,8 +421,8 @@ godot --headless --path . --export-release "Web" build/web/index.html
 
 - Package the Node server as a small container or a versioned process on a long-lived host. Serverless request/response functions are not suitable for a 30 Hz room simulation; use a container service or VM with WebSocket support.
 - Run `npm ci`, `npm run validate:data`, `npm test` (this builds the server and shared contracts), then start `node dist/server/src/index.js` with environment variables. Never commit `.env`.
-- Required production environment: `PORT`, `HOST`, `ALLOWED_ORIGINS`, `DATABASE_URL` (Phase 7+), plus optional TLS variables if not behind a proxy. Optional `POC_STATIC_DIR` lets the Node process serve a build behind the proxy; production may let the proxy serve static files directly.
-- Run PostgreSQL with automated backups and point-in-time recovery where available. Apply migrations before starting the new server version. Use a pooled connection.
+- Required production environment: `PORT`, `HOST`, `ALLOWED_ORIGINS`, plus optional TLS variables if not behind a proxy. Optional `POC_STATIC_DIR` lets the Node process serve a build behind the proxy; production may let the proxy serve static files directly. Database (2026-12-23): `DATABASE_URL` selects PostgreSQL; without it the server uses the SQLite file at `DATABASE_PATH` (default `var/game.db`; `/data/game.db` on Fly.io). `BACKUP_DIR` (default `var/backups`), `BACKUP_INTERVAL_MINUTES` (60) and `BACKUP_KEEP` (12) control the automatic backups.
+- Run PostgreSQL with automated backups and point-in-time recovery where available. Apply migrations before starting the new server version. Use a pooled connection. The current server creates its tables at startup (`meta.schema_version` = 1), uses a pool of at most 5 connections, writes its own backups (`BACKUP_DIR`: snapshots on SQLite, JSON dumps on PostgreSQL) and has `npm run backup` / `npm run restore -- <file>`; copy backups off the machine as well.
 - Drain rooms before deployment: stop accepting new rooms, let active rooms finish or warn players of a restart, then switch releases. A server restart loses in-memory rooms; the client must handle `room.closed` or disconnect gracefully.
 - Logging: JSON lines on stdout with time, level, service, event and connection/room ID. Never log session tokens. Collect logs in the hosting platform. Add uptime checks on `/healthz` and basic error-rate monitoring in Phase 10.
 

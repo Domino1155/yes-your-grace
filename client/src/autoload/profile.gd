@@ -350,6 +350,49 @@ func _commit() -> void:
 
 
 # ---------------------------------------------------------------------------
+# Cloud saves (accounts, 2026-12-23)
+# ---------------------------------------------------------------------------
+
+## Replaces the local profile with the profile returned by the cloud sync
+## (POST /profile/sync). The server profile is normalized with the same rules
+## as a stored profile; it includes `profileKey`, which becomes this device's
+## key. Returns true when the profile changed.
+func adopt_profile(server_profile: Dictionary) -> bool:
+	_ensure_loaded()
+	if server_profile.is_empty():
+		return false
+	var normalized := PlayerProfile.normalize(server_profile, _save, _hero_ids, _mission_ids, _now_ms(), _mission_medals)
+	var next_json := JSON.stringify(normalized)
+	if next_json == JSON.stringify(_profile):
+		return false
+	_profile = normalized
+	_commit()
+	return true
+
+
+## The profile as stored (the JSON text that goes to localStorage / disk).
+func raw_json() -> String:
+	_ensure_loaded()
+	return JSON.stringify(_profile)
+
+
+## Replaces the local profile from stored JSON text (for example the guest
+## backup restored at sign-out). Returns false and keeps the current profile
+## when the text is not a valid profile object.
+func replace_from_json(raw: String) -> bool:
+	_ensure_loaded()
+	var json := JSON.new()
+	if raw == "" or json.parse(raw) != OK:
+		return false
+	var parsed: Variant = json.data
+	if not (parsed is Dictionary):
+		return false
+	_profile = PlayerProfile.normalize(parsed, _save, _hero_ids, _mission_ids, _now_ms(), _mission_medals)
+	_commit()
+	return true
+
+
+# ---------------------------------------------------------------------------
 # Multiplayer profile key
 # ---------------------------------------------------------------------------
 

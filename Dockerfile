@@ -14,7 +14,7 @@
 #
 # Stage 1 compiles server/src and shared/protocol (TypeScript) into server/dist.
 # Stage 2 ships the browser build, server/dist, the production dependencies
-# (ws, zod) and the game data that the server reads at startup.
+# (ws, zod, pg) and the game data that the server reads at startup.
 
 FROM node:24-slim AS build
 WORKDIR /app
@@ -43,7 +43,7 @@ COPY client/build/web ./client/build/web
 COPY --from=build /app/server/dist ./server/dist
 COPY --from=build /app/shared/data ./shared/data
 
-# /data is where the Fly volume is mounted (PROFILE_STORE=/data/profiles.json).
+# /data is where the Fly volume is mounted (DATABASE_PATH=/data/game.db, BACKUP_DIR=/data/backups).
 RUN mkdir -p /data
 
 WORKDIR /app/server
