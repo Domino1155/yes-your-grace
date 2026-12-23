@@ -42,7 +42,7 @@ The complete project data is attached to the [v1.0.0 release](https://github.com
 - `yes-your-grace-1.0.0-complete.zip` - 63,356,211 bytes. SHA-256: `75855fede35ee839c6eeadd938a160af65a2e5eda4f99e14186fe6697cd4e151`.
 - Content: Godot client (source, assets, audio), Node.js server, shared data, static site Worker, QA tools and tests, docs and evidence, source art, and the ready Godot Web export in `client/build/web`.
 
-This repository holds the README, the Fly.io deploy files (`Dockerfile`, `.dockerignore`, `fly.toml`), the GitHub Pages deploy workflow (`.github/workflows/deploy-pages.yml`) and the data archive upload workflow (`.github/workflows/upload-data.yml`).
+This repository holds the full source code (client, server, shared data, site Worker, tools, tests, source art and docs) plus the Fly.io deploy files (`Dockerfile`, `.dockerignore`, `fly.toml`). The ready Godot Web export (`client/build/web`) and the QA evidence screenshots are in the v1.0.0 release archive, not in git. GitHub Actions workflows: `tests.yml` (automatic tests), `deploy-pages.yml` (GitHub Pages) and `upload-data.yml` (data archive upload).
 
 ## Controls
 
@@ -72,7 +72,7 @@ Gamepad bindings are in `client/src/core/input_map.gd`.
 | Healer | Ranged support, Heal area |
 | Mage | High damage projectiles, Ice Blast freeze |
 
-## Project layout (inside the release archive)
+## Project layout
 
 | Folder | Content |
 | --- | --- |
@@ -82,10 +82,12 @@ Gamepad bindings are in `client/src/core/input_map.gd`.
 | `site/` | Static site Worker (`worker.mjs`) and site build script |
 | `tools/` | Headless test scripts, balance bots, data sync |
 | `tests/` | Server and rules tests (`node --test`) |
-| `docs/` | Phase reports, roadmap, art direction, QA evidence |
+| `docs/` | Phase reports, roadmap, art direction, cutscene art reviews |
 | `art_src/` | Source art files |
 
 ## Build and test
+
+The `Tests` workflow (`.github/workflows/tests.yml`) builds the server and runs the Node test suites automatically on every push to `main` and every pull request. It is one Linux job with Node 24 and takes about 15 seconds.
 
 ```bash
 # Server: build and tests
@@ -104,7 +106,7 @@ godot --headless --path . --export-release "Web" build/web/index.html
 node site/build_site.mjs
 ```
 
-After unzipping, run `node tools/sync_client_data.mjs` once to create `client/data/` from `shared/data/`. Do not edit `client/data/` by hand.
+After cloning or unzipping, run `node tools/sync_client_data.mjs` once to create `client/data/` from `shared/data/`. Do not edit `client/data/` by hand.
 
 ## Deploy online co-op (Fly.io)
 
