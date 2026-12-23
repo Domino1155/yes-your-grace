@@ -2,7 +2,8 @@ extends "res://src/ui/screen_base.gd"
 
 ## Main menu "Yes, Your Grace!": animated storm-castle backdrop with the five
 ## heroes on the near bank, the pixel title logo and a plain left menu column
-## (PLAY SOLO, TUTORIAL, COMBAT ARENA, MULTIPLAYER, SETTINGS, CREDITS).
+## (PLAY SOLO, TUTORIAL, COMBAT ARENA, MULTIPLAYER, SETTINGS, CREDITS,
+## SEND FEEDBACK).
 ## TUTORIAL is optional: it opens the hero select in "tutorial" mode and can
 ## be skipped at any time inside the training run.
 
@@ -39,11 +40,14 @@ func _ready() -> void:
 	var multi := MenuStyle.make_menu_button("MULTIPLAYER", 16, true, 220)
 	var settings := MenuStyle.make_menu_button("SETTINGS", 16, true, 220)
 	var credits := MenuStyle.make_menu_button("CREDITS", 16, true, 220)
-	var column := [play, tutorial, arena, multi, settings, credits]
+	# SEND FEEDBACK (2026-12-23): bug reports, ideas and other notes go to the
+	# game server with the screen, browser and recent errors attached.
+	var feedback := MenuStyle.make_menu_button("SEND FEEDBACK", 16, true, 220)
+	var column := [play, tutorial, arena, multi, settings, credits, feedback]
 	for i in range(column.size()):
 		var button: Button = column[i]
-		_place(button, 36, 152 + i * 27, 220, 24)
-	_buttons = {"play_solo": play, "tutorial": tutorial, "combat_arena": arena, "multiplayer": multi, "settings": settings, "credits": credits}
+		_place(button, 36, 146 + i * 27, 220, 24)
+	_buttons = {"play_solo": play, "tutorial": tutorial, "combat_arena": arena, "multiplayer": multi, "settings": settings, "credits": credits, "feedback": feedback}
 	for key in _buttons:
 		var button: Button = _buttons[key]
 		add_child(button)
@@ -54,7 +58,8 @@ func _ready() -> void:
 	multi.pressed.connect(func() -> void: go("multiplayer"))
 	settings.pressed.connect(func() -> void: go("settings", {"from": "main_menu"}))
 	credits.pressed.connect(func() -> void: go("credits", {"from": "main_menu"}))
-	UiKit.link_vertical_focus([play, tutorial, arena, multi, settings, credits], true)
+	feedback.pressed.connect(func() -> void: go("feedback", {"from": "main_menu"}))
+	UiKit.link_vertical_focus([play, tutorial, arena, multi, settings, credits, feedback], true)
 	play.grab_focus()
 	# Focus marker layer above the buttons (gold highlight, diamond, underline
 	# and the animated title glint).

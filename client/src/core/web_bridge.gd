@@ -33,13 +33,59 @@ static func install() -> void:
 		return
 	# Keep the game canvas clean: right mouse button is the Block action and
 	# must not open the browser context menu.
+	# Also start the error capture (2026-12-23): script errors, unhandled
+	# promise rejections and console errors go into window.__rbErrors, which
+	# App drains every 0.5 s and sends as automatic error reports.
 	JavaScriptBridge.eval(
 		"(function(){if(window.__rbGuard){return;}window.__rbGuard=true;" +
 		"window.__realmbreakersTestQueue=window.__realmbreakersTestQueue||[];" +
 		"window.addEventListener('contextmenu',function(e){if(e.target&&e.target.tagName==='CANVAS'){e.preventDefault();}});" +
+		"window.__rbErrors=window.__rbErrors||[];" +
+		"function rbPush(kind,message,extra){" +
+		"try{var list=window.__rbErrors;if(list.length>=40)return;" +
+		"var msg=String(message==null?'':message).split('\\n')[0].slice(0,500);" +
+		"if(!msg||msg.indexOf('__rb')>=0)return;var ex=extra||{};" +
+		"list.push({kind:kind,message:msg,source:String(ex.source==null?'':ex.source).slice(0,200)," +
+		"line:Number(ex.line)||0,col:Number(ex.col)||0,stack:String(ex.stack==null?'':ex.stack).slice(0,1500),at:Date.now()});" +
+		"}catch(e){}}" +
+		"window.addEventListener('error',function(ev){" +
+		"try{var t=ev&&ev.target;if(t&&t!==window&&t.tagName)return;" +
+		"var err=ev&&ev.error;rbPush('script',(ev&&ev.message)||(err&&err.message)||'Unknown script error'," +
+		"{source:ev&&ev.filename,line:ev&&ev.lineno,col:ev&&ev.colno,stack:err&&err.stack});}catch(e){}});" +
+		"window.addEventListener('unhandledrejection',function(ev){" +
+		"try{var r=ev&&ev.reason;var msg=(r&&r.message)||String(r==null?'Unhandled promise rejection':r);" +
+		"rbPush('promise',msg,{stack:r&&r.stack});}catch(e){}});" +
+		"try{var rbOrig=console.error?console.error.bind(console):null;" +
+		"if(rbOrig){console.error=function(){try{var parts=[];for(var i=0;i<arguments.length;i++)parts.push(String(arguments[i]));" +
+		"var text=parts.join(' ');" +
+		"if(text.indexOf('SCRIPT ERROR')>=0||text.indexOf('Uncaught')>=0||text.indexOf('ERROR:')>=0)rbPush('console',text,{});" +
+		"}catch(e){}return rbOrig.apply(null,arguments);};}}catch(e){}" +
 		"})();",
 		true
 	)
+
+
+## Automatic error reports (2026-12-23): returns the script errors, unhandled
+## promise rejections and script/console errors collected in the browser since
+## the last call, and clears the browser queue. Each item is a Dictionary:
+## { kind, message, source, line, col, stack, at }. Desktop/headless: [].
+static func drain_errors() -> Array:
+	if not is_web():
+		return []
+	var raw: Variant = JavaScriptBridge.eval(
+		"(function(){var q=window.__rbErrors||[];var out=JSON.stringify(q);window.__rbErrors=[];return out;})()",
+		true
+	)
+	if not (raw is String) or (raw as String).is_empty() or raw == "[]":
+		return []
+	var parsed: Variant = JSON.parse_string(raw)
+	if not (parsed is Array):
+		return []
+	var out: Array = []
+	for item in parsed:
+		if item is Dictionary:
+			out.append(item)
+	return out
 
 
 static func publish(json_text: String) -> void:

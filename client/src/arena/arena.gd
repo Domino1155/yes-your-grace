@@ -204,6 +204,7 @@ func _build_scene() -> void:
 	hud.reset_requested.connect(_reset_arena)
 	hud.exit_requested.connect(_exit_to_menu)
 	hud.settings_requested.connect(_on_settings_pressed)
+	hud.feedback_requested.connect(_on_feedback_pressed)
 	hud.tutorial_skip_requested.connect(_tutorial_skip)
 	hud.tutorial_play_requested.connect(_tutorial_play_mission)
 	hud.tutorial_replay_requested.connect(_tutorial_replay)
@@ -734,6 +735,34 @@ func _on_settings_pressed() -> void:
 	if not _paused:
 		_open_pause()
 	navigate.emit("settings", {"overlay": true})
+
+
+## SEND FEEDBACK (pause menu, 2026-12-23): keeps the arena paused and opens
+## the feedback form over it. BACK / ESC on the form returns to the pause menu.
+func _on_feedback_pressed() -> void:
+	if not _paused:
+		_open_pause()
+	navigate.emit("feedback", {"overlay": true})
+
+
+## App calls this when an overlay (settings / feedback) closes over the paused
+## arena: the pause menu takes keyboard focus back.
+func on_overlay_closed() -> void:
+	if _paused and hud != null and is_instance_valid(hud) and hud.has_method("refocus_pause"):
+		hud.call("refocus_pause")
+
+
+## Compact facts for feedback and automatic error reports (App.feedback_context).
+func feedback_state() -> Dictionary:
+	return {
+		"missionPhase": "arena",
+		"arenaMode": "tutorial" if tutorial_mode else "arena",
+		"arenaPaused": _paused,
+		"arenaTime": snappedf(_time, 0.1),
+		"tutorialStep": tutorial_step,
+		"dummies": dummy_views.size(),
+		"pedestals": pedestals.size(),
+	}
 
 
 func _resume() -> void:

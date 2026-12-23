@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document version | 1.4 (Mission 1 replay rewards) |
+| Document version | 1.5 (player feedback and error reports) |
 | Date | 2026-12-23 |
-| Current phase | **Phase 10 — released for approval (1.0.0)**; Mission 2 content drop delivered for review (2026-12-23, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)); Mission 1 replay rewards delivered for review (2026-12-23, see [PHASE_12_REPORT.md](PHASE_12_REPORT.md)) |
+| Current phase | **Phase 10 — released for approval (1.0.0)**; Mission 2 content drop delivered for review (2026-12-23, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)); Mission 1 replay rewards delivered for review (2026-12-23, see [PHASE_12_REPORT.md](PHASE_12_REPORT.md)); player feedback and error reports delivered for review (2026-12-23, see [PHASE_13_REPORT.md](PHASE_13_REPORT.md)) |
 | Next phase | Not started (waits for review) |
 | Related documents | [Narrative Bible](NARRATIVE_BIBLE.md), [Game Design Document](GAME_DESIGN.md), [Network Protocol](NETWORK_PROTOCOL.md), [Technical Architecture](TECHNICAL_ARCHITECTURE.md), [Art Direction](ART_DIRECTION.md), [Phase 0 Report](PHASE_0_REPORT.md), [Phase 1 Report](PHASE_1_REPORT.md), [Phase 2 Report](PHASE_2_REPORT.md), [Phase 3 Report](PHASE_3_REPORT.md), [Phase 4 Report](PHASE_4_REPORT.md), [Phase 5 Report](PHASE_5_REPORT.md), [Phase 6 Report](PHASE_6_REPORT.md), [Phase 7 Report](PHASE_7_REPORT.md) |
 
@@ -27,6 +27,7 @@ This document is the controlled phase plan for the master roadmap. Work does not
 | 10 | Balancing, testing, optimisation and deployment | **Delivered for approval** (1.0.0) | [Phase 10 Report](PHASE_10_REPORT.md) |
 | M2 | Mission 2 — Blackthorn Fortress (content drop) | **Complete — pending approval** | [Mission 2 Report](PHASE_11_REPORT.md) |
 | R1 | Mission 1 replay rewards — medals, rank, best times, weekly list (content drop) | **Complete — pending approval** | [Replay Rewards Report](PHASE_12_REPORT.md) |
+| FB | Player feedback button and automatic error reports (content drop) | **Complete — pending approval** | [Feedback and Error Reports Report](PHASE_13_REPORT.md) |
 
 ## Rules for Every Phase
 
@@ -353,6 +354,23 @@ Delivered:
 - **Limits:** Mission 2 has no medal rules yet; the saved record keeps the best time and the best rank from possibly different runs; the solo weekly POST trusts the reported numbers within server clamps; the online results weekly list was not viewed in the browser; `tools/test_phase7.gd` stale checks remain; hosted copies not updated.
 
 Gate: Mission 1 replays award medals and a rank, best times are saved per hero, and the weekly list fills online, with tests and browser evidence delivered. Status: **delivered for review**.
+
+
+---
+
+## Player Feedback and Error Reports (content drop, 2026-12-23)
+
+Not a numbered phase: an in-game feedback button and automatic error reports on the existing pipeline (requested as a new, cheap feature). Full report: [PHASE_13_REPORT.md](PHASE_13_REPORT.md).
+
+Delivered:
+
+- **SEND FEEDBACK button:** main menu (seventh item); pause menu of the solo mission, combat arena and tutorial (keeps the game paused, opens the form as an overlay); online mission in-game menu.
+- **Form:** BUG / IDEA / OTHER category, one-line message (400 characters), optional name or email (80), SEND / BACK, clear states (empty message, sending, sent, offline, 429, 400, 413, network error). BACK from an in-game overlay returns to the pause menu with RESUME focused.
+- **Context sent with every report:** version, screen and its state, FPS and frame time, window and viewport, network status, latest 5 errors, browser / device facts (user agent, language, screen, pixel ratio, cores, memory, touch, connection type, GPU).
+- **Automatic error reports (web):** uncaught script errors, unhandled promise rejections and console errors are collected and sent as `POST /error-report`; each unique error once, max 5 per session, no retry; offline pages and desktop builds send nothing.
+- **Server:** `FeedbackStore` (`FEEDBACK_STORE`, default `var/feedback.json`, max 500 entries) and `feedbackApi.ts`: `POST /feedback`, `POST /error-report`, `GET /reports?key=<FEEDBACK_KEY>` (404 without the key), CORS `*`, body limit 16 KB, 30 reports per minute per address; `/healthz` shows `reports: { stored, readEnabled }`.
+- **Checks:** server `npm test` 136/136 (11 new); `tools/test_feedback.gd` 201 / 0; `tools/test_menu.gd` 46 / 0; `tools/test_tutorial.gd` 133 / 0; `tools/test_replay_rewards.gd` 214 / 0; `tools/test_mp_client.gd` 30 / 0; `tools/test_mission2.gd` 585 / 0; `tools/test_phase9.gd` 487 / 20 (pre-existing stale checks; `main` before this change: 450 / 57); data validation OK; Web export OK; browser (Chromium, local Web export, same-origin server) main-menu form, IDEA send, three automatic error reports, pause-menu SEND FEEDBACK, overlay send, BACK and ESC.
+- **Limits:** browser-only automatic reports; one Chromium instance tested; `GET /reports` and the rate limit were not tried in the browser; online mission menu and arena / tutorial pause buttons were not viewed in the browser; hosted copies are not updated.
 
 ---
 

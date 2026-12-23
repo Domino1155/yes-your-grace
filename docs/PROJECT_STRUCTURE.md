@@ -26,6 +26,7 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   ├── PHASE_2_REPORT.md             Phase 2 combat framework: implemented, tested, not covered, decisions
 │   ├── PHASE_11_REPORT.md            Mission 2 Blackthorn Fortress: mission chain, enemies, hazards, boss, tests, limits
 │   ├── PHASE_12_REPORT.md            Mission 1 replay rewards: medals, rank, profile records, weekly list, tests, limits
+│   ├── PHASE_13_REPORT.md            Player feedback and automatic error reports: form, buttons, error capture, server routes, tests, limits
 │   ├── adr/                          Architecture decision records (reserved)
 │   └── evidence/                     Screenshots, browser results and automated check output
 │                                     (phase-0-*, phase-1-* and phase-2-*)
@@ -49,7 +50,8 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 ├── tests/                            Implemented: automated Node tests (`npm test` in server/)
 │   ├── protocol.test.mjs             Shared v1 contract validation tests
 │   ├── data.test.mjs                 Data validation, heroes/abilities, training data, Mission 1 and Rusk alignment tests
-│   └── replay-rewards.test.mjs       Replay rewards (2026-12-23): medals, profile records, weekly list, protocol, HTTP route, online flow
+│   ├── replay-rewards.test.mjs       Replay rewards (2026-12-23): medals, profile records, weekly list, protocol, HTTP route, online flow
+│   └── feedback-reports.test.mjs     Feedback and error reports (2026-12-23): FeedbackStore, /feedback, /error-report, /reports, CORS, rate limit
 ├── server/                           Node.js 24 + TypeScript authoritative server (Phase 0)
 │   ├── package.json, package-lock.json, tsconfig.json
 │   ├── .env.example
@@ -68,12 +70,14 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   │   ├── scripts/validateData.ts   Implemented: npm run validate:data
 │   │   ├── http/staticServer.ts      Implemented: safe static build server (also serves the Phase 1 game)
 │   │   ├── http/leaderboardApi.ts    Implemented 2026-12-23: GET/POST/OPTIONS /leaderboard/weekly (weekly best-time list)
+│   │   ├── http/feedbackApi.ts       Implemented 2026-12-23: POST /feedback, POST /error-report, GET /reports?key= (CORS, rate limit)
 │   │   ├── net/ConnectionHub.ts      Implemented: upgrade checks (v1/v2), handshake, rate limit, ping/pong, resume
 │   │   ├── lobby/RoomManager.ts      Implemented Phase 5: rooms, codes, host, ready state, mission launch, retry, results, grace, resume
 │   │   ├── sim/                      Implemented Phase 5: authoritative mission simulation (mission.ts, combat.ts, ai.ts, civilians.ts)
 │   │   │   └── medals.ts             Implemented 2026-12-23: medal and rank rules (mirror of client medal_rules.gd)
 │   │   └── persistence/              Implemented Phase 7: JSON profile store (ProfileStore.ts)
-│   │       └── WeeklyBestStore.ts    Implemented 2026-12-23: weekly best-time list (ISO week UTC, top 10, prune old weeks)
+│   │       ├── WeeklyBestStore.ts    Implemented 2026-12-23: weekly best-time list (ISO week UTC, top 10, prune old weeks)
+│   │       └── FeedbackStore.ts      Implemented 2026-12-23: player feedback and error reports (JSON file, max 500, cleaned and clamped)
 │   └── dist/                         Generated: dist/server/src + dist/shared/protocol (ignored)
 ├── client/                           Godot 4.8 project (Compatibility, single-thread Web)
 │   ├── project.godot                 Implemented: main scene app.tscn, Settings autoload, pixel display, 11 input actions
@@ -93,7 +97,8 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   │   │   ├── ui_kit.gd             Implemented: pixel UI kit and drawing helpers
 │   │   │   ├── medal_rules.gd        Implemented 2026-12-23: medal tiers, points, ranks (mirror of server sim/medals.ts)
 │   │   │   ├── hero_puppet.gd        Implemented: procedural placeholder hero puppets
-│   │   │   └── web_bridge.gd         Implemented: window.__realmbreakers bridge and event queue
+│   │   │   ├── web_bridge.gd         Implemented: window.__realmbreakers bridge, event queue, browser error capture (drain_errors)
+│   │   │   └── feedback_client.gd    Implemented 2026-12-23: feedback / error payloads, cleaning, dedupe, server URL, device facts
 │   │   ├── data/hero_data.gd         Implemented: loader for res://data/heroes.json, balance.json, buffs.json, training.json
 │   │   ├── combat/                   Implemented Phase 2: pure-logic combat framework (no scene nodes)
 │   │   │   ├── combat_rules.gd       Rules from balance.json (crit, caps, immunity, potion, revive)
@@ -119,7 +124,8 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   │   │   ├── multiplayer_menu.gd   Implemented Phase 5: display name, Create Party, Join Party (room code), Back
 │   │   ├── lobby_screen.gd       Implemented Phase 5: party lobby, heroes, ready, start, invite URL, copy, leave
 │   │   │   ├── settings_menu.gd      Implemented: audio, display, keybinds, controller, reset, back
-│   │   │   └── credits_screen.gd     Implemented: credits screen
+│   │   │   ├── credits_screen.gd     Implemented: credits screen
+│   │   │   └── feedback_screen.gd    Implemented 2026-12-23: SEND FEEDBACK form (main-menu screen and in-game overlay)
 │   │   ├── gameplay/
 │   │   │   ├── placeholder_hero.gd   Implemented: placeholder Knight movement and state
 │   │   │   ├── camera_rig.gd         Implemented: side-scrolling camera rig (bounds, zoom, targets)
@@ -144,6 +150,7 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
     ├── verify_input_map.gd           Implemented: checks the 11 Phase 1 actions and defaults
     ├── test_combat.gd                Implemented Phase 2: headless combat framework tests (885 checks)
     ├── test_replay_rewards.gd        Implemented 2026-12-23: headless replay rewards tests (214 checks: rules, profile, Mission 1 scene)
+    ├── test_feedback.gd              Implemented 2026-12-23: headless feedback tests (201 checks: FeedbackClient, form, menu, pause menu, mission)
     └── sync_client_data.mjs          Implemented: copies shared/data/*.json to client/data/
 ```
 

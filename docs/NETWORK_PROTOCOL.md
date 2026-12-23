@@ -74,6 +74,9 @@ The implemented v1 contract is small on purpose. It proves the riskiest integrat
 | `GET`, `HEAD` | `/` and static files | Exported Godot Web build from `POC_STATIC_DIR`. |
 | `GET` upgrade | `/ws` | WebSocket upgrade handled by `ConnectionHub`. |
 | `GET`, `POST`, `OPTIONS` | `/leaderboard/weekly` | Replay rewards (2026-12-23): weekly best-time list for Mission 1 (see §8.0.4). `GET` reads the list, `POST` submits a solo full clear, `OPTIONS` answers the CORS preflight. |
+| `POST`, `OPTIONS` | `/feedback` | Player feedback (2026-12-23): a message with category, optional contact and context (see §8.0.5). |
+| `POST`, `OPTIONS` | `/error-report` | Automatic error reports (2026-12-23): script / promise / console errors with stack and context (see §8.0.5). |
+| `GET`, `OPTIONS` | `/reports` | Read stored feedback and error reports (2026-12-23): needs `FEEDBACK_KEY` on the server (`?key=`), otherwise `404` (see §8.0.5). |
 
 `GET /healthz` response:
 
@@ -370,6 +373,18 @@ Because Godot GDScript cannot import TypeScript, the proof client keeps its smal
   - `POST /leaderboard/weekly` body `{ missionId, heroId, seconds, name, profileKey, stats: { civiliansRescued, containersOpened, downs } }` → `{ ok: true, entry, improved, weekly }`. `missionId` defaults to Mission 1; `heroId` is required; body limit 4096 bytes; `seconds` must be 30–7200; counts are clamped to the mission totals; `civiliansRescued` must equal the mission total (full clear only); missions without medal rules answer 400; unknown mission 404; unknown hero 400. `profileKey` (8–64 chars `[A-Za-z0-9_-]`) is the identity; without it the identity is `guest:<lowercase name>`.
   - CORS: `Access-Control-Allow-Origin: *`, methods `GET, POST, OPTIONS`, headers `content-type`.
 - **Persistence:** `WeeklyBestStore` writes JSON (`WEEKLY_BEST_STORE`, default `var/weekly_best.json`) and keeps the current week and the previous week; older weeks are pruned. Week boundaries are ISO weeks in UTC (Monday 00:00:00 UTC to the next Monday 00:00:00 UTC).
+
+
+### 8.0.5 Player feedback and automatic error reports (implemented 2026-12-23)
+
+Plain HTTP on the game server, same origin as the game page (CORS `*` so a page on another origin can also send). No WebSocket message is involved. Full details: [PHASE_13_REPORT.md](PHASE_13_REPORT.md).
+
+- **`POST /feedback`** body `{ message, category?, contact?, context?, profileKey? }` → `200 { ok: true, id, at, kind: "feedback" }`. `message` is required (cleaned, cut to 1000 characters); `category` is `bug`, `idea` or `other` (anything else becomes `other`); `contact` is cut to 80 characters; `context` is a JSON object, cleaned by the store (safe keys only, max 4000 characters, strings cut to 200, arrays cut to 20 items, depth 2). Empty message, bad JSON or a non-object body → `400`.
+- **`POST /error-report`** body `{ message, source?, stack?, context?, profileKey? }` → `200 { ok: true, id, at, kind: "error" }`. `message` is required (cut to 2000 characters); `source` is `script`, `promise`, `console` or `other`; `stack` is cut to 2000 characters.
+- **`GET /reports?key=<FEEDBACK_KEY>&kind=&limit=`** → `200 { ok: true, total, entries[] }`, newest first. `kind` filters `feedback` or `error`; `limit` is clamped to 1..200 (default 50). When `FEEDBACK_KEY` is not set on the server the route answers `404 { ok: false, error: "Reports are not enabled." }`; a wrong key answers `403`.
+- **Limits:** body limit 16 KB (`413`); wrong method → `405`; 30 POST reports per minute per client address (`429` with `Retry-After`, the blocked report is not stored). Other paths fall through to static files.
+- **Persistence:** `FeedbackStore` writes JSON (`FEEDBACK_STORE`, default `var/feedback.json`), at most 500 entries (oldest drop first), newest first. `/healthz` reports `reports: { stored, readEnabled }`.
+- **Client:** the feedback form (`client/src/ui/feedback_screen.gd`) posts to `/feedback`; App drains the browser error queue (`window.__rbErrors` via `WebBridge.drain_errors()`) twice a second and posts each unique error once to `/error-report`, at most 5 per session, no retry. The base URL comes from `FeedbackClient.server_base_url()` (web `?ws=` / `?server=` / page origin; desktop `--ws=` / `--server=`; otherwise offline, nothing is sent).
 
 ### 8.1 Rates and message content (implemented as listed in §8)
 

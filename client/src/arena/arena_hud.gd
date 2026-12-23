@@ -13,6 +13,7 @@ signal resume_requested
 signal reset_requested
 signal exit_requested
 signal settings_requested
+signal feedback_requested
 signal tutorial_skip_requested
 signal tutorial_play_requested
 signal tutorial_replay_requested
@@ -39,6 +40,7 @@ var _mute_sfx_button: Button
 var _settings_hud_button: Button
 var _resume_button: Button
 var _pause_settings_button: Button
+var _pause_feedback_button: Button
 var _reset_button: Button
 var _exit_button: Button
 var _paused := false
@@ -191,27 +193,35 @@ func _build_pause() -> void:
 	_pause_root.add_child(_pause_canvas)
 	_pause_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	_resume_button = UiKit.make_button("RESUME", "primary", 16, 29, 180)
-	_pause_settings_button = UiKit.make_button("SETTINGS", "secondary", 16, 29, 180)
-	_reset_button = UiKit.make_button("RESET ARENA", "secondary", 16, 29, 180)
-	_exit_button = UiKit.make_button("RETURN TO MENU", "secondary", 16, 29, 180)
-	_place(_resume_button, 230, 132, 180, 29)
-	_place(_pause_settings_button, 230, 167, 180, 29)
-	_place(_reset_button, 230, 202, 180, 29)
-	_place(_exit_button, 230, 237, 180, 29)
+	# Buttons are 224 wide (the widest label, ABANDON MISSION, needs 224 px) so
+	# every row shares one even column centred inside the 300 px panel.
+	_resume_button = UiKit.make_button("RESUME", "primary", 16, 29, 224)
+	_pause_settings_button = UiKit.make_button("SETTINGS", "secondary", 16, 29, 224)
+	# SEND FEEDBACK (2026-12-23): opens the feedback form over the paused game.
+	_pause_feedback_button = UiKit.make_button("SEND FEEDBACK", "secondary", 16, 29, 224)
+	_reset_button = UiKit.make_button("RESET ARENA", "secondary", 16, 29, 224)
+	_exit_button = UiKit.make_button("RETURN TO MENU", "secondary", 16, 29, 224)
+	_place(_resume_button, 208, 118, 224, 29)
+	_place(_pause_settings_button, 208, 151, 224, 29)
+	_place(_pause_feedback_button, 208, 184, 224, 29)
+	_place(_reset_button, 208, 217, 224, 29)
+	_place(_exit_button, 208, 250, 224, 29)
 	_pause_root.add_child(_resume_button)
 	_pause_root.add_child(_pause_settings_button)
+	_pause_root.add_child(_pause_feedback_button)
 	_pause_root.add_child(_reset_button)
 	_pause_root.add_child(_exit_button)
 	_wire_hover_focus(_resume_button)
 	_wire_hover_focus(_pause_settings_button)
+	_wire_hover_focus(_pause_feedback_button)
 	_wire_hover_focus(_reset_button)
 	_wire_hover_focus(_exit_button)
 	_resume_button.pressed.connect(func() -> void: resume_requested.emit())
 	_pause_settings_button.pressed.connect(func() -> void: settings_requested.emit())
+	_pause_feedback_button.pressed.connect(func() -> void: feedback_requested.emit())
 	_reset_button.pressed.connect(func() -> void: reset_requested.emit())
 	_exit_button.pressed.connect(func() -> void: exit_requested.emit())
-	UiKit.link_vertical_focus([_resume_button, _pause_settings_button, _reset_button, _exit_button], true)
+	UiKit.link_vertical_focus([_resume_button, _pause_settings_button, _pause_feedback_button, _reset_button, _exit_button], true)
 
 
 ## Tutorial end panel ("TUTORIAL COMPLETE" or "TUTORIAL SKIPPED"): shown on top
@@ -338,10 +348,17 @@ func show_pause(show: bool) -> void:
 	if show:
 		_resume_button.grab_focus()
 	else:
-		for button in [_menu_button, _resume_button, _pause_settings_button, _reset_button, _exit_button]:
+		for button in [_menu_button, _resume_button, _pause_settings_button, _pause_feedback_button, _reset_button, _exit_button]:
 			button.release_focus()
 	if _canvas != null:
 		_request_redraw()
+
+
+## Puts keyboard focus back on RESUME after an overlay (settings / feedback)
+## closes over the open pause menu.
+func refocus_pause() -> void:
+	if _paused and _resume_button != null and is_instance_valid(_resume_button) and _resume_button.is_visible_in_tree():
+		_resume_button.grab_focus()
 
 
 ## Shows or hides the tutorial end panel. While shown, SKIP TUTORIAL hides and
@@ -843,11 +860,11 @@ func _draw_downed(ci: CanvasItem) -> void:
 
 func _draw_pause(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(0, 0, 640, 360), Color(0.027, 0.051, 0.094, 0.78))
-	UiKit.draw_panel(ci, Rect2(180, 56, 280, 240), UiKit.COLOR_PANEL, UiKit.COLOR_PANEL_BORDER, true, true)
-	UiKit.draw_text_centered(ci, "PAUSED", 320, 70, 24, UiKit.COLOR_GOLD, true, true, 3, Color("2a1608"), Vector2(2, 2))
-	UiKit.draw_text_centered(ci, _pause_title(), 320, 104, 8, UiKit.COLOR_GOLD_LIGHT, false, true)
-	ci.draw_rect(Rect2(268, 118, 104, 1), UiKit.COLOR_GOLD_DEEP)
-	UiKit.draw_text_centered(ci, "UP/DOWN: NAVIGATE   ENTER: SELECT   ESC: RESUME", 320, 278, 8, UiKit.COLOR_MUTED, false, true)
+	UiKit.draw_panel(ci, Rect2(170, 44, 300, 268), UiKit.COLOR_PANEL, UiKit.COLOR_PANEL_BORDER, true, true)
+	UiKit.draw_text_centered(ci, "PAUSED", 320, 55, 24, UiKit.COLOR_GOLD, true, true, 3, Color("2a1608"), Vector2(2, 2))
+	UiKit.draw_text_centered(ci, _pause_title(), 320, 89, 8, UiKit.COLOR_GOLD_LIGHT, false, true)
+	ci.draw_rect(Rect2(268, 102, 104, 1), UiKit.COLOR_GOLD_DEEP)
+	UiKit.draw_text_centered(ci, "UP/DOWN: NAVIGATE   ENTER: SELECT   ESC: RESUME", 320, 291, 8, UiKit.COLOR_MUTED, false, true)
 
 
 # ---------------------------------------------------------------------------
@@ -916,7 +933,7 @@ func get_debug_state() -> Dictionary:
 		focused = (focus_owner as Button).text
 	var buttons := {}
 	if _pause_root != null and _pause_root.visible:
-		for pair in [["resume", _resume_button], ["settings", _pause_settings_button], ["reset", _reset_button], ["exit", _exit_button]]:
+		for pair in [["resume", _resume_button], ["settings", _pause_settings_button], ["feedback", _pause_feedback_button], ["reset", _reset_button], ["exit", _exit_button]]:
 			var ctrl: Control = pair[1]
 			if ctrl != null and ctrl.is_visible_in_tree():
 				var r := ctrl.get_global_rect()
@@ -967,6 +984,7 @@ func get_debug_state() -> Dictionary:
 		"pauseLabels": {
 			"resume": _resume_button.text if _resume_button != null else "",
 			"settings": _pause_settings_button.text if _pause_settings_button != null else "",
+			"feedback": _pause_feedback_button.text if _pause_feedback_button != null else "",
 			"reset": _reset_button.text if _reset_button != null else "",
 			"exit": _exit_button.text if _exit_button != null else "",
 		},

@@ -1,0 +1,277 @@
+/**
+ * Player feedback and automatic error reports (2026-12-23).
+ *
+ * The store keeps the newest reports from players in memory and, when a path
+ * is configured, writes them to a JSON file (atomic replace) so the reports
+ * survive a server restart. Each report is clamped and cleaned before it is
+ * stored: message text, a small category, an optional contact line and a
+ * bounded context object (browser, screen, game state, recent errors).
+ *
+ * Reading the reports back: the file itself, or `GET /reports?key=<key>` when
+ * FEEDBACK_KEY is set on the server.
+ */
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+export type ReportKind = "feedback" | "error";
+
+const FILE_VERSION = 1;
+const DEFAULT_MAX_ENTRIES = 500;
+const DEFAULT_LIST_LIMIT = 50;
+const MAX_LIST_LIMIT = 200;
+const MAX_MESSAGE_CHARS = 2000;
+const MAX_CONTACT_CHARS = 80;
+const MAX_CATEGORY_CHARS = 16;
+const MAX_CONTEXT_KEYS = 40;
+const MAX_CONTEXT_DEPTH = 3;
+const MAX_CONTEXT_STRING = 200;
+const MAX_CONTEXT_ITEMS = 20;
+const MAX_CONTEXT_JSON = 4000;
+const KEY_PATTERN = /^[a-zA-Z0-9_]{1,32}$/;
+
+export interface FeedbackEntry {
+  /** Short report id, for example "r_m4x1k2_a1b2c3". */
+  id: string;
+  kind: ReportKind;
+  /** Server time when the report arrived (epoch ms). */
+  at: number;
+  /** Feedback text or error message. */
+  message: string;
+  /** Feedback: bug | idea | other. Error: script | promise | console | other. */
+  category: string;
+  /** Optional contact line (feedback only). */
+  contact: string;
+  /** Stack trace or extra detail (error reports only). */
+  stack: string;
+  /** Bounded game state, browser and device details from the client. */
+  context: Record<string, unknown>;
+}
+
+export interface FeedbackInput {
+  kind: ReportKind;
+  message: string;
+  category?: string;
+  contact?: string;
+  stack?: string;
+  context?: unknown;
+}
+
+export interface FeedbackStoreOptions {
+  /** JSON file for durable reports. Omit or pass null for an in-memory store. */
+  path?: string | null;
+  now?: () => number;
+  /** Maximum reports kept (oldest drop first). Default 500. */
+  maxEntries?: number;
+}
+
+export interface FeedbackListOptions {
+  limit?: number;
+  kind?: ReportKind | null;
+}
+
+/** Single-line text: control characters become spaces, runs collapse, cut to maxLength. */
+export function cleanLine(value: unknown, maxLength: number): string {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLength);
+}
+
+/** Multi-line text (messages and stacks): keeps newlines, drops other control characters. */
+export function cleanBlock(value: unknown, maxLength: number): string {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/ \n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, maxLength);
+}
+
+function cleanValue(value: unknown, depth: number): unknown {
+  if (value === null) return null;
+  if (typeof value === "string") return cleanLine(value, MAX_CONTEXT_STRING);
+  if (typeof value === "number") return Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
+  if (typeof value === "boolean") return value;
+  if (Array.isArray(value) && depth < MAX_CONTEXT_DEPTH) {
+    return value.slice(0, MAX_CONTEXT_ITEMS).map((item) => cleanValue(item, depth + 1));
+  }
+  if (value && typeof value === "object" && depth < MAX_CONTEXT_DEPTH) {
+    const out: Record<string, unknown> = {};
+    let count = 0;
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      if (count >= MAX_CONTEXT_ITEMS) break;
+      if (!KEY_PATTERN.test(key)) continue;
+      out[key] = cleanValue(item, depth + 1);
+      count += 1;
+    }
+    return out;
+  }
+  return "";
+}
+
+/**
+ * Cleans an untrusted context object: simple keys only, bounded depth, items,
+ * string length and total JSON size (later keys are dropped when too big).
+ */
+export function sanitizeContext(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const raw = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  let keys = 0;
+  for (const [key, item] of Object.entries(raw)) {
+    if (keys >= MAX_CONTEXT_KEYS) break;
+    if (!KEY_PATTERN.test(key)) continue;
+    out[key] = cleanValue(item, 1);
+    keys += 1;
+    if (JSON.stringify(out).length > MAX_CONTEXT_JSON) {
+      delete out[key];
+      break;
+    }
+  }
+  return out;
+}
+
+function cleanCategory(value: unknown): string {
+  const text = cleanLine(value, MAX_CATEGORY_CHARS).toLowerCase();
+  return /^[a-z][a-z0-9_-]{0,15}$/.test(text) ? text : "other";
+}
+
+function newReportId(nowMs: number): string {
+  return `r_${nowMs.toString(36)}_${randomBytes(3).toString("hex")}`;
+}
+
+export class FeedbackStore {
+  private readonly now: () => number;
+  private readonly filePath: string | null;
+  private readonly maxEntries: number;
+  private entries: FeedbackEntry[] = [];
+  private writeCount = 0;
+  private loadError = "";
+
+  constructor(options: FeedbackStoreOptions = {}) {
+    this.now = options.now ?? (() => Date.now());
+    this.filePath = options.path ? path.resolve(options.path) : null;
+    this.maxEntries = Math.max(1, Math.floor(options.maxEntries ?? DEFAULT_MAX_ENTRIES));
+    this.load();
+  }
+
+  get path(): string | null {
+    return this.filePath;
+  }
+
+  get writes(): number {
+    return this.writeCount;
+  }
+
+  get error(): string {
+    return this.loadError;
+  }
+
+  get count(): number {
+    return this.entries.length;
+  }
+
+  /** Reads the store file when one is configured. Invalid files are ignored. */
+  load(): void {
+    this.entries = [];
+    this.loadError = "";
+    if (!this.filePath || !existsSync(this.filePath)) return;
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(this.filePath, "utf8"));
+      if (!parsed || typeof parsed !== "object") return;
+      const list = (parsed as { entries?: unknown }).entries;
+      if (!Array.isArray(list)) return;
+      for (const raw of list) {
+        const entry = this.normalizeEntry(raw);
+        if (entry) this.entries.push(entry);
+      }
+      if (this.entries.length > this.maxEntries) {
+        this.entries = this.entries.slice(this.entries.length - this.maxEntries);
+      }
+    } catch (error) {
+      this.loadError = (error as Error).message;
+    }
+  }
+
+  /** Stores one report. Returns null when the message is empty (nothing stored). */
+  add(input: FeedbackInput): FeedbackEntry | null {
+    const message = cleanBlock(input.message, MAX_MESSAGE_CHARS);
+    if (!message) return null;
+    const nowMs = this.now();
+    const entry: FeedbackEntry = {
+      id: newReportId(nowMs),
+      kind: input.kind === "error" ? "error" : "feedback",
+      at: nowMs,
+      message,
+      category: cleanCategory(input.category),
+      contact: cleanLine(input.contact, MAX_CONTACT_CHARS),
+      stack: cleanBlock(input.stack, MAX_MESSAGE_CHARS),
+      context: sanitizeContext(input.context),
+    };
+    this.entries.push(entry);
+    if (this.entries.length > this.maxEntries) {
+      this.entries = this.entries.slice(this.entries.length - this.maxEntries);
+    }
+    this.persist();
+    return entry;
+  }
+
+  /** Reports, newest first. `limit` is clamped to 1..200 (default 50). */
+  list(options: FeedbackListOptions = {}): FeedbackEntry[] {
+    const wanted = Math.floor(Number(options.limit ?? DEFAULT_LIST_LIMIT));
+    const limit = Number.isFinite(wanted) ? Math.min(MAX_LIST_LIMIT, Math.max(1, wanted)) : DEFAULT_LIST_LIMIT;
+    const kind = options.kind ?? null;
+    const out: FeedbackEntry[] = [];
+    for (let i = this.entries.length - 1; i >= 0 && out.length < limit; i -= 1) {
+      const entry = this.entries[i];
+      if (!entry) continue;
+      if (kind && entry.kind !== kind) continue;
+      out.push({ ...entry, context: { ...entry.context } });
+    }
+    return out;
+  }
+
+  private normalizeEntry(raw: unknown): FeedbackEntry | null {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const e = raw as Record<string, unknown>;
+    const message = cleanBlock(e.message, MAX_MESSAGE_CHARS);
+    if (!message) return null;
+    const at = typeof e.at === "number" && Number.isFinite(e.at) ? Math.max(0, Math.round(e.at)) : 0;
+    const id = cleanLine(e.id, 40) || newReportId(at);
+    return {
+      id,
+      kind: e.kind === "error" ? "error" : "feedback",
+      at,
+      message,
+      category: cleanCategory(e.category),
+      contact: cleanLine(e.contact, MAX_CONTACT_CHARS),
+      stack: cleanBlock(e.stack, MAX_MESSAGE_CHARS),
+      context: sanitizeContext(e.context),
+    };
+  }
+
+  /** Writes the file (atomic replace) when a path is configured. */
+  private persist(): void {
+    this.writeCount += 1;
+    if (!this.filePath) return;
+    try {
+      mkdirSync(path.dirname(this.filePath), { recursive: true });
+      const payload = {
+        version: FILE_VERSION,
+        savedAt: this.now(),
+        entries: this.entries,
+      };
+      const tmp = `${this.filePath}.tmp`;
+      writeFileSync(tmp, JSON.stringify(payload, null, 2), "utf8");
+      renameSync(tmp, this.filePath);
+    } catch (error) {
+      this.loadError = (error as Error).message;
+    }
+  }
+}

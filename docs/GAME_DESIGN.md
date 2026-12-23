@@ -569,6 +569,16 @@ All five starting heroes are unlocked at launch. No hero is locked behind Missio
 - **Offline behaviour:** a failed or unavailable weekly request never blocks the result screen. The hint line shows `WEEKLY BEST: SENDING THIS RUN...` while posting, then the place line or the usual replay hint. A desktop or headless run without `--server=` / `--ws=` does not send requests.
 - **Full details, tests and limits:** [PHASE_12_REPORT.md](PHASE_12_REPORT.md).
 
+### 10.5 Player feedback and automatic error reports (2026-12-23)
+
+- **Why:** problems on other browsers or slow machines stayed invisible until someone tested by hand (the co-op reload bug was found only that way). Players can now report a problem in one click, and the browser reports script errors by itself.
+- **Where the button is:** main menu (`SEND FEEDBACK`, seventh item); pause menu of the solo mission, combat arena and tutorial (between SETTINGS and RESET, keeps the game paused, opens the form as an overlay); online mission in-game menu (between SETTINGS and LEAVE MISSION; online play has no pause).
+- **The form:** category BUG / IDEA / OTHER (BUG default), one-line message (400 characters), optional name or email (80 characters), SEND and BACK. ENTER sends, ESC goes back. BACK from an in-game overlay returns to the pause menu with RESUME focused.
+- **What goes with a message:** game version, screen and its state (mission id, section, time, paused; arena mode; online players, snapshots), FPS and frame time, window and viewport size, network status, the latest 5 errors of the session, and browser / device facts (user agent, language, platform, screen, pixel ratio, cores, memory, touch points, connection type, GPU name).
+- **Automatic error reports:** on the web, uncaught script errors, unhandled promise rejections and console errors with `SCRIPT ERROR` / `Uncaught` / `ERROR:` are collected in the browser. App sends each unique error once as `POST /error-report`, at most 5 per session, one at a time, no retry. Offline pages and desktop builds send nothing. The published state exposes `reports: { sent, failed, skipped, queued, budget, seen, lastErrors }`.
+- **Server:** `FeedbackStore` (`FEEDBACK_STORE`, default `var/feedback.json`, max 500 entries, newest first) and the routes `POST /feedback`, `POST /error-report` and `GET /reports?key=<FEEDBACK_KEY>` (reading is off without `FEEDBACK_KEY`). CORS `*`, body limit 16 KB, message required, 30 reports per minute per client address. `/healthz` shows `reports: { stored, readEnabled }`.
+- **Full details, tests and limits:** [PHASE_13_REPORT.md](PHASE_13_REPORT.md).
+
 ---
 
 ## 11. Multiplayer Co-op Rules
@@ -652,6 +662,7 @@ Phase 0 delivers design, the narrative bible, architecture, the network protocol
 | 2026-12-21 | **Healer:** Radiant Bolt (left click) damages enemies only and never heals allies. The ability is **Heal** (right click): an AOE heal for allies at the cursor. Replaces single-target Healing and Shield Bubble. | Approved; implemented in Phase 2 (data and arena) |
 | 2026-12-21 | **Templar:** the ability is **Shield** (right click on himself or an ally): a temporary damage-absorbing shield. Replaces Shield Block. | Approved; implemented in Phase 2 (data and arena) |
 | 2026-12-23 | **Mission 1 replay rewards:** medals in four categories (time, civilians, containers, downs) and an S–D rank per run; best time and best rank/medals saved per hero in the profile; weekly online best-time list (one entry per player per week, Monday 00:00 UTC reset). Uses only numbers already recorded. Mission 1 data (`medals` block); Mission 2 has none yet. | Implemented (2026-12-23); delivered for review — see [PHASE_12_REPORT.md](PHASE_12_REPORT.md) §8 |
+| 2026-12-23 | **Player feedback and automatic error reports:** `SEND FEEDBACK` in the main menu, in every pause / in-game menu, with category, message, optional contact, and screen / browser / device / recent-error facts. Automatic browser error reports for script errors, promise rejections and console errors (max 5 per session). New server routes `POST /feedback`, `POST /error-report`, `GET /reports?key=`. No gameplay change. | Implemented (2026-12-23); delivered for review — see [PHASE_13_REPORT.md](PHASE_13_REPORT.md) §8 |
 
 Follow-up status:
 

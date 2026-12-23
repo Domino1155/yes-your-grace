@@ -14,6 +14,7 @@ const SCREENS := {
 	"lobby": "res://src/ui/lobby_screen.gd",
 	"settings": "res://src/ui/settings_menu.gd",
 	"credits": "res://src/ui/credits_screen.gd",
+	"feedback": "res://src/ui/feedback_screen.gd",
 	"test_level": "res://src/gameplay/test_level.gd",
 	"combat_arena": "res://src/arena/arena.gd",
 	"mission": "res://src/mission/mission.gd",
@@ -51,12 +52,29 @@ var _fade_rect: ColorRect
 var _fade_tween: Tween
 var _fullscreen_toggles := 0
 
-# In-game settings overlay: the full settings screen opened on top of the
-# running game (solo mission, combat arena or online mission). The game screen
-# stays loaded but frozen (process_mode DISABLED) under it; BACK / ESC closes
-# the overlay and returns to the game.
+# In-game overlay: the full settings screen or the feedback form opened on top
+# of the running game (solo mission, combat arena or online mission). The game
+# screen stays loaded but frozen (process_mode DISABLED) under it; BACK / ESC
+# closes the overlay and returns to the game. _overlay_kind is "settings",
+# "feedback" or "" (no overlay). The variable names stay *_settings_overlay for
+# the single overlay slot (2026-12-23: the feedback form reuses it).
 var _settings_overlay: Control = null
 var _settings_layer: CanvasLayer = null
+var _overlay_kind := ""
+
+# Player feedback and automatic error reports (2026-12-23). The browser error
+# capture (WebBridge) fills window.__rbErrors; App drains it twice a second,
+# reports each unique error once (at most MAX_REPORTED_ERRORS per session) to
+# POST /error-report and keeps the counters in the published state.
+var _report_http: HTTPRequest = null
+var _report_queue: Array = []
+var _report_busy := false
+var _report_seen: Dictionary = {}
+var _report_poll := 0.0
+var _reports_sent := 0
+var _reports_failed := 0
+var _reports_skipped := 0
+var _recent_errors: Array = []
 
 # Touch play (phone / tablet): the gate screens ("rotate" / "computer") and
 # the on-screen stick and buttons laid over the gameplay screens.
@@ -71,6 +89,7 @@ var _gate_clock := 0.0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	WebBridge.install()
+	_build_error_reporter()
 	_build_transition()
 	Net.room_state_changed.connect(_on_net_room_state)
 	Net.room_closed.connect(_on_net_room_closed)
@@ -112,6 +131,7 @@ func _process(delta: float) -> void:
 		_gate_clock += delta
 		if _gate_canvas != null and is_instance_valid(_gate_canvas):
 			_gate_canvas.queue_redraw()
+	_poll_error_reports(delta)
 	_publish_accum += delta
 	if _publish_accum >= PUBLISH_INTERVAL:
 		_publish_accum = 0.0
@@ -172,13 +192,15 @@ func _show_screen(screen_name: String, payload: Dictionary = {}) -> void:
 
 
 func _on_screen_navigate(screen_name: String, payload: Dictionary) -> void:
-	# In-game settings: the game screen emits navigate("settings", {overlay: true}).
-	# The full settings screen opens on top of it instead of replacing it.
-	if screen_name == "settings" and bool(payload.get("overlay", false)):
-		call_deferred("_open_settings_overlay")
+	# In-game overlays: the game screen emits navigate("settings" / "feedback",
+	# {overlay: true}). The full screen opens on top of the game instead of
+	# replacing it. Requests to close come back as "__close_settings" (old
+	# name, still used by the settings screen) or "__close_overlay".
+	if (screen_name == "settings" or screen_name == "feedback") and bool(payload.get("overlay", false)):
+		call_deferred("_open_overlay", screen_name)
 		return
-	if screen_name == "__close_settings":
-		call_deferred("_close_settings_overlay")
+	if screen_name == "__close_settings" or screen_name == "__close_overlay":
+		call_deferred("_close_overlay")
 		return
 	# Safety net: a cutscene or mission that ends after the room closed must not
 	# open the online mission screen with a dead session.
@@ -196,41 +218,57 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-## Opens the full settings menu over the running game screen. The game behind
-## it is frozen (no simulation, no input) until the menu closes.
+## Opens the settings menu over the running game screen (debug and old callers).
 func _open_settings_overlay() -> void:
-	if _settings_overlay != null and is_instance_valid(_settings_overlay):
+	_open_overlay("settings")
+
+
+## Opens an overlay screen ("settings" or "feedback") over the running game
+## screen. The game behind it is frozen (no simulation, no input) until the
+## overlay closes. Asking for the other overlay swaps the open one.
+func _open_overlay(screen_name: String) -> void:
+	if screen_name != "settings" and screen_name != "feedback":
 		return
 	if _current_screen == null or not is_instance_valid(_current_screen):
 		return
-	if _current_name == "settings" or _current_name == "loading":
+	if _current_name == "settings" or _current_name == "feedback" or _current_name == "loading":
 		return
-	var script_res: Script = load(SCREENS["settings"])
+	var same_open := _settings_overlay != null and is_instance_valid(_settings_overlay) and _overlay_kind == screen_name
+	if same_open:
+		return
+	_dismiss_settings_overlay(false)
+	var script_res: Script = load(SCREENS[screen_name])
 	if script_res == null:
-		push_error("Missing screen script: " + str(SCREENS["settings"]))
+		push_error("Missing screen script: " + str(SCREENS[screen_name]))
 		return
 	_current_screen.process_mode = Node.PROCESS_MODE_DISABLED
 	_settings_layer = CanvasLayer.new()
-	_settings_layer.name = "SettingsOverlayLayer"
+	_settings_layer.name = "OverlayLayer"
 	_settings_layer.layer = 26
 	add_child(_settings_layer)
 	var screen: Control = script_res.new()
-	screen.name = "SettingsOverlay"
+	screen.name = "Overlay_" + screen_name
 	if screen.has_signal("navigate"):
 		screen.connect("navigate", _on_screen_navigate)
 	if screen.has_method("setup"):
-		screen.call("setup", {"overlay": true, "returnScreen": "__close_settings"})
+		screen.call("setup", {"overlay": true, "returnScreen": "__close_overlay"})
 	_settings_layer.add_child(screen)
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# Swallow clicks on empty parts of the menu so they never reach the game
 	# buttons behind it.
 	screen.mouse_filter = Control.MOUSE_FILTER_STOP
 	_settings_overlay = screen
+	_overlay_kind = screen_name
 	_play_transition()
 	_publish()
 
 
-## Closes the in-game settings overlay and unfreezes the game screen under it.
+## Closes the open overlay (settings or feedback) and unfreezes the game screen.
+func _close_overlay() -> void:
+	_dismiss_settings_overlay(true)
+
+
+## Old name kept for the settings debug command and any existing callers.
 func _close_settings_overlay() -> void:
 	_dismiss_settings_overlay(true)
 
@@ -239,11 +277,15 @@ func _dismiss_settings_overlay(restore_game: bool) -> void:
 	if _settings_overlay != null and is_instance_valid(_settings_overlay):
 		_settings_overlay.queue_free()
 	_settings_overlay = null
+	_overlay_kind = ""
 	if _settings_layer != null and is_instance_valid(_settings_layer):
 		_settings_layer.queue_free()
 	_settings_layer = null
 	if restore_game:
 		_apply_screen_freeze(false)
+		# Let the game screen take keyboard focus back (pause menu / in-game menu).
+		if _current_screen != null and is_instance_valid(_current_screen) and _current_screen.has_method("on_overlay_closed"):
+			_current_screen.call("on_overlay_closed")
 		_play_transition()
 		_publish()
 		_sync_touch_controls()
@@ -281,9 +323,13 @@ func debug_command(cmd: String, args: Dictionary = {}) -> void:
 				"missionId": mission_id,
 			})
 		"openSettings":
-			_open_settings_overlay()
+			_open_overlay("settings")
+		"openFeedback":
+			_open_overlay("feedback")
 		"closeSettings":
-			_close_settings_overlay()
+			_close_overlay()
+		"closeOverlay":
+			_close_overlay()
 		"forceTouch":
 			Touch.debug_force(str(args.get("device", "phone")), int(args.get("w", 844)), int(args.get("h", 390)), bool(args.get("touch", true)))
 		"clearTouch":
@@ -385,6 +431,9 @@ func _publish() -> void:
 	var audio_state := {}
 	if has_node("/root/Audio"):
 		audio_state = Audio.get_debug_state()
+	var overlay_data := {}
+	if _settings_overlay != null and is_instance_valid(_settings_overlay) and _settings_overlay.has_method("get_debug_state"):
+		overlay_data = _settings_overlay.call("get_debug_state")
 	var state := {
 		"app": "realmbreakers",
 		"version": VERSION,
@@ -393,7 +442,17 @@ func _publish() -> void:
 		"profile": Profile.to_debug(),
 		"audio": audio_state,
 		"screen": _current_name,
-		"overlay": "settings" if _settings_overlay != null and is_instance_valid(_settings_overlay) else "",
+		"overlay": _overlay_kind if _settings_overlay != null and is_instance_valid(_settings_overlay) else "",
+		"overlayData": overlay_data,
+		"reports": {
+			"sent": _reports_sent,
+			"failed": _reports_failed,
+			"skipped": _reports_skipped,
+			"queued": _report_queue.size() + (1 if _report_busy else 0),
+			"budget": FeedbackClient.MAX_REPORTED_ERRORS,
+			"seen": _report_seen.size(),
+			"lastErrors": _recent_errors.duplicate(true),
+		},
 		"gate": _gate_kind,
 		"touch": Touch.get_debug_state(),
 		"touchControls": _touch_controls.get_debug_state() if _touch_controls != null and is_instance_valid(_touch_controls) else {},
@@ -433,6 +492,127 @@ func _publish() -> void:
 	_publish_bytes = json_text.length()
 	WebBridge.publish(json_text)
 	_publish_ms = float(Time.get_ticks_usec() - started_usec) / 1000.0
+
+
+# ---------------------------------------------------------------------------
+# Player feedback and automatic error reports (2026-12-23)
+# ---------------------------------------------------------------------------
+
+func _build_error_reporter() -> void:
+	if _report_http != null and is_instance_valid(_report_http):
+		return
+	_report_http = HTTPRequest.new()
+	_report_http.name = "ErrorReportHttp"
+	_report_http.timeout = 6.0
+	add_child(_report_http)
+	_report_http.request_completed.connect(_on_report_request_completed)
+
+
+## Drains the browser error queue twice a second (web only) and sends each new
+## error once as POST /error-report until the session budget is used up. Old
+## errors still reach a player feedback message through the context.
+func _poll_error_reports(delta: float) -> void:
+	_report_poll += delta
+	if _report_poll < 0.5:
+		return
+	_report_poll = 0.0
+	if not WebBridge.is_web():
+		return
+	var fresh: Array = WebBridge.drain_errors()
+	if fresh.is_empty():
+		return
+	var in_flight := _report_queue.size() + (1 if _report_busy else 0)
+	var remaining: int = maxi(0, FeedbackClient.MAX_REPORTED_ERRORS - _reports_sent - in_flight)
+	var accepted: Array = FeedbackClient.new_errors(fresh, _report_seen, remaining)
+	_reports_skipped += fresh.size() - accepted.size()
+	for item in accepted:
+		if item is Dictionary:
+			var error: Dictionary = item
+			_recent_errors.append({
+				"kind": FeedbackClient.normalize_error_source(str(error.get("kind", ""))),
+				"message": FeedbackClient.sanitize_text(str(error.get("message", "")), 200),
+			})
+	if _recent_errors.size() > FeedbackClient.RECENT_ERRORS_KEPT:
+		_recent_errors = _recent_errors.slice(_recent_errors.size() - FeedbackClient.RECENT_ERRORS_KEPT)
+	if accepted.is_empty():
+		return
+	var base := FeedbackClient.server_base_url()
+	if base == "" or _report_http == null or not is_instance_valid(_report_http):
+		_reports_skipped += accepted.size()
+		return
+	for item in accepted:
+		if not (item is Dictionary):
+			continue
+		var payload := FeedbackClient.build_error_payload(item, feedback_context(), Profile.profile_key())
+		if payload.is_empty():
+			_reports_skipped += 1
+			continue
+		_report_queue.append({"url": base + "/error-report", "payload": payload})
+	_pump_error_reports()
+
+
+## Sends the next queued error report. One request at a time, no retry.
+func _pump_error_reports() -> void:
+	if _report_busy or _report_http == null or not is_instance_valid(_report_http) or _report_queue.is_empty():
+		return
+	var job: Dictionary = _report_queue.pop_front()
+	_report_busy = true
+	var body := JSON.stringify(job.get("payload", {}))
+	var err := _report_http.request(str(job.get("url", "")), ["Content-Type: application/json"], HTTPClient.METHOD_POST, body)
+	if err != OK:
+		_report_busy = false
+		_reports_failed += 1
+		_pump_error_reports()
+
+
+func _on_report_request_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	_report_busy = false
+	if result == HTTPRequest.RESULT_SUCCESS and response_code == 200:
+		_reports_sent += 1
+	else:
+		_reports_failed += 1
+	_pump_error_reports()
+
+
+## The facts that go with every feedback message and automatic error report:
+## game version, current screen, what the screen is doing, performance now
+## (FPS, frame time, window size), network status, the device/browser facts
+## and the latest errors seen this session.
+func feedback_context() -> Dictionary:
+	var screen_summary := {}
+	if _current_screen != null and is_instance_valid(_current_screen) and _current_screen.has_method("feedback_state"):
+		var from_screen: Variant = _current_screen.call("feedback_state")
+		if from_screen is Dictionary:
+			screen_summary = (from_screen as Dictionary).duplicate(true)
+	var net_state: Dictionary = Net.get_debug_state()
+	var room: Dictionary = {}
+	if net_state.get("room") is Dictionary:
+		room = net_state.get("room", {})
+	var context := {
+		"version": VERSION,
+		"phase": PHASE,
+		"screen": _current_name,
+		"overlay": _overlay_kind,
+		"heroId": _hero_id,
+		"heroName": _hero_name,
+		"fps": int(round(Engine.get_frames_per_second())),
+		"processMs": snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1),
+		"physicsMs": snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1),
+		"window": [int(get_window().size.x), int(get_window().size.y)],
+		"viewport": [int(get_viewport().get_visible_rect().size.x), int(get_viewport().get_visible_rect().size.y)],
+		"netStatus": str(net_state.get("status", "")),
+		"netRoom": str(room.get("code", "")),
+		"netPlayers": (room.get("players", []) as Array).size() if room.get("players") is Array else 0,
+		"netLatencyMs": int(net_state.get("latencyMs", 0)),
+		"deviceClass": Touch.device_class,
+		"touchControls": Touch.controls_active,
+		"touchPoints": Touch.touch_points,
+		"recentErrors": _recent_errors.duplicate(true),
+		"device": FeedbackClient.device_info(),
+	}
+	for key in screen_summary:
+		context[str(key)] = screen_summary[key]
+	return context
 
 
 # ---------------------------------------------------------------------------

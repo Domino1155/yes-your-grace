@@ -373,6 +373,7 @@ func _build_scene() -> void:
 	hud.reset_requested.connect(_reset_mission)
 	hud.exit_requested.connect(_on_abandon_pressed)
 	hud.settings_requested.connect(_on_settings_pressed)
+	hud.feedback_requested.connect(_on_feedback_pressed)
 
 
 const CameraRigScript := preload("res://src/gameplay/camera_rig.gd")
@@ -1972,35 +1973,8 @@ func _build_weekly_request() -> void:
 ## A desktop or headless run without --ws= / --server= stays offline (no
 ## request goes out; tests and local runs never post to a stray localhost).
 func _weekly_base_url() -> String:
-	var raw := ""
-	if OS.has_feature("web"):
-		var resolved: Variant = JavaScriptBridge.eval(
-			"(() => {" +
-			"  const query = new URLSearchParams(window.location.search);" +
-			"  const ws = query.get('ws');" +
-			"  if (ws && (ws.startsWith('wss://') || ws.startsWith('ws://'))) return ws;" +
-			"  const server = query.get('server');" +
-			"  if (server && (server.startsWith('https://') || server.startsWith('http://'))) return server;" +
-			"  return window.location.origin;" +
-			"})()",
-			true
-		)
-		raw = str(resolved) if resolved != null else ""
-	else:
-		for argument in OS.get_cmdline_user_args():
-			if argument.begins_with("--ws="):
-				raw = argument.trim_prefix("--ws=")
-			elif argument.begins_with("--server="):
-				raw = argument.trim_prefix("--server=")
-	if raw.begins_with("wss://"):
-		raw = "https://" + raw.substr(6)
-	elif raw.begins_with("ws://"):
-		raw = "http://" + raw.substr(5)
-	while raw.ends_with("/"):
-		raw = raw.substr(0, raw.length() - 1)
-	if not (raw.begins_with("http://") or raw.begins_with("https://")):
-		return ""
-	return raw
+	# One implementation for the weekly list, feedback and error reports.
+	return FeedbackClient.server_base_url()
 
 
 func _queue_overlay_redraw() -> void:
@@ -3070,6 +3044,46 @@ func _on_settings_pressed() -> void:
 	if not _paused:
 		_open_pause()
 	navigate.emit("settings", {"overlay": true})
+
+
+## SEND FEEDBACK (pause menu, 2026-12-23): keeps the mission paused and opens
+## the feedback form over it. BACK / ESC on the form returns to the pause menu.
+func _on_feedback_pressed() -> void:
+	if _briefing or _story_active or _cine_active or _boss_defeat_cutscene_playing or overlay != "none":
+		return
+	if not _paused:
+		_open_pause()
+	navigate.emit("feedback", {"overlay": true})
+
+
+## App calls this when an overlay (settings / feedback) closes over the paused
+## mission: the pause menu takes keyboard focus back.
+func on_overlay_closed() -> void:
+	if _paused and hud != null and is_instance_valid(hud) and hud.has_method("refocus_pause"):
+		hud.call("refocus_pause")
+
+
+## Compact facts for feedback and automatic error reports (App.feedback_context).
+func feedback_state() -> Dictionary:
+	var opened := 0
+	for c in container_states:
+		if c is Dictionary and bool((c as Dictionary).get("opened", false)):
+			opened += 1
+	return {
+		"missionId": mission_id,
+		"missionPhase": "solo",
+		"missionFull": _full,
+		"section": current_section_id,
+		"missionTime": snappedf(wave_clock, 0.1),
+		"paused": _paused,
+		"briefing": _briefing,
+		"inOverlay": overlay,
+		"enemies": enemies.size(),
+		"containersOpened": opened,
+		"containers": container_states.size(),
+		"pickups": pickups.size(),
+		"downedTimer": snappedf(downed_timer, 0.01),
+	}
 
 
 func _resume() -> void:

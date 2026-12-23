@@ -5,11 +5,13 @@ import https from "node:https";
 import { loadConfig } from "./config.js";
 import { handleStaticRequest } from "./http/staticServer.js";
 import { handleLeaderboardRequest } from "./http/leaderboardApi.js";
+import { createFeedbackHandler } from "./http/feedbackApi.js";
 import { createLogger } from "./logger.js";
 import { loadGameData } from "./data/loader.js";
 import { RoomManager } from "./lobby/RoomManager.js";
 import { ProfileStore } from "./persistence/ProfileStore.js";
 import { WeeklyBestStore } from "./persistence/WeeklyBestStore.js";
+import { FeedbackStore } from "./persistence/FeedbackStore.js";
 import { ConnectionHub } from "./net/ConnectionHub.js";
 import { PROTOCOL_PATH, PROTOCOL_VERSION, WS_SUBPROTOCOL } from "../../shared/protocol/v1.js";
 import { PROTOCOL_VERSION_V2, WS_SUBPROTOCOL_V2 } from "../../shared/protocol/v2.js";
@@ -37,6 +39,13 @@ function main(): void {
   const weeklyBestPath = process.env.WEEKLY_BEST_STORE || path.join(process.cwd(), "var", "weekly_best.json");
   const weeklyBest = new WeeklyBestStore({ path: weeklyBestPath });
   if (weeklyBest.error) logger.warn("Weekly best store load failed", { path: weeklyBestPath, error: weeklyBest.error });
+  // Feedback reports: player feedback and automatic error reports live in a JSON file (FEEDBACK_STORE overrides the path).
+  // FEEDBACK_KEY (optional) enables GET /reports?key=<key> to read them over HTTP.
+  const feedbackPath = process.env.FEEDBACK_STORE || path.join(process.cwd(), "var", "feedback.json");
+  const feedback = new FeedbackStore({ path: feedbackPath });
+  if (feedback.error) logger.warn("Feedback store load failed", { path: feedbackPath, error: feedback.error });
+  const feedbackKey = (process.env.FEEDBACK_KEY || "").trim();
+  const handleFeedback = createFeedbackHandler(feedback, { adminKey: feedbackKey });
   const rooms = new RoomManager(gameData, { logger, profiles, weeklyBest });
   rooms.start(10);
   const hub = new ConnectionHub(config, logger, rooms);
@@ -70,6 +79,7 @@ function main(): void {
           uptimeSeconds: hub.uptimeSeconds(),
           connections: hub.stats(),
           multiplayer: rooms.stats(),
+          reports: { stored: feedback.count, readEnabled: feedbackKey !== "" },
         },
         req.method === "HEAD",
       );
@@ -78,6 +88,9 @@ function main(): void {
 
     // Replay rewards: the online weekly best-time list (GET list, POST solo clear submission).
     if (handleLeaderboardRequest(req, res, weeklyBest, gameData)) return;
+
+    // Player feedback and automatic error reports (POST /feedback, POST /error-report, GET /reports?key=).
+    if (handleFeedback(req, res)) return;
 
     handleStaticRequest(req, res, config.staticDir, logger);
   };

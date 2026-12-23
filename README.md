@@ -269,6 +269,29 @@ Mission 1 now has a reason to be replayed. It uses only the numbers the game alr
 - **Limits:** Mission 2 has no medal rules yet (no medals, no record, no weekly list for it); the saved record keeps the best time and the best rank separately; the solo weekly POST trusts the reported numbers (clamped and checked for a full clear by the server); the online results weekly list was not viewed in the browser (covered by server tests and code review); hosted copies (Fly.io, GitHub Pages) are not updated.
 - Full results and limits: [Replay Rewards Report](docs/PHASE_12_REPORT.md).
 
+## Player Feedback and Error Reports (2026-12-23)
+
+Players can now tell us what went wrong, and the game reports script errors by itself. This is a small feature: one form, one store, no new gameplay.
+
+- **SEND FEEDBACK button:**
+  - Main menu: seventh item in the left column (below CREDITS).
+  - Pause menu of a solo mission, the combat arena and the tutorial: between SETTINGS and RESET. The mission stays paused and the form opens on top of it; BACK or ESC returns to the pause menu.
+  - Online mission in-game menu (ESC / MENU): between SETTINGS and LEAVE MISSION. Online play has no pause, so the party keeps playing while the form is open.
+- **The form (`client/src/ui/feedback_screen.gd`):** pick BUG, IDEA or OTHER (BUG by default), type a message (one line, 400 characters), optionally add a name or email (80 characters), press SEND (or ENTER). BACK or ESC closes it. Clear states: empty message, sending, sent (`THANK YOU! YOUR FEEDBACK WAS SENT.`), offline, too many reports, not accepted, too big, network error.
+- **What is sent with a message:** the game version, the current screen and what it is doing (mission id, section, time, paused; arena mode; online players, snapshots, render delay), FPS and frame time, window and viewport size, network status, the latest 5 errors seen this session, and browser / device facts: user agent, language, platform, screen size, pixel ratio, CPU cores, device memory, touch points, connection type / downlink / RTT and the WebGL GPU name. The player sees this on the form: `NO ACCOUNT NEEDED. WE ALSO SEND THE SCREEN, BROWSER, DEVICE AND RECENT ERRORS.`
+- **Automatic error reports (web only):** `WebBridge.install()` collects browser errors into `window.__rbErrors`: uncaught script errors (file, line, column, stack), unhandled promise rejections and `console.error` lines with `SCRIPT ERROR`, `Uncaught` or `ERROR:`. App checks twice a second, reports each unique error once (kind + file + first 160 lower-case characters of the message), at most 5 automatic reports per session, one request at a time, no retry. Offline pages and desktop builds send nothing. The published state shows counters in `reports: { sent, failed, skipped, queued, budget, seen, lastErrors }`.
+- **Server:** `server/src/persistence/FeedbackStore.ts` keeps reports in a JSON file (`FEEDBACK_STORE` env, default `var/feedback.json`; at most 500 entries, oldest drop first). `server/src/http/feedbackApi.ts` serves:
+  - `POST /feedback` body `{ message, category?, contact?, context?, profileKey? }` → `{ ok, id, at, kind: "feedback" }`
+  - `POST /error-report` body `{ message, source?, stack?, context?, profileKey? }` → `{ ok, id, at, kind: "error" }` (`source`: `script`, `promise`, `console` or `other`)
+  - `GET /reports?key=<FEEDBACK_KEY>&kind=&limit=` → `{ ok, total, entries[] }`, newest first. Set `FEEDBACK_KEY` in the server environment to turn this on; without it the route answers 404. Wrong key 403; `limit` 1..200 (default 50).
+  - CORS `*`, `OPTIONS` preflight, body limit 16 KB, message required, every field cleaned and clamped, 30 reports per minute per client address (429 with `Retry-After`).
+  - `/healthz` now also shows `reports: { stored, readEnabled }`.
+- **Shared base URL:** the server URL for feedback, error reports and the weekly list now comes from `FeedbackClient.server_base_url()` (web: `?ws=` / `?server=` or the page origin; desktop: `--ws=` / `--server=`; otherwise offline).
+- **Web-only verification helpers (test queue, no effect on normal play):** App debug commands `openFeedback` and `closeOverlay`.
+- **Checks:** server `npm test` 136/136 (11 new in `tests/feedback-reports.test.mjs`); `tools/test_feedback.gd` 201 passed / 0 failed; `tools/test_menu.gd` 46 / 0; `tools/test_tutorial.gd` 133 / 0; `tools/test_replay_rewards.gd` 214 / 0; `tools/test_mp_client.gd` 30 / 0; `tools/test_mission2.gd` 585 / 0; `tools/test_phase9.gd` 487 passed / 20 failed (pre-existing stale checks; `main` before this change: 450 passed / 57 failed); data validation OK. Browser (Chromium, local Web export, same-origin server): main-menu form and IDEA send, automatic reports for a thrown error, a rejected promise and a console error, pause-menu SEND FEEDBACK in Mission 1, overlay send, BACK returns to the paused game with RESUME focused, ESC resumes. Screenshots: [main menu](docs/art/feedback_menu.png), [form](docs/art/feedback_form.png), [sent](docs/art/feedback_sent.png), [pause menu](docs/art/feedback_pause.png), [overlay form](docs/art/feedback_form_overlay.png), [overlay sent](docs/art/feedback_overlay_sent.png).
+- **Limits:** automatic reports are browser-only, at most 5 per session, one per unique error, no retry; errors that a script catches silently are invisible; other browsers and real slow machines were not tried (one Chromium instance); reading reports needs `FEEDBACK_KEY` and there is no admin page; hosted copies (Fly.io, GitHub Pages) are not updated yet, so on an old deployment the form shows `COULD NOT SEND...` and automatic reports count as failed.
+- Full results and limits: [Feedback and Error Reports Report](docs/PHASE_13_REPORT.md).
+
 ## Phone and Tablet Play (2026-12-23)
 
 - **Invite links on a phone or tablet:** a shared link (`?room=CODE`) opens on a phone or tablet and works: loading screen, lobby (tap READY UP), cutscene (tap to skip) and the online mission all take taps. In landscape the game shows touch controls; in portrait it shows a full-screen **ROTATE YOUR DEVICE** screen; a touch device that cannot play (no touch events, or a landscape window under 480 × 240) shows a **USE A COMPUTER** screen. Both gates show the invite room code.
@@ -303,6 +326,7 @@ Mission 1 now has a reason to be replayed. It uses only the numbers the game alr
 | [Phase 10 Report](docs/PHASE_10_REPORT.md) | Final QA, balancing and deployment: hero/enemy balance, party scaling, boss and mission testing, multiplayer tests, browser compatibility, performance, deployment, limits and approval items. |
 | [Mission 2 Report](docs/PHASE_11_REPORT.md) | Mission 2 Blackthorn Fortress: mission chain, two new mercenary enemies, General Kael Vorn boss kit, tower arrow-volley hazard lanes, co-op slice, tests, browser checks, limits and review items. |
 | [Replay Rewards Report](docs/PHASE_12_REPORT.md) | Mission 1 replay rewards: medals and rank rules, per-hero profile records, weekly online best-time list, protocol and HTTP route, tests, browser checks, limits and review items. |
+| [Feedback and Error Reports Report](docs/PHASE_13_REPORT.md) | Player feedback form and automatic browser error reports: form and buttons, error capture, payloads, server store and HTTP routes, tests, browser checks, limits and review items. |
 | [Phase 9 Report](docs/PHASE_9_REPORT.md) | UI, audio and presentation polish: audio assets and director, UI polish per screen, HUD layout, Mission Failed, browser checks, not-verified items. |
 | [Asset Inventory](docs/ASSET_INVENTORY.md) | Every sprite set, the VFX set, the environment set, the audio files and the remaining procedural placeholders. |
 | [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md) | Phases 0–10, deliverables, gates, current status and approval rules. |
@@ -396,6 +420,10 @@ POC_STATIC_DIR=../client/build/web \
 node dist/server/src/index.js
 
 # 5. Open http://localhost:3000 in a browser.
+
+# Optional: feedback and error reports are stored in server/var/feedback.json.
+# FEEDBACK_STORE=/path/feedback.json sets another file; FEEDBACK_KEY=<secret>
+# turns on GET /reports?key=<secret> to read them over HTTP.
 
 # Optional: real GDScript client test with 8 clients in 2 rooms (run from the repository root
 # while the server is running; RB_WS_ORIGIN sets the Origin header, default http://localhost:3000)

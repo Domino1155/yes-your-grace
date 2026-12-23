@@ -296,22 +296,30 @@ func _build_hud_buttons() -> void:
 	hud.add_child(next_btn)
 	_buttons["next"] = next_btn
 
-	# In-game menu (ESC / MENU button): RESUME GAME, SETTINGS, LEAVE MISSION.
-	# Online play has no pause: the party keeps playing while the menu is open.
+	# In-game menu (ESC / MENU button): RESUME GAME, SETTINGS, SEND FEEDBACK,
+	# LEAVE MISSION. Online play has no pause: the party keeps playing while
+	# the menu is open.
 	var keep_btn := UiKit.make_button("RESUME GAME", "primary", 16, 29, 200)
-	_place_hud(keep_btn, 220, 170, 200, 29)
+	_place_hud(keep_btn, 220, 130, 200, 29)
 	keep_btn.pressed.connect(_on_keep_playing_pressed)
 	hud.add_child(keep_btn)
 	_buttons["keep_playing"] = keep_btn
 
 	var cfg_btn := UiKit.make_button("SETTINGS", "secondary", 16, 29, 200)
-	_place_hud(cfg_btn, 220, 206, 200, 29)
+	_place_hud(cfg_btn, 220, 163, 200, 29)
 	cfg_btn.pressed.connect(_on_settings_pressed)
 	hud.add_child(cfg_btn)
 	_buttons["settings"] = cfg_btn
 
+	# SEND FEEDBACK (2026-12-23): opens the feedback form over the mission.
+	var fb_btn := UiKit.make_button("SEND FEEDBACK", "secondary", 16, 29, 200)
+	_place_hud(fb_btn, 220, 196, 200, 29)
+	fb_btn.pressed.connect(_on_feedback_pressed)
+	hud.add_child(fb_btn)
+	_buttons["feedback"] = fb_btn
+
 	var leave_btn := UiKit.make_button("LEAVE MISSION", "secondary", 16, 29, 200)
-	_place_hud(leave_btn, 220, 242, 200, 29)
+	_place_hud(leave_btn, 220, 229, 200, 29)
 	leave_btn.pressed.connect(_on_leave_confirm_pressed)
 	hud.add_child(leave_btn)
 	_buttons["leave_mission"] = leave_btn
@@ -400,7 +408,7 @@ func _refresh_buttons() -> void:
 	var menu_btn: Button = _buttons.get("menu", null)
 	if menu_btn != null and is_instance_valid(menu_btn):
 		menu_btn.visible = result_overlay
-	for key in ["leave_mission", "keep_playing", "settings"]:
+	for key in ["leave_mission", "keep_playing", "settings", "feedback"]:
 		var overlay_btn: Button = _buttons.get(key, null)
 		if overlay_btn != null and is_instance_valid(overlay_btn):
 			overlay_btn.visible = confirm_leave and not result_overlay
@@ -488,6 +496,46 @@ func _on_settings_pressed() -> void:
 	if not active or result_overlay:
 		return
 	navigate.emit("settings", {"overlay": true})
+
+
+## SEND FEEDBACK (in-game menu, 2026-12-23): opens the feedback form over the
+## running mission. Online play has no pause, so the party keeps playing while
+## the form is open; BACK / ESC closes it.
+func _on_feedback_pressed() -> void:
+	if not active or result_overlay:
+		return
+	navigate.emit("feedback", {"overlay": true})
+
+
+## App calls this when an overlay (settings / feedback) closes: if the in-game
+## menu is still open, RESUME GAME takes keyboard focus back.
+func on_overlay_closed() -> void:
+	if confirm_leave and not result_overlay:
+		var keep_btn: Button = _buttons.get("keep_playing", null)
+		if keep_btn != null and is_instance_valid(keep_btn) and keep_btn.visible:
+			keep_btn.grab_focus()
+
+
+## Compact facts for feedback and automatic error reports (App.feedback_context).
+func feedback_state() -> Dictionary:
+	var enemy_alive := 0
+	for key in enemies:
+		var e: Variant = enemies[key]
+		if e is Dictionary and bool((e as Dictionary).get("alive", true)):
+			enemy_alive += 1
+	return {
+		"missionId": str(start.get("missionId", "")),
+		"missionPhase": "online",
+		"missionActive": active,
+		"onlinePlayers": players.size(),
+		"enemies": enemy_alive,
+		"snapshots": snapshot_count,
+		"missionClock": snappedf(clock, 0.1),
+		"renderDelay": snappedf(render_delay, 0.001),
+		"resultOverlay": result_overlay,
+		"inOverlay": confirm_leave,
+		"checkpoint": checkpoint_info,
+	}
 
 
 func go(screen_name: String, payload: Dictionary = {}) -> void:
@@ -2581,11 +2629,11 @@ func _draw_prompts(ci: CanvasItem) -> void:
 
 func _draw_leave_confirm(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(0, 0, VIEW_W, VIEW_H), Color(0.02, 0.03, 0.06, 0.7))
-	UiKit.draw_panel(ci, Rect2(160, 84, 320, 192), UiKit.COLOR_PANEL, UiKit.COLOR_PANEL_BORDER, true, true)
-	UiKit.draw_text_centered(ci, "MENU", 320, 96, 16, UiKit.COLOR_GOLD, true)
-	UiKit.draw_text_centered(ci, "ONLINE MISSION - THE MISSION KEEPS RUNNING.", 320, 124, 8, UiKit.COLOR_CREAM)
-	UiKit.draw_text_centered(ci, "LEAVING ENDS YOUR RUN. THE OTHERS PLAY ON.", 320, 138, 8, UiKit.COLOR_CREAM)
-	UiKit.draw_text_centered(ci, "UP/DOWN: NAVIGATE   ENTER: SELECT   ESC: RESUME", 320, 152, 8, UiKit.COLOR_MUTED)
+	UiKit.draw_panel(ci, Rect2(160, 60, 320, 240), UiKit.COLOR_PANEL, UiKit.COLOR_PANEL_BORDER, true, true)
+	UiKit.draw_text_centered(ci, "MENU", 320, 72, 16, UiKit.COLOR_GOLD, true)
+	UiKit.draw_text_centered(ci, "ONLINE MISSION - THE MISSION KEEPS RUNNING.", 320, 100, 8, UiKit.COLOR_CREAM)
+	UiKit.draw_text_centered(ci, "LEAVING ENDS YOUR RUN. THE OTHERS PLAY ON.", 320, 114, 8, UiKit.COLOR_CREAM)
+	UiKit.draw_text_centered(ci, "UP/DOWN: NAVIGATE   ENTER: SELECT   ESC: RESUME", 320, 268, 8, UiKit.COLOR_MUTED)
 
 
 func _format_duration(seconds: float) -> String:
