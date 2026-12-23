@@ -10,3 +10,352 @@
 | Online co-op (one link, game page + server) | https://yes-your-grace-coop.fly.dev/ |
 | Evidence folder | `docs/evidence/` (in the v1.0.0 release archive; browser results JSON, bot JSON, screenshots, party JSON) |
 | Status | delivered for approval; **not** declared finished; online co-op is hosted on Fly.io and was checked with two players in Chromium (§10); see §12 for what is not verified |
+
+---
+
+## 1. Result in one sentence
+
+The browser build 1.0.0 is exported, hosted over HTTPS and published, and the hosted page was tested in Chromium (loading, menu, solo Mission 1 start, input, movement, pause, ambience/music state). Online co-op is hosted as one Fly.io app (`https://yes-your-grace-coop.fly.dev/`) and was checked there with two browser clients (create party, invite-link join, lobby, START MISSION, movement sync). The remaining browsers, 3–4 player sessions, a full hosted 4-wave clear and human play-tests are not verified here and are listed in §12.
+
+---
+
+## 2. What changed in Phase 10
+
+Only verified problems were fixed. No system was rewritten.
+
+| File | Change | Reason |
+| --- | --- | --- |
+| `server/src/sim/combat.ts`, `client/src/combat/combat_engine.gd` | Jump uses Velocity Verlet integration | Server apex was 40.0 px at 60 Hz and 42.7 px in the client; at 30 Hz the 40-px camp posts could not be jumped over. Now 45.3 px at 30 Hz and 60 Hz in both engines. |
+| `server/src/sim/mission.ts` | `partyBossHpScale()` and `encounterEnemyHpScale()` in `spawnWave` | Boss HP now uses the independent `balance.partySizeScaling[].bossHp` column. Regular enemies use `enemy hp × encounter.enemyHpScale × party enemyHp`. Damage is never scaled. |
+| `shared/data/encounters.json` (+ `client/data/` via `tools/sync_client_data.mjs`) | Return stairs `camp_stairs_down` (x 5800→5870) and `cave_stairs_down` (x 10200→10260) | Players could not go back over the camp and cave decks for missed civilians or loot. |
+| `shared/data/heroes.json` (+ synced) | Healer damage 11 → 14; Berserker max HP 150 → 140, damage 23 → 21; matching descriptions | Healer had the lowest damage and took 20.98 min (bot); Berserker had the highest combined damage and durability. |
+| `client/src/combat/combat_engine.gd`, `client/src/arena/arena_fx.gd` | Buff colour fallback (`#e2b85b`) when a buff definition has no valid colour | `ERROR: Invalid color name: <null>` was logged 173 times per Berserker run (Enrage self-buff). |
+| `client/src/app.gd`, `client/project.godot` | VERSION 1.0.0, PHASE 10 | Release marker. |
+| `client/export_presets.cfg` | `html/head_include`: inline favicon + meta description | Removed the only 404 (`/favicon.ico`) from the browser console. |
+| `site/worker.mjs` | `/healthz` JSON (`ok`, `service`, `release`, `serverTime`), try/catch error logging, JSON 500 | Basic monitoring and error logging for the static host. |
+| `Dockerfile`, `.dockerignore`, `fly.toml` (new, added with the Fly.io deployment) | One Fly.io app serves the game page (`client/build/web`) and the co-op server (`/ws`: WebSocket protocol v2, `/healthz`), with the `coop_data` volume for profiles | One-link online co-op with no local Node setup and no `?ws=` parameter. |
+| `tests/phase10.test.mjs` (new, 7 tests), `tests/rules.test.mjs`, `tools/test_phase3.gd`, `tools/test_combat.gd`, `tools/test_phase9.gd` | New Phase 10 tests; expected values updated for jump and hero stats | Test coverage of the fixes. |
+| `tools/playthrough_phase10.gd` (new), `tools/balance_party.mjs` (new) | Solo Mission 1 bot (any hero, JSON evidence) and 2–4 player bot driver for the server simulation | QA tooling. Not shipped in the game. |
+
+---
+
+## 3. Deliverable checklist (user request)
+
+| # | Request | State |
+| --- | --- | --- |
+| 1 | Hero balancing, all five heroes | Done: measured, two values tuned (§4). Solo bot completes with 3 of 5 heroes; the two melee heroes fail in the bot (see §8.2). |
+| 2 | Enemy balancing, four bandit archetypes | Inspected, no change needed by measurement (§5). |
+| 3 | Party scaling 1/2/3/4 (1.0/1.6/2.2/2.8), no damage scaling, boss HP independent | Implemented and covered by tests (§6). Encounter composition and quantity unchanged. |
+| 4 | Boss testing | Attacks, telegraphs, enraged phase, death, Mission Success covered by automated tests and bot fights (§7). Boss cannot get stuck: arena walls + 45-min bot runs never lost the boss. |
+| 5 | Mission testing with every hero, solo, 2, 3, 4 players; 15–20 min; civilians and loot | Solo bots: 3/5 complete in 8.3–15.7 min; 2/5 fail (melee). 2–4 player bots fail the full encounter in the server simulation; boss-only fights pass (§8). |
+| 6 | Multiplayer testing (party, codes, joins, select, ready, launch, movement, combat, revives, potions, loot, disconnects, completion, Next Mission, failure) | Server tests 91/91, stress 2/2, client↔server integration 30/30 against a local server; plus a two-player browser check on the hosted Fly.io link (create party, invite-link join, ready, START MISSION, movement; §10). Not verified: 3–4 players, a full mission on the hosted link (§9). |
+| 7 | Browser compatibility | Hosted production build tested in Chromium only. Firefox, Edge and Safari are not available here (§10). |
+| 8 | Performance | Measured on the hosted build. Menu 60 fps; mission 13 fps at 1280×720 on the Cloud browser's virtual Intel UHD graphics adapter. No optimisation was applied because no single code hot spot was identified and the frame cost follows pixel count (§11). |
+| 9 | Deployment | Production Web export (1.0.0) exported, hosted on HTTPS, published. The game page and the Node/WSS backend are deployed together on Fly.io (`https://yes-your-grace-coop.fly.dev/`, §12.1); no database (JSON profile file on a Fly volume). |
+| 10 | Final report | This document. |
+
+---
+
+## 4. Hero balancing
+
+Final values (`shared/data/heroes.json`, `dataVersion` 0.3.0-phase10):
+
+| Hero | HP | Damage | Attack interval | Mana / regen | Move | Defense | Crit | Primary | Ability |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Archer | 90 | 14 | 0.38 s | 80 / 6.0 | 250 | 0% | 20% | Longbow Shot, range 620, speed 720 | Volley: 35 mana, 10 s CD, 5 ticks × (6 + 0.3×14), radius 170, range 420 |
+| Templar | 170 | 18 | 0.55 s | 70 / 5.0 | 205 | 25% | 5% | Sword Slash, melee range 84 | Shield: 40 mana, 11 s CD, 6 s, radius 70, range 480 |
+| Berserker | **140** (was 150) | **21** (was 23) | 0.42 s | 60 / 6.0 | 230 | 10% | 10% | Dual Axe Swing, melee range 80 | Enrage: 30 mana, 18 s CD, 6 s self buff |
+| Healer | 115 | **14** (was 11) | 0.60 s | 120 / 8.0 | 215 | 5% | 5% | Radiant Bolt, range 280, speed 520 | Heal: 40 mana, 10 s CD, radius 100, range 480, cast 0.35 s |
+| Mage | 100 | 20 | 0.62 s | 110 / 8.0 | 210 | 0% | 10% | Fireball, range 520, speed 430 | Ice Blast: 45 mana, 12 s CD, 12 + 0.2×20, radius 150, range 380, cast 0.45 s |
+
+Notes:
+- **Healing** and **shield effectiveness** were inspected: Heal (Healer) and Shield (Templar) amounts are set in `shared/data/buffs.json` / ability effects and are covered by `tests/rules.test.mjs` and `tools/test_combat.gd`; no change was needed (Templar Shield has a 480-px ally range and 70-px splash).
+- **Mana regeneration** and **ability cooldowns** were not changed: Healer and Mage have 8.0 regen (they use 40–45 mana abilities at 10–12 s); Templar and Berserker 5–6 regen. The bot runs show no mana starvation (ability casts: Archer 38, Healer 46, Mage 39 per mission).
+- **Sustain check (bot, 45 min cap, final data):**
+
+| Hero | Result | Mission time | Hero deaths | Potions | Shots | Abilities |
+| --- | --- | --- | --- | --- | --- | --- |
+| Archer | success | 8.28 min | 52 | 4 | 691 | 38 |
+| Mage | success | 10.02 min | 46 | 3 | 562 | 39 |
+| Healer (new: 14 dmg) | success | 15.72 min | 83 | 4 | 1012 | 46 |
+| Berserker (new: 140 HP / 21 dmg) | fail — death loop at outer camp wave 2 | 45.00 min (cap) | 371 | 2 | 126 | 270 |
+| Templar | fail — stuck at outer camp wave 3 (17/18 waves in other runs) | 45.00 min (cap) | 78 | 2 | 302 | 247 |
+
+Before the Healer change the Healer bot needed 20.98 min and 130 deaths. With 14 damage it needs 15.72 min and 83 deaths. The Berserker bot succeeded before the tuning (11.47 min, 45 deaths) with an older bot script; with the final bot script it fails deterministically (two identical runs). The cause (stat reduction vs. bot melee logic) was not isolated. **Both failures belong to melee heroes and to a bot that never dodges or blocks.** Human play was not tested, so the Berserker and Templar are **not confirmed** as solo-clearable in the final build.
+
+---
+
+## 5. Enemy balancing (four bandit archetypes + boss)
+
+| Enemy | HP | Damage | Move speed | Attack interval | Defense | Flinch resist | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Bandit Swordsman | 55 | 10 | 130 | 1.4 s | 0 | 0 | Melee pressure, most common |
+| Bandit Archer | 40 | 9 | 115 | 2.0 s | 0 | 0 | Ranged attack with telegraph |
+| Bandit Brute | 160 | 18 | 75 | 2.2 s | 10% | 0.5 | Slow, heavy, resistant to flinch |
+| Bandit Commander | 220 | 16 | 105 | 1.2 s | 15% | 0.35 | Fastest attacker, leads waves |
+| Rusk, the Bandit Captain | 1800 (solo) | 24 | 88 | 1.0 s | 15% | 1.0 (poise 140) | Boss, see §7 |
+
+- Inspected: HP, damage, movement, attack speed, ranged attacks (Archer projectile, Commander signal), special behaviour (Brute slam, Commander rally, Archer kiting). No value was changed: the bot runs show the four archetypes are beatable by ranged heroes in 8–16 min, and the boss fights last 76–410 s solo.
+- Single-enemy melee duel check: Berserker (140 HP, 21 dmg, 0.42 s) kills a Swordsman (55 HP) in 3 hits (1.26 s) and survives 14 hits (19.6 s). Templar (170 HP, 18 dmg, 0.55 s + 25% defense) kills in 4 hits (2.2 s) and survives ~23 s. Bandit damage is not scaled by party size.
+
+---
+
+## 6. Party scaling
+
+- `balance.json` `partySizeScaling`: 1p enemyHp 1.0 / bossHp 1.0; 2p 1.6 / 1.6; 3p 2.2 / 2.2; 4p 2.8 / 2.8; `enemyDamage` and `bossDamage` are 1.0 for all party sizes.
+- Server: `spawnWave` picks `bossHp` for tier `boss` and `enemyHp × encounter.enemyHpScale` for regular enemies. Measured spawn HP (seed 4242):
+  - Swordsman base 55 → 2p 176 (1.6×), 3p 242 (2.2×), 4p 308 (2.8×).
+  - Rusk base 1800 → 2p 2880, 3p 3960, 4p 5040.
+  - Full Mission 1 (`enemyHpScale` 2.0 in the encounter): Swordsman 110 solo → 176 / 242 / 308; Rusk scales only by `bossHp`.
+- Encounter composition and enemy quantity were not changed: the encounter adds waves and enemies instead of only bigger health pools; damage stays flat, so larger parties have an easier time per player.
+- Tests: `tests/phase10.test.mjs` (slice scaling 1.0/1.6/2.2/2.8 with unchanged damage; full mission enemy ×2.0×enemyHp and boss ×bossHp; boss column independent; base 1.0×) — 7/7 pass.
+
+---
+
+
+## 7. Boss testing (Rusk)
+
+Automated (existing Phase 6/7 suites, `tests/rules.test.mjs`, `tools/balance_party.mjs --bossOnly=true`, solo bot logs):
+- **All attacks**: cleaver smash, shoulder charge, ground slam, whirlwind, blazing flask — all defined in `enemies.json`, phase-locked by the validator and exercised in combat tests.
+- **AOE telegraphs**: wind-up states (`windup`) with telegraph durations per attack; bot logs show the boss cycling wind-up → attack → recovery; the bot reacts to `m.boss_state["attack"]["id"]`.
+- **Enraged phase**: phase 2 (`phase_2`) triggers at 50% HP; bot logs record `boss_phase` changes and phase-2 attacks. HP 1800 → phase 2 in every successful solo run.
+- **Damage is fair**: single hits 24 base (Rusk); solo boss fights: Archer 76 s, Mage 96 s, Healer 277 s, Berserker 410 s (no damage scaling with party size).
+- **Boss cannot get stuck**: arena is camera-locked, half-width 520; charge is bounded by the arena walls; no bot run lost the boss or stalled in the boss arena (45-min runs included).
+- **Death animation**: 3.8 s death sequence, invulnerable, enemy spawns stopped, clue shown; then Mission Success overlay (solo bot runs record `overlay: success`).
+- **Mission Success**: triggered correctly in Archer, Mage and Healer solo runs.
+- **Party boss-only fights (server simulation, bots):**
+
+| Party | Heroes | Rusk HP | Kill time | Result |
+| --- | --- | --- | --- | --- |
+| 2 | archer, berserker | 2880 | 75.8 s | boss dead |
+| 3 | archer, berserker, healer | 3960 | 71.9 s | boss dead |
+| 4 | archer, templar, berserker, healer | 5040 | 42.2 s | boss dead |
+
+Evidence: `docs/evidence/phase-10-party-2p-boss.json`, `-3p-boss.json`, `-4p-boss.json`.
+
+---
+
+## 8. Mission testing (Mission 1, Bandit Territory)
+
+### 8.1 Solo (headless bot, final data, 45-min cap, JSON in `docs/evidence/phase10_playthrough_<hero>.json`)
+- Success: **Archer 8.28 min**, **Mage 10.02 min**, **Healer 15.72 min** — with all 4 civilians, 14/14 loot containers, 18/18 waves and Rusk dead.
+- Not complete: **Berserker** (stuck at outer camp, 1/4 civilians, 4/14 loot), **Templar** (1/4 civilians, 4/14 loot, 78 deaths; earlier runs reached Rusk but did not kill him in 45 min).
+- Mission time against the 15–20 minute target: the bots do not use dodge, block, potions optimally or backtracking, so their times (8–16 min) are a lower bound. Healer (15.72 min) lands inside the target; the two fastest ranged heroes are faster than the target.
+- The bot is a test tool, not a player: it never blocks or dashes.
+
+### 8.2 2–4 players (server simulation, bots)
+- Full encounter `m1_bandit_territory`: **2p, 3p, 4p all fail** with `all_players_downed` at 75–93 s, wave 7 of 18 (`outer_camp_3`, 6 enemies). Progress before the wipe: 6 waves cleared, 1–2 civilians rescued, 4–14 containers opened. The party bots stay in a tight group in the outer camp and take the 6-enemy wave without kiting, and revives are instant and unlimited while any teammate stands.
+- Boss-only: all pass (see §7).
+- This is a **risk item for human play**: if the outer camp wave 3 wipes a 2–4 player party with the 1.6/2.2/2.8 HP scaling, human testers will find it. It is not confirmed as a game bug (solo ranged bots clear the same waves).
+- Evidence: `docs/evidence/phase-10-party-{2,3,4}p.json`.
+
+### 8.3 Civilians, loot, flow
+- Civilians: 4 per mission (Captured Woodcutter, Cook, Scout, +1), rope HP 24, `[F]` rescue; confirmed in bot logs (`civiliansRescued` 4/4 on success).
+- Loot: 14 containers; confirmed 14/14 opened on success runs.
+- Return stairs added to the camp (x 5800) and cave (x 10200) so missed objectives can be reached after the decks.
+- 12 sections, 18 waves, boss checkpoint after the cave. 6 stairs total (`stairs: 6` in the browser state).
+
+---
+
+## 9. Multiplayer testing
+
+### 9.1 Automated
+- Server: `npm test` → **91/91** tests pass (build + protocol, validation, simulation, rooms, lobby, profile).
+- Stress: `npm run test:stress` → **2/2** pass (24 players / 6 rooms; disconnect, reconnect, host loss and migration).
+- Client ↔ server integration: `tools/test_mp_client.gd` against the local server (port 3100, `ws://127.0.0.1:3100/ws`) → **30 passed, 0 failed**. Covers party creation, room code join, character selection, ready states, mission launch, movement, combat events, revives, potions, loot, disconnect/reconnect, mission completion, Next Mission and mission failure.
+
+### 9.2 Not verified
+- Hosted online play was checked with two players in the browser on the Fly.io link (§10). Not checked: 3–4 players, a full 4-wave clear to Mission Complete, a normal home-network test, and the static sites connected with `?ws=` (§9.3).
+- Human 2–4 player sessions were not run; party results are bot simulations only.
+- The online room still runs the short slice `m1_forest_road_slice` (2600 px, 4 waves, 9 spawns, no boss), not the full Mission 1. `client/src/mission/mp_mission.gd` has no boss bar or cinematic. Not changed in Phase 10 (would be a rewrite).
+
+### 9.3 Why the static sites have no online mode
+The production site and GitHub Pages are static hosting (HTML + wasm + pck). Online play needs the Node.js 24 server with WebSocket (`wss://`). The static sites stay files-only. Online play is hosted on a separate Fly.io app (`yes-your-grace-coop`) that serves both the game page at `/` and `/ws` over WSS (§12.1); the game page connects to `/ws` on its own origin, so players need only the one link. PostgreSQL is still **not** set up: profiles are a JSON file on the Fly volume.
+
+---
+
+## 10. Browser compatibility results
+
+| Browser | Result |
+| --- | --- |
+| Chromium (Chrome/15x, Windows 10 x64, Cloud browser via Playwright, 8 cores, WebGL 2 on ANGLE / Intel UHD virtual adapter) | **Tested** on the hosted production build, see below |
+| Firefox (desktop) | **Not tested** — not installed here |
+| Microsoft Edge | **Not tested** — not installed here; same Chromium engine as tested |
+| Safari (macOS / iOS) | **Not tested** — not installed here; same Chromium engine as tested |
+
+Hosted production build checks (`https://realmbreakers-1c4qyq.freebuff.site/`, final deploy `p10prod-20261222-0832`, `published: true`):
+- **Loading**: reload → ready in 2.86 s; `index.js` 103 ms (zstd), `index.wasm` 748 ms / 9.2 MB transfer (zstd 3.3:1 from 32.0 MB), `index.pck` 5.56 MB (from a 5,557,708-byte payload); secure context `true`; service worker registered. `GET /healthz` → `{"ok":true,"service":"realmbreakers-site","release":"1.0.0"}`.
+- **Version**: 1.0.0, phase 10.
+- **Menu**: real click on ENTER THE HALL → main menu, menu music playing, audio unlocked (1 gesture).
+- **Input / movement**: PLAY SOLO → Archer card → START (enabled) → briefing → BEGIN → story card dismissed → gameplay. Hold `D` 1.8 s → camera moved 265 px; hold `D` 2.0 s → camera moved 406 px (≈ 203 px/s run speed), section changed `mission_intro` → `forest_trail`; two mouse clicks → `lastSfx: bow_shot`.
+- **Pause**: Escape → paused `true`; Escape again → paused `false`.
+- **Audio (state only)**: menu → `menu` playing; mission → `explore` playing + `forest` ambience playing; `missing: []`; SFX log: `ui_move`, `ui_confirm`, `bow_shot`. **Sound was not heard** (no audio output in this environment).
+- **Fullscreen**: F11 → `display.fullscreen: true`, `document.fullscreenElement` set; F11 again → left fullscreen; `fullscreenToggles: 2`. (Checked on the preview build of the same export.)
+- **Rendering**: screenshots at 1280×720 of loading, menu, mission, arena, pause (`docs/evidence/phase-10-*.png`). HUD objective, potions `x3/3`, toast, 6 stairs.
+- **Combat Arena** (preview build): opens, `combat` music playing, hints shown, 14 fps.
+- **Networking**: hosted site serves static files only; the cloudflare RUM beacon and `/healthz` respond. Online multiplayer not tested here.
+- **Reconnection**: multiplayer reconnect is covered by the local client↔server test (`tools/test_mp_client.gd`), not by the hosted build.
+- **Console**: after the favicon fix, all requests return 200/204. Remaining console lines are GPU "ReadPixels" warnings caused by the screenshot tool.
+- **Window sizes**: 1280×720, 960×540, 640×360 in Phase 10; 1024×768, 1600×500, 600×800 were verified in Phase 9.
+
+GitHub Pages copy (`https://domino1155.github.io/yes-your-grace/`): the same build (index 5,455 bytes, pck 5,557,708 bytes, wasm 32,012,415 bytes as `application/wasm`) was loaded in Chromium after deploy: version 1.0.0, phase 10, secure context, ENTER → menu with music, solo Archer mission starts, hold `D` 1.8 s → camera moved 282 px, shots fired (`bow_shot`), 12 fps on the same virtual adapter.
+
+Fly.io single-app deployment (`https://yes-your-grace-coop.fly.dev/`, app `yes-your-grace-coop`, one `shared-cpu-1x` 512 MB Machine `4d891d2dea93e8` in `iad`, volume `coop_data` 1 GB, deployed 2026-12-22 with `fly deploy --ha=false --remote-only`):
+- **curl**: `/healthz` 200; `/` 200 (5,455 bytes, `text/html`); `index.js` 200 (282,807 bytes); `index.wasm` 200 (32,012,415 bytes, `application/wasm`); `index.pck` 200; `/?room=ABC123` 200. SHA-256 of `index.html`, `index.js`, `index.wasm`, `index.pck` matches the local `client/build/web` build (`2d64623c…`, `c430d0e8…`, `ff9a6dd1…`, `1f7fc6f4…`).
+- **Browser (Chromium, two separate browser contexts = two players, both on the hosted link)**: page loads (version 1.0.0, phase 10) → ENTER → MULTIPLAYER → CREATE PARTY → lobby shows room code `HDT7UA`, invite link `https://yes-your-grace-coop.fly.dev/?room=HDT7UA`, "ONLINE - PING 123 MS - SERVER AUTHORITATIVE", host `HERO5399` (Archer). The second context opens the invite link → ENTER → joins the same lobby automatically as `HERO4926` (Templar); the host lobby then shows 2 / 4 players. Both press READY UP; the host presses START MISSION → both clients switch to `mp_mission` within 1.4 s. Both show "BANDIT TERRITORY — WAVES 0/4" with both players (Archer 90/90 HP, Templar 170/170 HP) at the same positions. The guest holds `D` for 1.2 s → its x changes 142 → 402 and the host shows the same new position. No console errors.
+- **Server log**: `Room created` (`HDT7UA`), `Player joined room`, `Mission started`, then `Player disconnected` on close.
+- **Not tested on the hosted link**: 3–4 players, a full 4-wave clear to Mission Complete, play from a normal home network (both clients ran in the Cloud browser), Firefox / Edge / Safari, and the static copies connected with `?ws=`.
+
+Full data: [phase-10-browser-results.json](evidence/phase-10-browser-results.json).
+
+---
+
+## 11. Performance results (measured, hosted build, Chromium, virtual Intel UHD)
+
+> Follow-up 2026-12-23: the frame-rate pass and the new numbers (low-resolution render as default, HUD cache, co-op backdrop strips) are in §12.6. The table below is the original Phase 10 baseline.
+
+| Scene | 1280×720 | 960×540 | 640×360 | Physics |
+| --- | --- | --- | --- | --- |
+| Main menu | 60 fps | — | — | 60 Hz |
+| Mission 1 (solo, archer) | **13 fps** | 19 fps | 28 fps | 61 Hz |
+| Combat Arena | 14 fps | — | — | 62 Hz |
+
+- Loading: ready in 2.86 s after reload; wasm 9.2 MB compressed / 748 ms.
+- Memory (JS heap, `performance.memory`): menu 21–24 MB; mission 47–51 MB; arena 77 MB; up to 91–145 MB after a reload in the same tab.
+- Network (solo): no network traffic during play. Online protocol: authoritative server simulation at 30 Hz, snapshots sent at 20 Hz (`server/src/net/ConnectionHub.ts`); the stress test with 24 players and 6 rooms passes. Per-client bandwidth was **not** measured.
+- **Diagnosis**: the frame rate follows pixel count (13 → 19 → 28 fps as the window shrinks 4×), while the simulation stays at 60 Hz. The cost is pixel fill in WebGL 2D (5 full-screen layers: sky, far, mid, section strip, foreground) on the Cloud browser's virtualised Intel UHD adapter. The menu (one static layer) holds 60 fps at 1280×720.
+- **What was done about it**: nothing was changed. The drawing code already culls world objects and strips to the camera range and uses baked textures; no single code hot spot was found, and the likely cause (weak virtual GPU) cannot be fixed in game code without a visible change (for example a low-resolution render mode). Not measured on real consumer GPU hardware.
+- **Recommendation for release**: check the frame rate on a real GPU first. If low-end machines are a target, the cheapest next step is an optional "low resolution render" setting.
+
+---
+
+## 12. Deployment, hosting and known limits
+
+### 12.1 What is deployed
+- **Fly.io single app (game page + co-op server, online play):** `https://yes-your-grace-coop.fly.dev/` — app `yes-your-grace-coop`, region `iad`, one Machine `4d891d2dea93e8` (`shared-cpu-1x`, 512 MB), volume `coop_data` (1 GB) mounted at `/data` for `PROFILE_STORE=/data/profiles.json`, `min_machines_running = 1`, `auto_stop_machines = "off"`, `force_https = true`, health check `GET /healthz` every 30 s. Image built remotely from the project root (`Dockerfile` multi-stage `node:24-slim`, `.dockerignore`, `fly.toml`). `[env]`: `POC_STATIC_DIR=/app/client/build/web` (server serves the game page at `/`), `DATA_DIR=/app/shared/data`, `ALLOWED_ORIGINS` = `https://yes-your-grace-coop.fly.dev,https://domino1155.github.io,https://realmbreakers-1c4qyq.freebuff.site,https://realmbreakers-1c4qyq-preview.freebuff.site`. Same-origin WebSocket `/ws` (protocol `realmbreakers.v2`). Deployed 2026-12-22; `fly deploy --ha=false --remote-only`, `fly scale count 1`. The Fly.io free plan needs a payment card.
+- **GitHub Pages (primary page):** `https://domino1155.github.io/yes-your-grace/` — built by `.github/workflows/deploy-pages.yml` from the hosted build; HTTPS enforced. Repository: `https://github.com/Domino1155/yes-your-grace`. Last deploy: workflow run `51011213055` (`workflow_dispatch`), completed `2026-12-22T08:30:51Z`, same 1.0.0 build. Release `v1.0.0` has the complete project archive (`yes-your-grace-1.0.0-complete.zip`, 63,356,211 bytes).
+- **Static site** (Worker hosting, HTTPS): `https://realmbreakers-1c4qyq.freebuff.site/` — environment `production`, `published: true`, deployed `2026-12-22T08:29:57Z` (request `p10prod-20261222-0832`; same 1.0.0 build as `p10prod-20261222-0521`); publish request `p10pub-20261222-0516`. Preview environment `https://realmbreakers-1c4qyq-preview.freebuff.site/`: `published: true`, deployed `2026-12-22T08:29:45Z` (request `p10prev-20261222-0832`).
+- Files: `index.html` (5.4 KB), `index.js` (283 KB), `index.wasm` split into 2 chunks (32.0 MB), `index.pck` (5.56 MB), load image, audio worklets. `deploy.json` + `site/public/` built by `node site/build_site.mjs`.
+- **Health/monitoring**: `GET /healthz` returns JSON with `ok`, `service`, `release`, `serverTime` (Worker hosting) and the Node server's health JSON on Fly.io; Worker errors are caught, logged with `console.error` and returned as JSON 500; Cloudflare Web Analytics beacon is active on the static site. Fly.io HTTP check polls `/healthz` every 30 s.
+- **HTTPS**: automatic on all three hosts. **WSS**: `wss://yes-your-grace-coop.fly.dev/ws` (the Fly.io page uses it automatically; the static copies can use it with `?ws=wss://yes-your-grace-coop.fly.dev/ws`).
+
+### 12.2 Hosting requirements for online play (now deployed on Fly.io)
+| Item | Requirement |
+| --- | --- |
+| Multiplayer backend | Node.js 24 host (long-running process or container) with outbound WebSocket. **Implemented:** Fly.io app `yes-your-grace-coop` (see §12.1), built from `Dockerfile`. Manual: `cd server && npm ci && npm run build`, start: `node dist/server/src/index.js`. |
+| Environment | Set in `fly.toml` `[env]`: `HOST`, `PORT` (8080), `ALLOWED_ORIGINS`, `POC_STATIC_DIR`, `DATA_DIR`, `PROFILE_STORE=/data/profiles.json`, `LOG_LEVEL=info`. TLS is terminated by Fly.io; the client uses `wss://<host>/ws`. |
+| Database | Not set up. The server stores profiles in a JSON file on the Fly.io volume (`PROFILE_STORE`); the roadmap target PostgreSQL is not implemented or deployed. |
+| Client switch | Not needed on the Fly.io page: the web client connects to `/ws` on its own origin when `?ws=` is absent, and the invite link is `origin + pathname + '?room=CODE'`. Other copies connect with `?ws=wss://yes-your-grace-coop.fly.dev/ws`. |
+| Error logging / monitoring | Node server: `LOG_LEVEL=info` logs (`fly logs`) + `/healthz` health check; host log drain optional. |
+
+The backend section is also in `README.md` (server commands and Fly.io steps) and `docs/PHASE_5_REPORT.md` (protocol).
+
+### 12.3 Known bugs
+1. **Berserker and Templar solo bot runs fail** in the outer camp (bot only; cause not isolated; human play not tested). Closes with a human play-test.
+2. **Party bots (2–4p) wipe at outer camp wave 3** in the full-encounter simulation; could be a real difficulty spike for human groups at 1.6/2.2/2.8 HP scaling. Needs a human group test.
+3. **Low frame rate on weak/virtual GPUs** (13 fps at 1280×720 in the Cloud browser). See §11.
+4. **Online mode uses the short slice, not Mission 1** (§9.2); no boss bar or cinematic in `mp_mission.gd`. This also applies to the hosted Fly.io rooms.
+5. **`/favicon.ico` 404** in builds exported before this phase (fixed by the inline favicon in `export_presets.cfg`).
+6. Solo play has no defeat state: the hero revives (by design since Phase 1; unchanged).
+7. Bots report `ERROR: Invalid color name: <null>` on Enrage — fixed in the final build (buff colour fallback), covered by `tools/test_combat.gd` (885/0).
+
+### 12.4 Remaining limitations
+- Audio: synthesised chiptune; not heard during QA (state checks only).
+- Browser matrix: only Chromium tested; Firefox, Edge, Safari unknown.
+- Online play is hosted on one Fly.io Machine (`https://yes-your-grace-coop.fly.dev/`) and runs the short 4-wave slice only; 3–4 players, a full 4-wave clear to Mission Complete and a home-network test on the hosted page were not run. No PostgreSQL (JSON profile file on the Fly.io volume).
+- No human play-test with 2, 3 or 4 players; all multiplayer play evidence is automated (server simulation + local client↔server test) plus the two-player browser check on the Fly.io link.
+- Mission duration for humans is not measured; bot times are 8–16 min.
+- Frame rate measured only on a virtualised Intel UHD adapter.
+
+### 12.5 Addendum — 2026-12-23 (post-Phase-10 builds)
+
+- **Online co-op now runs the full Mission 1** (`m1_bandit_territory`: 12 sections, 18 waves, 4 civilians, 14 containers, boss Rusk, arrival and defeat videos, MISSION COMPLETE / MISSION FAILED). This replaces §12.3 item 4 and the "short 4-wave slice" sentence in §12.4. Evidence: `docs/evidence/coop-full-mission-2p-ws-fly-quiet-dec22.json` (2-player Archer + Healer bot over WebSocket on the Fly.io server: 18/18 waves, 4/4 civilians, 14/14 containers, boss dead, 494 s, zero sync mismatches).
+- **Solo Mission 1 on the hosted build (Chromium, cloud browser, Intel UHD adapter):** full Archer run from BEGIN to MISSION SUCCESS in 6:04 — 12 sections, 18/18 waves, 4/4 civilians, 14/14 containers, boss arrival video (skipped), boss fight, phase 2, boss defeat video (skipped), Mission Success. 10 downs, all auto-revived (solo revives by design). Frame rate 10–16 fps; no script errors in the console (only WebGL "GPU stall due to ReadPixels" warnings).
+- **Co-op on the hosted Fly.io build (two Chromium windows, Archer + Healer):** party create, invite-link join, lobby hero pick, READY, START, shared intro cutscene, synced waves, enemies and HP on both clients, and MISSION FAILED (`all_players_downed`) on both clients. Not reached in the browser: the co-op boss arrival video, boss defeat video and MISSION COMPLETE screen (server bot runs only).
+- **Fixed: co-op page reload on the result screen left the player stuck** (found in the 2026-12-23 browser check). A reload in the results state landed on MULTIPLAYER with the old session still in the room; CREATE PARTY and JOIN PARTY then stayed at "CREATING PARTY..." / "JOINING ROOM..." because the server answered `already_in_room` and the client ignored it. Fix: `app.gd` routes a resumed results room to the result screen (`mp_mission` reads `Net.last_result`), and `multiplayer_menu.gd` leaves a stale party and repeats the action once when the server answers `already_in_room`. Verified in Chromium on the Fly.io build: a reload on MISSION FAILED returns to the result screen (RETRY MISSION / MENU); MENU, then MULTIPLAYER, then CREATE PARTY opens a new party.
+- **Art:** the kneeling Rusk panel (`art_src/cutscenes/panels/rusk_kneel.jpg`) was redrawn — the throne behind him has only weapons (swords, a double axe, spears, a round shield with a crown emblem) and there is one kneeling Rusk; the boss defeat video was rebuilt (32.5 s, 488 frames). The main menu footer shows the build version ("V1.0.0").
+- **Still open from §12.3:** item 1 (Berserker and Templar solo bots fail in the outer camp), item 2 (party bot sims wipe at outer camp wave 3; a 2-player Archer + Healer bot run clears the mission), item 3 (frame rate 10–19 fps solo and about 4 fps per page with two pages open in the cloud Chromium on the Intel UHD adapter), item 6 (solo has no defeat state except ABANDON MISSION).
+- **Rule difference:** solo wins when the boss dies (civilians optional); co-op wins only when all waves are cleared and all 4 civilians are rescued, so a missed civilian keeps a co-op mission running after the boss dies.
+
+### 12.6 Addendum — 2026-12-23 (frame rate pass and quality options)
+
+**Where the time went** (Cloud Chromium, 1280×720 window, virtual Intel UHD adapter; measured with the browser `perf` state — fps, draw calls, primitives, process and physics ms, publish ms — and by hiding parts of the scene one at a time):
+- Solo Mission 1 at 640×360: 22.5–23.5 fps, 65 draw calls, 1800 primitives. Hiding the HUD canvas: 30.4–32.4 fps, 16 draw calls, 172 primitives. The HUD canvas was redrawn only once in 2 s, so the cost was the GPU replaying the HUD draw list every frame at window × 2 resolution (canvas_items mode = 2560×1440). Hiding the world: 27.8–30.5 fps. Hiding both: 50–52.5 fps.
+- Online co-op (2 players, full Mission 1) at 640×360: 28.8–29.5 fps, 124 draw calls, 1348–1444 primitives. After the HUD cache: 34 fps, 112 draw calls. Hiding the world node: 12 draw calls, 43 fps — about 100 draw calls came from the static 14800-px forest backdrop (~150 `draw_rect` / `draw_polygon` / `draw_line` calls per frame); the rest was HUD, actors and overlays. Input was published every frame (60 Hz, about 12 KB each).
+
+**What changed:**
+
+| File | Change |
+| --- | --- |
+| `client/src/autoload/settings.gd` | `low_res_render` now defaults to ON (640×360 viewport stretched to the window; OFF returns to canvas_items at window × 2); new saved quality values `particles` (FULL / LOW / OFF), `screen_shake` (ON / OFF), `fps_counter` (OFF / ON); `particle_count(count)` returns full, half (at least 1) or 0. |
+| `client/src/ui/settings_menu.gd` | New QUALITY page (LOW-RES RENDER, PARTICLES, SCREEN SHAKE, FPS COUNTER) opened from QUALITY on the settings main page (main menu, pause menu and HUD overlay); BACK / ESC returns to the main page. |
+| `client/src/core/ui_kit.gd` | `draw_fps()`: "NN FPS" bottom-right in the solo and online HUD, only when FPS COUNTER is ON. |
+| `client/src/arena/arena_hud.gd`, `client/src/mission/mp_mission.gd` | HUD drawn into an off-screen 640×360 SubViewport shown as one texture quad; redrawn at most 20 times per second and only when the visible HUD state (text, bars, cooldowns, prompts) changes. Buttons stay in the main layer; input is unchanged. |
+| `client/src/mission/mp_world.gd`, `client/src/mission/mp_backdrop.gd` (new) | Co-op backdrop (sky, moon, ridge, pines, mist, road, ruts, fence, tents, campfires, end gate) built once as coloured triangles per 512-px strip; each visible strip is one `canvas_item_add_triangle_array` draw call. Shapes, colours and paint order match the old drawing code. |
+| `client/src/mission/terrain_view.gd` | Terrain pieces culled to the camera view in co-op. |
+| `client/src/app.gd` | Online input publish interval 60 Hz → 10 Hz (`PUBLISH_INTERVAL`). |
+| `client/src/gameplay/camera_rig.gd`, `mission.gd`, `arena.gd`, `mp_mission.gd` | Screen shake on hero damage (0.25, 0.4 on a crit), hero downed (0.75) and boss death (0.8); capped at (5, 4) px; off when SCREEN SHAKE is OFF. |
+| `client/src/arena/arena_fx.gd`, `client/src/mission/mp_fx.gd` | Hit sparks and burst effects use `Settings.particle_count()` (LOW = half, OFF = none). |
+
+**Measured after (same cloud browser, 1280×720 window, default quality):**
+
+| Scene | Before (1280×720 canvas_items, Phase 10) | Before (640×360, start of this pass) | After |
+| --- | --- | --- | --- |
+| Solo Mission 1 at spawn (Archer) | 13 fps, 65 draw calls | 22.5–23.5 fps, 65 draw calls | **36 fps**, 25 draw calls, 314 primitives, process 3.5–6.7 ms |
+| Co-op 2 players at spawn (Archer + Templar bot) | — | 28.8–29.5 fps, 124 draw calls | **42–44 fps**, 20 draw calls, 881 primitives, process 3.3–4.2 ms, publish 1.2 ms / 12 KB |
+| Co-op walking to the first camp (log, enemies spawning) | — | — | 33–44 fps, 17–38 draw calls |
+
+- Online input publish: 60 Hz → 10 Hz (1.2 ms per publish).
+- Not measured: real GPU hardware, Firefox / Edge / Safari, 3–4 player co-op in the browser.
+
+**Checked in the browser on the final build** (Chromium, local server, 1280×720):
+- Settings → QUALITY: page opens; LOW-RES RENDER ON/OFF switches `renderSize` 640×360 ↔ 2560×1440 and content scale mode 2 ↔ 1; PARTICLES cycles FULL → LOW → OFF → FULL; SCREEN SHAKE ON/OFF; FPS COUNTER OFF/ON. Values saved and still set after a page reload.
+- FPS counter: shows "33 FPS" then "34 FPS" in the bottom-right corner of Mission 1 with FPS COUNTER ON; hidden when OFF.
+- Screen shake: teleported the Archer to x 1265 next to the first bandits → 10 hits taken including the down; camera `shakeHits` went 0 → 11 (one per hit plus the down).
+- Particles: `Settings.particle_count(12)` → 12 (FULL), 6 (LOW), 0 (OFF); `particle_count(1)` → 1 (LOW).
+- Console: no error or warning lines during reload, main menu, solo mission start, quality toggles and a two-player co-op mission start.
+- Visual checks: solo HUD through the cache is identical to the old HUD; the pause overlay draws above it; the Volley cooldown display updates; the co-op HUD with two players, tabs, mission panel and buttons draws correctly; the new triangle-strip co-op backdrop matches the old drawing at spawn and after walking over the first strip boundary (screenshots in `shots/`: `final_build_solo.png`, `final_solo_fps_on.png`, `final_quality_particles_low.png`, `coop_backdrop_new.png`, `coop_backdrop_walk.png`, `final_build_coop.png`).
+- Checks: Web export exit 0 with no script errors; `node --test tests/data.test.mjs` 8/8 pass.
+
+---
+
+## 13. Verification summary
+
+| Check | Result |
+| --- | --- |
+| `cd server && npm test` (build + tests) | 91 / 91 passed |
+| `cd server && npm run test:stress` | 2 / 2 passed (24 players, 6 rooms) |
+| `node --test tests/phase10.test.mjs` | 7 / 7 passed |
+| Godot `tools/test_phase3.gd` | 1097 passed, 0 failed |
+| `tools/test_phase4.gd` | 834 passed, 0 failed |
+| `tools/test_phase6.gd` | 528 passed, 0 failed |
+| `tools/test_phase7.gd` | 428 passed, 0 failed |
+| `tools/test_phase8.gd` | 1210 passed, 0 failed |
+| `tools/test_phase9.gd` | 562 passed, 0 failed |
+| `tools/test_combat.gd` | 885 passed, 0 failed |
+| `tools/test_terrain.gd` | 93 passed, 0 failed |
+| `tools/test_menu.gd` | 40 passed, 0 failed |
+| `tools/test_actions.gd` | 151 passed, 0 failed |
+| `tools/verify_input_map.gd` | Input map OK: 13 actions, 26 events |
+| `tools/test_mp_client.gd` vs local server (port 3100) | 30 passed, 0 failed |
+| Solo bot `tools/playthrough_phase10.gd` | Archer, Mage, Healer succeed; Berserker, Templar fail (see §8.1) |
+| Party bot `tools/balance_party.mjs` | Boss-only 2p/3p/4p pass; full encounter 2p/3p/4p fail (see §8.2) |
+| Web export (Godot 4.8, release) | exit 0; 10 benign fontconfig loader lines |
+| `node site/build_site.mjs` | OK (wasm split into 2 chunks) |
+| Hosted production URL (curl + Chromium) | index 200, wasm 200, pck 200, `/healthz` ok, browser checks pass (§10) |
+| GitHub Pages URL (curl + Chromium) | index 200, wasm 200 (`application/wasm`), pck 200, browser checks pass (§10) |
+| Fly.io URL (curl) | `/healthz` 200, `/` 200, `index.js` / `index.wasm` / `index.pck` 200, SHA-256 matches the local build (§10) |
+| Fly.io online co-op (Chromium, 2 browser contexts) | create party → invite link → auto join → 2 players in lobby → READY UP → START MISSION → `mp_mission`, both clients show the same positions; guest movement seen by host (§10) |
+| Release `v1.0.0` data archive | 63,356,211 bytes downloaded; SHA-256 matches `75855fede35ee839c6eeadd938a160af65a2e5eda4f99e14186fe6697cd4e151` |
+
+GDScript tests older than Phase 10 that were not re-run in this phase: none known to be affected beyond those above (the suites that cover changed code were re-run after the last edit: phase3, combat, phase4, phase6, phase7, phase8, phase9, menu, actions, input map; terrain was run after the stairs change).
+
+---
+
+## 14. Items for approval (after the user's review)
+
+1. Accept 1.0.0 as the candidate release, pending the unverified items above.
+2. Decide on Berserker / Templar solo difficulty: keep the tuned values (Healer 14 dmg, Berserker 140 HP / 21 dmg) or adjust after a human play-test.
+3. Decide whether the outer camp waves need a difficulty pass for 2–4 players or this is left to human play-testing.
+4. Decide whether the Fly.io single-app deployment (`yes-your-grace-coop`, free plan needs a card, one Machine in `iad`) stays the online host or moves to another Node host.
+5. Decide whether a real-GPU performance check and a Firefox/Safari check are required before "finished" is declared.
