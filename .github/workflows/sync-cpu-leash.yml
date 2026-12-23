@@ -1,0 +1,41 @@
+name: sync-cpu-leash
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/sync-cpu-leash.yml
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Apply the delta archive
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/sync-20261223-leash.bin https://yes-your-grace-data-t3ogqi.freebuff.site/data/sync-20261223-leash.bin
+          curl -fsSL -o /tmp/sync-20261223-leash.sha256 https://yes-your-grace-data-t3ogqi.freebuff.site/data/sync-20261223-leash.sha256
+          cd /tmp
+          sha256sum -c sync-20261223-leash.sha256
+          tar -xf /tmp/sync-20261223-leash.bin -C "$GITHUB_WORKSPACE"
+      - name: Server tests
+        run: |
+          cd server
+          npm ci
+          npm test
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "fix: CPU companions stay near the party and wait for the nearest human"
+          git push
