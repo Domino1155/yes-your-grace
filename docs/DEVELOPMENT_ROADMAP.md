@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document version | 1.5 (player feedback and error reports) |
+| Document version | 1.6 (cross-browser and sound check) |
 | Date | 2026-12-23 |
-| Current phase | **Phase 10 — released for approval (1.0.0)**; Mission 2 content drop delivered for review (2026-12-23, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)); Mission 1 replay rewards delivered for review (2026-12-23, see [PHASE_12_REPORT.md](PHASE_12_REPORT.md)); player feedback and error reports delivered for review (2026-12-23, see [PHASE_13_REPORT.md](PHASE_13_REPORT.md)) |
+| Current phase | **Phase 10 — released for approval (1.0.0)**; Mission 2 content drop delivered for review (2026-12-23, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)); Mission 1 replay rewards delivered for review (2026-12-23, see [PHASE_12_REPORT.md](PHASE_12_REPORT.md)); player feedback and error reports delivered for review (2026-12-23, see [PHASE_13_REPORT.md](PHASE_13_REPORT.md)); cross-browser and sound check done (2026-12-23, see [PHASE_14_REPORT.md](PHASE_14_REPORT.md)) |
 | Next phase | Not started (waits for review) |
 | Related documents | [Narrative Bible](NARRATIVE_BIBLE.md), [Game Design Document](GAME_DESIGN.md), [Network Protocol](NETWORK_PROTOCOL.md), [Technical Architecture](TECHNICAL_ARCHITECTURE.md), [Art Direction](ART_DIRECTION.md), [Phase 0 Report](PHASE_0_REPORT.md), [Phase 1 Report](PHASE_1_REPORT.md), [Phase 2 Report](PHASE_2_REPORT.md), [Phase 3 Report](PHASE_3_REPORT.md), [Phase 4 Report](PHASE_4_REPORT.md), [Phase 5 Report](PHASE_5_REPORT.md), [Phase 6 Report](PHASE_6_REPORT.md), [Phase 7 Report](PHASE_7_REPORT.md) |
 
@@ -28,6 +28,7 @@ This document is the controlled phase plan for the master roadmap. Work does not
 | M2 | Mission 2 — Blackthorn Fortress (content drop) | **Complete — pending approval** | [Mission 2 Report](PHASE_11_REPORT.md) |
 | R1 | Mission 1 replay rewards — medals, rank, best times, weekly list (content drop) | **Complete — pending approval** | [Replay Rewards Report](PHASE_12_REPORT.md) |
 | FB | Player feedback button and automatic error reports (content drop) | **Complete — pending approval** | [Feedback and Error Reports Report](PHASE_13_REPORT.md) |
+| XB | Cross-browser smoke check (Chromium, Firefox, Edge) and sound check (QA check) | **Complete — pending approval** | [Cross-Browser and Sound Report](PHASE_14_REPORT.md) |
 
 ## Rules for Every Phase
 
@@ -371,6 +372,21 @@ Delivered:
 - **Server:** `FeedbackStore` (`FEEDBACK_STORE`, default `var/feedback.json`, max 500 entries) and `feedbackApi.ts`: `POST /feedback`, `POST /error-report`, `GET /reports?key=<FEEDBACK_KEY>` (404 without the key), CORS `*`, body limit 16 KB, 30 reports per minute per address; `/healthz` shows `reports: { stored, readEnabled }`.
 - **Checks:** server `npm test` 136/136 (11 new); `tools/test_feedback.gd` 201 / 0; `tools/test_menu.gd` 46 / 0; `tools/test_tutorial.gd` 133 / 0; `tools/test_replay_rewards.gd` 214 / 0; `tools/test_mp_client.gd` 30 / 0; `tools/test_mission2.gd` 585 / 0; `tools/test_phase9.gd` 487 / 20 (pre-existing stale checks; `main` before this change: 450 / 57); data validation OK; Web export OK; browser (Chromium, local Web export, same-origin server) main-menu form, IDEA send, three automatic error reports, pause-menu SEND FEEDBACK, overlay send, BACK and ESC.
 - **Limits:** browser-only automatic reports; one Chromium instance tested; `GET /reports` and the rate limit were not tried in the browser; online mission menu and arena / tutorial pause buttons were not viewed in the browser; hosted copies are not updated.
+
+---
+
+## Cross-Browser and Sound Check (QA, 2026-12-23)
+
+Not a numbered phase and no game change: a scripted smoke flow in three browsers and a numeric sound check (requested as a cheap QA item). Full report: [PHASE_14_REPORT.md](PHASE_14_REPORT.md).
+
+Done:
+
+- **Browsers:** Chromium 161 (headless), Firefox 162 (window on Xvfb; headless Firefox has no WebGL in this VM) and Microsoft Edge for Linux 159 (headless), all with software WebGL, viewport 1280 × 720, local Web export and local server.
+- **Smoke flow passed in all three with zero errors:** main menu → PLAY SOLO → character select (Archer) → Mission 1 briefing → intro cutscene (`mission_1_intro` playing) → skip → mission play with real input (move, jump, attack, ability, pause with ESC, resume).
+- **Audio state (same in all three):** unlocked after the first click; `menu` → `explore` music; `forest` ambience; 13 sound events (`ui_move`, `ui_confirm`, `ui_back`, `bow_shot` ×4); `missing` empty; music keeps playing under the pause menu.
+- **Measured output (Chromium, Edge):** Web Audio analyser on the output path: AudioContext running, non-silent stream (RMS 0.023–0.031) in menu, briefing and Mission 1. Firefox AudioContext stays suspended in this VM (no sound device); Firefox output not verified.
+- **Offline WAV analysis (51 files):** no clipping, healthy peaks, DC ≈ 0, loop seam 0 for all music and ambience, track lengths in range. Findings: eight UI / stinger effects about +6 to +9 dB louder than the music RMS; some effects with long near-silent parts; pause does not mute music.
+- **Limits:** nobody listened to the sound; no sound device in the VM; software rendering only (FPS and boot times not hardware numbers); Edge for Linux only; Safari, phones and other screens not tested; only explore music, forest ambience, UI sounds and `bow_shot` triggered in the browser; no code changed, hosted copies not updated.
 
 ---
 

@@ -579,6 +579,17 @@ All five starting heroes are unlocked at launch. No hero is locked behind Missio
 - **Server:** `FeedbackStore` (`FEEDBACK_STORE`, default `var/feedback.json`, max 500 entries, newest first) and the routes `POST /feedback`, `POST /error-report` and `GET /reports?key=<FEEDBACK_KEY>` (reading is off without `FEEDBACK_KEY`). CORS `*`, body limit 16 KB, message required, 30 reports per minute per client address. `/healthz` shows `reports: { stored, readEnabled }`.
 - **Full details, tests and limits:** [PHASE_13_REPORT.md](PHASE_13_REPORT.md).
 
+### 10.6 Cross-browser and sound check (2026-12-23)
+
+- **Why:** only Chromium had been tested, and nobody had listened to the music and effects. Low-cost numeric check, no game change.
+- **Browsers:** the same smoke flow (main menu → PLAY SOLO → character select → Mission 1 briefing → intro cutscene → skip → play with real input → ESC pause → resume) passed in Chromium 161, Firefox 162 and Microsoft Edge for Linux 159 with zero script or console errors. All three ran with software WebGL on a VM without a GPU (Firefox in a window on Xvfb because headless Firefox had no WebGL there).
+- **Audio state (same in all three):** audio unlocks on the first click; `menu` music in the menus and briefing, `explore` music + `forest` ambience in Mission 1; `ui_move`, `ui_confirm`, `ui_back` and `bow_shot` ×4 logged; every requested file loaded (`missing` empty). Music and ambience keep playing while the pause menu is open.
+- **Measured output (Chromium and Edge):** a Web Audio analyser on the output path showed a running AudioContext and a non-silent stream (RMS 0.023–0.031, peak 0.075–0.123). Firefox cannot start audio in this VM (no sound device), so Firefox output was not measured.
+- **All 51 WAV files:** 16-bit mono 22.05 kHz, no clipping, peaks −6.0 to −1.3 dBFS, DC offset about 0, loop seam 0 for all music and ambience. Music lengths: menu 19.20 s, explore 17.14 s, combat 13.33 s, boss 12.31 s; jingles 3.40 s and 3.00 s; ambiences 12.00 s.
+- **Findings for review (not changed):** eight UI / stinger effects (`ui_deny`, `cast_fail`, `ui_confirm`, `rally`, `summon_horn`, `pickup`, `ui_back`, `ui_move`) are about +6 to +9 dB louder than the music bed in RMS; some effects have long quiet parts (`rescue` 31 %, `knife_throw` 26 %, `reward` 26 %, `fireball_cast` 21 %, `buff` 18 % near-silent); the pause menu does not quiet music or ambience.
+- **Limits:** **no person listened** to the audio; the VM has no sound device; software-rendering FPS and start times are not real-hardware numbers; Edge was Edge for Linux (Chromium engine); Safari, phones and other screen sizes were not tested; the browser run triggered only explore music, forest ambience, UI sounds and `bow_shot`.
+- **Full details and limits:** [PHASE_14_REPORT.md](PHASE_14_REPORT.md).
+
 ---
 
 ## 11. Multiplayer Co-op Rules
@@ -663,6 +674,7 @@ Phase 0 delivers design, the narrative bible, architecture, the network protocol
 | 2026-12-21 | **Templar:** the ability is **Shield** (right click on himself or an ally): a temporary damage-absorbing shield. Replaces Shield Block. | Approved; implemented in Phase 2 (data and arena) |
 | 2026-12-23 | **Mission 1 replay rewards:** medals in four categories (time, civilians, containers, downs) and an S–D rank per run; best time and best rank/medals saved per hero in the profile; weekly online best-time list (one entry per player per week, Monday 00:00 UTC reset). Uses only numbers already recorded. Mission 1 data (`medals` block); Mission 2 has none yet. | Implemented (2026-12-23); delivered for review — see [PHASE_12_REPORT.md](PHASE_12_REPORT.md) §8 |
 | 2026-12-23 | **Player feedback and automatic error reports:** `SEND FEEDBACK` in the main menu, in every pause / in-game menu, with category, message, optional contact, and screen / browser / device / recent-error facts. Automatic browser error reports for script errors, promise rejections and console errors (max 5 per session). New server routes `POST /feedback`, `POST /error-report`, `GET /reports?key=`. No gameplay change. | Implemented (2026-12-23); delivered for review — see [PHASE_13_REPORT.md](PHASE_13_REPORT.md) §8 |
+| 2026-12-23 | **Cross-browser and sound check:** smoke flow passed in Chromium 161, Firefox 162 and Edge for Linux 159 with zero errors; all 51 audio files analysed offline (no clipping, clean loops); non-silent output stream measured in Chromium and Edge; audio state correct in all three; Firefox output not measurable (no sound device in the VM); nobody listened. Findings: loud UI / stinger effects (+6 to +9 dB over music RMS), some effects with long quiet parts, pause does not mute music. No game change. | Check done (2026-12-23); pending review — see [PHASE_14_REPORT.md](PHASE_14_REPORT.md) §8 |
 
 Follow-up status:
 

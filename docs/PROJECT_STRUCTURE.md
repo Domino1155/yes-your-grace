@@ -27,6 +27,7 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   ├── PHASE_11_REPORT.md            Mission 2 Blackthorn Fortress: mission chain, enemies, hazards, boss, tests, limits
 │   ├── PHASE_12_REPORT.md            Mission 1 replay rewards: medals, rank, profile records, weekly list, tests, limits
 │   ├── PHASE_13_REPORT.md            Player feedback and automatic error reports: form, buttons, error capture, server routes, tests, limits
+│   ├── PHASE_14_REPORT.md            Cross-browser smoke check (Chromium, Firefox, Edge) and sound check: WAV analysis, runtime audio state, limits
 │   ├── adr/                          Architecture decision records (reserved)
 │   └── evidence/                     Screenshots, browser results and automated check output
 │                                     (phase-0-*, phase-1-* and phase-2-*)
