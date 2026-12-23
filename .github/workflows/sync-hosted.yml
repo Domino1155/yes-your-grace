@@ -1,0 +1,33 @@
+name: Sync docs (hosted copies update)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-hosted.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-hosted
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch tarball and apply
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 3 "https://yes-your-grace-data-t3ogqi.freebuff.site/data/sync-20261223-hosted.bin" -o /tmp/sync-20261223-hosted.bin
+          curl -fsSL --retry 5 --retry-delay 3 "https://yes-your-grace-data-t3ogqi.freebuff.site/data/sync-20261223-hosted.sha256" -o /tmp/sync-20261223-hosted.sha256
+          cd /tmp && sha256sum -c sync-20261223-hosted.sha256
+          tar -xf /tmp/sync-20261223-hosted.bin -C "$GITHUB_WORKSPACE"
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; else git commit -m "Docs: hosted copies updated (Fly.io and Freebuff) with live host + guest check"; git push; fi
