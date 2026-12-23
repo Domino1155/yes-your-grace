@@ -30,4 +30,108 @@ Online co-op is not hosted on GitHub Pages (static files only). The GitHub Pages
 ## Settings and in-game menu
 
 - The main menu SETTINGS screen (Master / Music / SFX volume, fullscreen, camera zoom, key bindings, controller) is also available during a run: the mission HUD and the Combat Arena HUD have a SETTINGS button, and the pause menu has a SETTINGS button. Online co-op has the SETTINGS button and an ESC menu with RESUME GAME / SETTINGS / LEAVE MISSION. The game freezes while the settings menu is open and returns to the same screen when you go BACK.
-- Default volumes: Master 100%, Music 20%, SFX 80%. The browser keeps your saved settings in `localStorage`; clear site data to get the defaults again. The RES
+- Default volumes: Master 100%, Music 20%, SFX 80%. The browser keeps your saved settings in `localStorage`; clear site data to get the defaults again. The RESET button on the settings screen restores the default key bindings only.
+- The Mission 1 story panels were refreshed (the King's throne hall, Rusk on the throne of weapons, Rusk kneeling, the Ashen Crown insignia with five burning points) and the intro, boss arrival and boss defeat videos were rebuilt from them.
+- The Mission Success, Mission Failed and MORE MISSIONS COMING SOON panels were re-laid out after a full Mission 1 test: the stat rows no longer touch the divider line, and the buttons sit inside the panel. The Web profile save now verifies the written value by reading it back, so it no longer reports a false "localStorage write failed" error.
+
+## All project data
+
+The complete project data is attached to the [v1.0.0 release](https://github.com/Domino1155/yes-your-grace/releases/tag/v1.0.0):
+
+- `yes-your-grace-1.0.0-complete.zip` - 63,356,211 bytes. SHA-256: `75855fede35ee839c6eeadd938a160af65a2e5eda4f99e14186fe6697cd4e151`.
+- Content: Godot client (source, assets, audio), Node.js server, shared data, static site Worker, QA tools and tests, docs and evidence, source art, and the ready Godot Web export in `client/build/web`.
+
+This repository holds the README, the Fly.io deploy files (`Dockerfile`, `.dockerignore`, `fly.toml`), the GitHub Pages deploy workflow (`.github/workflows/deploy-pages.yml`) and the data archive upload workflow (`.github/workflows/upload-data.yml`).
+
+## Controls
+
+| Action | Key |
+| --- | --- |
+| Move | A / D |
+| Jump | SPACE |
+| Crouch | S |
+| Attack | Left mouse button (aim with the cursor) |
+| Ability | R |
+| Block | Right mouse button |
+| Dash | SHIFT |
+| Potion | Q |
+| Interact (rope, rescue, loot, revive) | F |
+| Pause | ESC |
+| Fullscreen | F11 |
+
+Gamepad bindings are in `client/src/core/input_map.gd`.
+
+## Heroes
+
+| Hero | Role |
+| --- | --- |
+| Archer | Long range, fast shots, Volley area attack |
+| Templar | Front line, Shield for self and allies |
+| Berserker | Fast melee, Enrage self buff |
+| Healer | Ranged support, Heal area |
+| Mage | High damage projectiles, Ice Blast freeze |
+
+## Project layout (inside the release archive)
+
+| Folder | Content |
+| --- | --- |
+| `client/` | Godot 4.8 project (GDScript, scenes, pixel art, audio) |
+| `server/` | Node.js 24 + TypeScript authoritative server (simulation, rooms, WebSocket) |
+| `shared/` | Shared data files (heroes, enemies, encounters, balance, loot) and protocol types |
+| `site/` | Static site Worker (`worker.mjs`) and site build script |
+| `tools/` | Headless test scripts, balance bots, data sync |
+| `tests/` | Server and rules tests (`node --test`) |
+| `docs/` | Phase reports, roadmap, art direction, QA evidence |
+| `art_src/` | Source art files |
+
+## Build and test
+
+```bash
+# Server: build and tests
+cd server
+npm ci
+npm test
+
+# Rules and data tests (from the repository root)
+node --test tests/
+
+# Web export (needs Godot 4.8 with the Web export templates)
+cd client
+godot --headless --path . --export-release "Web" build/web/index.html
+
+# Static site payload (Worker hosting)
+node site/build_site.mjs
+```
+
+After unzipping, run `node tools/sync_client_data.mjs` once to create `client/data/` from `shared/data/`. Do not edit `client/data/` by hand.
+
+## Deploy online co-op (Fly.io)
+
+Run from a full project root (the release archive plus `Dockerfile`, `.dockerignore` and `fly.toml`):
+
+```bash
+fly apps create yes-your-grace-coop                  # first time only
+fly volumes create coop_data --region iad --size 1   # first time only
+fly deploy --ha=false --remote-only
+fly scale count 1
+```
+
+One Machine serves the game page at `/` and the WebSocket at `/ws`. Keep one Machine only: rooms live in memory. The Fly.io free plan needs a payment card. The player profiles are stored in `/data/profiles.json` on the `coop_data` volume.
+
+## Documentation
+
+In the release archive under `docs/`:
+
+- [Phase 10 Report](docs/PHASE_10_REPORT.md) - final QA, balancing, deployment, known bugs and limits (also in this repository)
+- `docs/DEVELOPMENT_ROADMAP.md` - phases 0-10, gates and status
+- `docs/ASSET_INVENTORY.md` - sprites, audio and placeholders
+- `docs/PHASE_*_REPORT.md` - reports for phases 1-10
+- `docs/evidence/` - QA JSON results and screenshots
+
+## Release status
+
+Version 1.0.0 (phase marker 10). The hosted build was tested in Chromium. Online co-op was tested on the Fly.io link with two players in Chromium (create party, invite-link join, lobby, START MISSION, position sync). A 2-player online run of the full Mission 1 (archer + healer bots over WebSocket) cleared all 18 waves, 4 civilians, 14 containers and the boss on the hosted server. Mission 1 now opens with a 51.5 s skippable story video in solo and online co-op, a 30.5 s skippable boss arrival video plays when Rusk appears, and a 32.5 s skippable boss defeat video plays when Rusk falls, before the mission result. A full solo Mission 1 run (18 waves, 4 civilians, 14 containers, boss, Mission Success, Replay, MORE MISSIONS COMING SOON and Mission Failed) was repeated in Chromium on 2026-12-23 after the settings, cutscene and overlay fixes, together with a headless real-input playthrough from BEGIN to Mission Success (solo tested in Chromium on the hosted link; the co-op boss hold, defeat video and skip tested with two Chromium tabs on a local server). Not yet verified: Firefox, Edge, Safari, a real-GPU frame rate test and human 3-4 player sessions. See the [Phase 10 Report](docs/PHASE_10_REPORT.md) section 12 for the full list.
+
+## License
+
+No license file is included. All rights are reserved by the author unless a license is added.
