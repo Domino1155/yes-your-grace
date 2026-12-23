@@ -1,0 +1,59 @@
+name: Update README repo note (one-time)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Update the repository description lines
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("README.md")
+          s = p.read_text(encoding="utf-8")
+          def sub(old, new):
+              global s
+              n = s.count(old)
+              if n != 1:
+                  raise SystemExit(f"expected 1 match, got {n}: {old[:60]!r}")
+              s = s.replace(old, new)
+          sub(
+              "This repository holds the README, the Fly.io deploy files (`Dockerfile`, `.dockerignore`, `fly.toml`), the GitHub Pages deploy workflow (`.github/workflows/deploy-pages.yml`) and the data archive upload workflow (`.github/workflows/upload-data.yml`).",
+              "This repository holds the full source code (client, server, shared data, site Worker, tools, tests, source art and docs) plus the Fly.io deploy files (`Dockerfile`, `.dockerignore`, `fly.toml`). The ready Godot Web export (`client/build/web`) and the QA evidence screenshots are in the v1.0.0 release archive, not in git. GitHub Actions workflows: `tests.yml` (automatic tests), `deploy-pages.yml` (GitHub Pages) and `upload-data.yml` (data archive upload).",
+          )
+          sub(
+              "## Project layout (inside the release archive)",
+              "## Project layout",
+          )
+          sub(
+              "| `docs/` | Phase reports, roadmap, art direction, QA evidence |",
+              "| `docs/` | Phase reports, roadmap, art direction, cutscene art reviews |",
+          )
+          sub(
+              "## Build and test\n\n",
+              "## Build and test\n\nThe `Tests` workflow (`.github/workflows/tests.yml`) builds the server and runs the Node test suites automatically on every push to `main` and every pull request. It is one Linux job with Node 24 and takes about 15 seconds.\n\n",
+          )
+          sub(
+              "After unzipping, run `node tools/sync_client_data.mjs` once to create `client/data/` from `shared/data/`.",
+              "After cloning or unzipping, run `node tools/sync_client_data.mjs` once to create `client/data/` from `shared/data/`.",
+          )
+          p.write_text(s, encoding="utf-8")
+          PY
+      - name: Commit README.md
+        run: |
+          set -euo pipefail
+          git diff --stat
+          git add README.md
+          git -c user.name="Domino1155" -c user.email="joshuasaid11000@gmail.com" commit -q -m "docs: note full source tree and Tests workflow in README"
+          git push origin HEAD:main
