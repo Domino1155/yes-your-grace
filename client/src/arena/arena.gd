@@ -305,7 +305,7 @@ func _build_simulation() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	cursor_world = get_global_mouse_position()
+	cursor_world = _touch_aim_world() if Touch.controls_active else get_global_mouse_position()
 	if backdrop != null and is_instance_valid(backdrop) and camera != null and is_instance_valid(camera):
 		backdrop.set_camera_x(camera.get_screen_center_position().x)
 
@@ -418,9 +418,35 @@ func control_move(delta: float, axis: float, jump: bool, crouch: bool) -> void:
 		hero_sprite.position = hero.position
 
 
-## World point the archer aims at (the mouse cursor or a scripted test point).
+## World point the archer aims at: the mouse cursor, the touch aim point on a
+## phone or tablet, or a scripted test point.
 func aim_world_point() -> Vector2:
 	return cursor_world
+
+
+## Phone / tablet aim: the nearest enemy in front of the hero, else a point in
+## front of the hero. With an ability armed the point stays close so area
+## abilities (heal, volley, ice blast) land on the hero and the allies nearby.
+func _touch_aim_world() -> Vector2:
+	if hero == null or engine == null:
+		return cursor_world
+	var origin: Vector2 = hero.center()
+	var target := Vector2.INF
+	if not ability_armed:
+		var points: Array = []
+		for entry in engine.combatants:
+			var c: Combatant = entry
+			if c == hero or c.team == hero.team or not c.is_targetable():
+				continue
+			points.append(c.center())
+		target = Touch.nearest_in_front(origin, int(hero.facing), points)
+	return Touch.aim_point(origin, int(hero.facing), target, ability_armed)
+
+
+## Touch overlay: hidden and ignored while the pause menu or the tutorial end
+## panel owns the input.
+func touch_controls_blocked() -> bool:
+	return _paused or tutorial_end != ""
 
 
 func _build_aim() -> Dictionary:
@@ -877,8 +903,26 @@ func hud_exit_label() -> String:
 	return "LEAVE TUTORIAL" if tutorial_mode else "RETURN TO MENU"
 
 
-## Fills {action} placeholders with the current key / button names.
-func _tutorial_text(raw: String) -> String:
+## Touch wording of the tutorial steps (no keys and no cursor on a phone or
+## tablet): the stick and the button labels take the place of the keys.
+const TOUCH_STEP_TEXT := {
+	"move": "HOLD THE STICK LEFT OR RIGHT TO WALK ACROSS THE TRAINING GROUND.",
+	"jump": "PRESS JUMP TO JUMP. A JUMP CLEARS LOGS AND BARRICADES ON THE ROAD.",
+	"attack": "WALK TO A TRAINING DUMMY AND PRESS ATTACK. YOUR HERO AIMS AT THE NEAREST ENEMY IN FRONT.",
+	"ability": "PRESS ABILITY TO READY YOUR HERO ABILITY, THEN ATTACK TO CAST IT.",
+	"block": "HOLD BLOCK TO BLOCK. BLOCKING STOPS ATTACKS AND DRAINS STAMINA.",
+	"dash": "PRESS DASH TO DASH FORWARD. A DASH SPENDS STAMINA.",
+	"interact": "WALK TO A GLOWING PEDESTAL AND PRESS USE TO TAKE ITS BUFF.",
+}
+
+
+## Fills {action} placeholders with the current key / button names. On a phone
+## or tablet the step text names the touch controls instead of keys and cursor.
+func _tutorial_text(raw: String, step_id: String = "") -> String:
+	if Touch.controls_active:
+		if TOUCH_STEP_TEXT.has(step_id):
+			return str(TOUCH_STEP_TEXT[step_id])
+		return raw
 	var out := raw
 	for action_id in ["move_left", "move_right", "jump", "crouch", "primary_attack", "use_ability", "block", "dash", "use_potion", "interact", "revive", "pause"]:
 		out = out.replace("{%s}" % action_id, Settings.binding_label(action_id))
@@ -907,7 +951,7 @@ func hud_tutorial_state() -> Dictionary:
 		"id": str(step.get("id", "")),
 		"goal": str(step.get("goal", "")),
 		"title": str(step.get("title", "")).to_upper(),
-		"text": _tutorial_text(str(step.get("text", ""))).to_upper(),
+		"text": _tutorial_text(str(step.get("text", "")), str(step.get("id", ""))).to_upper(),
 		"done": tutorial_step_done and tutorial_end == "",
 		"end": tutorial_end,
 		"endTitle": end_title,

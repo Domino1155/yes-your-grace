@@ -25,6 +25,8 @@ const VERSION := "1.0.0"
 const PHASE := 10
 const PUBLISH_INTERVAL := 0.1
 const FADE_SECONDS := 0.24
+## Gameplay screens that get the touch controls overlay (phone / tablet).
+const TOUCH_SCREENS := ["mission", "mp_mission", "combat_arena", "test_level"]
 
 var _current_screen: Node
 var _current_name := ""
@@ -56,6 +58,15 @@ var _fullscreen_toggles := 0
 var _settings_overlay: Control = null
 var _settings_layer: CanvasLayer = null
 
+# Touch play (phone / tablet): the gate screens ("rotate" / "computer") and
+# the on-screen stick and buttons laid over the gameplay screens.
+var _touch_layer: CanvasLayer = null
+var _touch_controls: Control = null
+var _gate_layer: CanvasLayer = null
+var _gate_canvas: Control = null
+var _gate_kind := ""
+var _gate_clock := 0.0
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -65,6 +76,7 @@ func _ready() -> void:
 	Net.room_closed.connect(_on_net_room_closed)
 	Net.mission_started.connect(_on_net_mission_started)
 	Net.mission_result_received.connect(_on_net_mission_result)
+	Touch.changed.connect(_on_touch_changed)
 	_show_screen("loading")
 
 
@@ -94,6 +106,12 @@ func _play_transition() -> void:
 
 func _process(delta: float) -> void:
 	WebBridge.drain_test_queue()
+	if _touch_controls != null and is_instance_valid(_touch_controls):
+		_touch_controls.blocked = _touch_input_blocked()
+	if _gate_layer != null:
+		_gate_clock += delta
+		if _gate_canvas != null and is_instance_valid(_gate_canvas):
+			_gate_canvas.queue_redraw()
 	_publish_accum += delta
 	if _publish_accum >= PUBLISH_INTERVAL:
 		_publish_accum = 0.0
@@ -149,6 +167,8 @@ func _show_screen(screen_name: String, payload: Dictionary = {}) -> void:
 	if has_node("/root/Audio"):
 		Audio.on_screen(screen_name)
 	_publish()
+	_sync_gate()
+	_sync_touch_controls()
 
 
 func _on_screen_navigate(screen_name: String, payload: Dictionary) -> void:
@@ -222,11 +242,11 @@ func _dismiss_settings_overlay(restore_game: bool) -> void:
 	if _settings_layer != null and is_instance_valid(_settings_layer):
 		_settings_layer.queue_free()
 	_settings_layer = null
-	if restore_game and _current_screen != null and is_instance_valid(_current_screen):
-		_current_screen.process_mode = Node.PROCESS_MODE_INHERIT
 	if restore_game:
+		_apply_screen_freeze(false)
 		_play_transition()
 		_publish()
+		_sync_touch_controls()
 
 
 ## F11 fullscreen toggle (also reachable from Settings > Display).
@@ -238,7 +258,7 @@ func _toggle_fullscreen() -> void:
 
 
 ## Browser verification helper (WebBridge debug target "app").
-func debug_command(cmd: String, _args: Dictionary = {}) -> void:
+func debug_command(cmd: String, args: Dictionary = {}) -> void:
 	match cmd:
 		"fullscreen":
 			_toggle_fullscreen()
@@ -251,6 +271,10 @@ func debug_command(cmd: String, _args: Dictionary = {}) -> void:
 			_open_settings_overlay()
 		"closeSettings":
 			_close_settings_overlay()
+		"forceTouch":
+			Touch.debug_force(str(args.get("device", "phone")), int(args.get("w", 844)), int(args.get("h", 390)), bool(args.get("touch", true)))
+		"clearTouch":
+			Touch.debug_clear()
 		_:
 			pass
 
@@ -357,6 +381,9 @@ func _publish() -> void:
 		"audio": audio_state,
 		"screen": _current_name,
 		"overlay": "settings" if _settings_overlay != null and is_instance_valid(_settings_overlay) else "",
+		"gate": _gate_kind,
+		"touch": Touch.get_debug_state(),
+		"touchControls": _touch_controls.get_debug_state() if _touch_controls != null and is_instance_valid(_touch_controls) else {},
 		"transitions": _transitions,
 		"platform": "web" if OS.has_feature("web") else OS.get_name(),
 		"display": {
@@ -393,3 +420,198 @@ func _publish() -> void:
 	_publish_bytes = json_text.length()
 	WebBridge.publish(json_text)
 	_publish_ms = float(Time.get_ticks_usec() - started_usec) / 1000.0
+
+
+# ---------------------------------------------------------------------------
+# Touch play: device gate screens and the on-screen controls overlay
+# ---------------------------------------------------------------------------
+
+func _on_touch_changed() -> void:
+	_sync_gate()
+	_sync_touch_controls()
+	_publish()
+
+
+## True while something other than the game owns the input: a gate screen, the
+## settings overlay, or a pause / result / story panel of the current screen.
+func _touch_input_blocked() -> bool:
+	if _gate_layer != null:
+		return true
+	if _settings_overlay != null and is_instance_valid(_settings_overlay):
+		return true
+	if _current_screen != null and is_instance_valid(_current_screen) and _current_screen.has_method("touch_controls_blocked"):
+		return bool(_current_screen.call("touch_controls_blocked"))
+	return false
+
+
+## Shows, updates or removes the touch controls overlay for the current screen.
+func _sync_touch_controls() -> void:
+	var want := Touch.controls_active and TOUCH_SCREENS.has(_current_name)
+	if want and (_touch_controls == null or not is_instance_valid(_touch_controls)):
+		var script_res: Script = load("res://src/core/touch_controls.gd")
+		if script_res != null:
+			_touch_layer = CanvasLayer.new()
+			_touch_layer.name = "TouchControlsLayer"
+			_touch_layer.layer = 4
+			add_child(_touch_layer)
+			_touch_controls = script_res.new()
+			_touch_controls.name = "TouchControls"
+			_touch_layer.add_child(_touch_controls)
+			_touch_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _touch_controls == null or not is_instance_valid(_touch_controls):
+		return
+	_touch_controls.enabled = want
+	_touch_controls.blocked = _touch_input_blocked()
+	if not want:
+		_touch_controls.release_all()
+	if _touch_layer != null and is_instance_valid(_touch_layer):
+		_touch_layer.visible = want
+
+
+## Adds, updates or removes the gate screen ("rotate" / "computer"). While a
+## gate is shown the current screen is frozen and the logical canvas matches
+## the gate: portrait for "rotate" (so the text fills a turned phone),
+## landscape for "computer".
+func _sync_gate() -> void:
+	var gate := Touch.gate_state()
+	var win := get_window()
+	if gate == "":
+		if _gate_layer != null:
+			if _gate_layer.get_parent() != null:
+				remove_child(_gate_layer)
+			_gate_layer.queue_free()
+			_gate_layer = null
+			_gate_canvas = null
+		_gate_kind = ""
+		if win.content_scale_size != Touch.DEFAULT_LANDSCAPE:
+			win.content_scale_size = Touch.DEFAULT_LANDSCAPE
+			win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+		_apply_screen_freeze(false)
+		return
+	if _gate_layer == null:
+		_gate_layer = CanvasLayer.new()
+		_gate_layer.name = "TouchGateLayer"
+		_gate_layer.layer = 28
+		add_child(_gate_layer)
+		_gate_canvas = Control.new()
+		_gate_canvas.name = "TouchGate"
+		_gate_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
+		_gate_layer.add_child(_gate_canvas)
+		_gate_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_gate_canvas.draw.connect(_draw_gate.bind(_gate_canvas))
+	if gate != _gate_kind:
+		_gate_kind = gate
+		win.content_scale_size = Touch.PORTRAIT_LOGICAL if gate == "rotate" else Touch.LANDSCAPE_LOGICAL
+		win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+		if _gate_canvas != null and is_instance_valid(_gate_canvas):
+			_gate_canvas.queue_redraw()
+	_apply_screen_freeze(true)
+
+
+## Freezes the current screen under a gate screen or the settings overlay, and
+## wakes it when both are gone.
+func _apply_screen_freeze(frozen: bool) -> void:
+	if _current_screen == null or not is_instance_valid(_current_screen):
+		return
+	var settings_open := _settings_overlay != null and is_instance_valid(_settings_overlay)
+	var disabled := frozen or _gate_layer != null or settings_open
+	_current_screen.process_mode = Node.PROCESS_MODE_DISABLED if disabled else Node.PROCESS_MODE_INHERIT
+
+
+func _draw_gate(ci: Control) -> void:
+	ci.draw_rect(Rect2(Vector2.ZERO, ci.size), UiKit.COLOR_BG)
+	if _gate_kind == "rotate":
+		_draw_rotate_gate(ci)
+	else:
+		_draw_computer_gate(ci)
+
+
+## Largest pixel font size (from start, then 24 / 16 / 8) that fits max_width.
+func _fit_size(text: String, max_width: float, start: int, bold := true) -> int:
+	for size in [start, 24, 16, 8]:
+		if int(size) > start:
+			continue
+		if UiKit.text_size(text, int(size), bold).x <= max_width:
+			return int(size)
+	return 8
+
+
+## Pixel-art rectangle outline with a dim inner screen (a phone or a monitor).
+func _draw_outline_box(ci: CanvasItem, rect: Rect2, col: Color, width: float, horizontal_screen: bool) -> void:
+	ci.draw_rect(rect, col, false, width)
+	var inner := rect.grow(-width - 2.0)
+	if horizontal_screen:
+		inner = Rect2(inner.position.x + 7.0, inner.position.y, inner.size.x - 14.0, inner.size.y)
+	else:
+		inner = Rect2(inner.position.x, inner.position.y + 7.0, inner.size.x, inner.size.y - 14.0)
+	if inner.size.x > 4.0 and inner.size.y > 4.0:
+		ci.draw_rect(inner, Color(col.r, col.g, col.b, minf(1.0, col.a * 0.40)), false, 1.0)
+
+
+## Portrait gate (360 x 640 logical canvas): turn the device sideways.
+func _draw_rotate_gate(ci: Control) -> void:
+	var w := ci.size.x
+	var h := ci.size.y
+	var cx := w * 0.5
+	var y0 := (h - 640.0) * 0.5
+	var pulse := 0.5 + 0.5 * sin(_gate_clock * 3.0)
+	# An upright phone (dim) turns into the bright landscape phone along the arc.
+	_draw_outline_box(ci, Rect2(cx - 86.0, y0 + 70.0, 40.0, 72.0), Color(0.45, 0.53, 0.68, 0.55), 2.0, false)
+	var ac := Vector2(cx + 4.0, y0 + 150.0)
+	var a_to := deg_to_rad(-128.0 + 150.0 * (0.30 + 0.70 * pulse))
+	var arc_col := Color(0.98, 0.84, 0.50, 0.55 + 0.40 * pulse)
+	ci.draw_arc(ac, 92.0, deg_to_rad(-128.0), a_to, 30, arc_col, 2.5, true)
+	var tip := ac + Vector2(cos(a_to), sin(a_to)) * 92.0
+	var tangent := Vector2(-sin(a_to), cos(a_to))
+	var normal := Vector2(cos(a_to), sin(a_to))
+	ci.draw_colored_polygon(PackedVector2Array([
+		tip + tangent * 11.0, tip - normal * 6.0 - tangent * 1.0, tip + normal * 6.0 - tangent * 1.0,
+	]), Color(1.0, 0.90, 0.58, 0.95))
+	# Landscape phone (bright): home dot left, speaker line top left.
+	_draw_outline_box(ci, Rect2(cx - 68.0, y0 + 190.0, 136.0, 72.0), UiKit.COLOR_GOLD_LIGHT, 3.0, true)
+	ci.draw_circle(Vector2(cx - 57.0, y0 + 226.0), 2.5, Color(1.0, 0.90, 0.66, 0.95))
+	ci.draw_rect(Rect2(cx - 42.0, y0 + 198.5, 14.0, 2.0), Color(1.0, 0.90, 0.66, 0.95))
+	# --- Text ---
+	var title := "ROTATE YOUR DEVICE"
+	UiKit.draw_text_centered(ci, title, cx, y0 + 294.0, _fit_size(title, w - 28.0, 24), UiKit.COLOR_GOLD_LIGHT, true, true)
+	UiKit.draw_text_centered(ci, "THIS GAME PLAYS IN LANDSCAPE.", cx, y0 + 334.0, 8, UiKit.COLOR_CREAM)
+	UiKit.draw_text_centered(ci, "TURN YOUR PHONE OR TABLET SIDEWAYS TO CONTINUE.", cx, y0 + 350.0, 8, UiKit.COLOR_MUTED)
+	UiKit.draw_pixel_diamond(ci, Vector2(cx - 126.0, y0 + 338.0), UiKit.COLOR_GOLD, 2)
+	UiKit.draw_pixel_diamond(ci, Vector2(cx + 126.0, y0 + 338.0), UiKit.COLOR_GOLD, 2)
+	# --- Computer panel ---
+	UiKit.draw_panel(ci, Rect2(22.0, y0 + 412.0, w - 44.0, 152.0), UiKit.COLOR_PANEL, UiKit.COLOR_PANEL_BORDER, true, true)
+	UiKit.draw_text_centered(ci, "PREFER A COMPUTER?", cx, y0 + 428.0, 16, UiKit.COLOR_GOLD, true)
+	UiKit.draw_text_centered(ci, "OPEN THIS LINK ON A COMPUTER TO PLAY", cx, y0 + 458.0, 8, UiKit.COLOR_CREAM)
+	UiKit.draw_text_centered(ci, "WITH A KEYBOARD AND A MOUSE.", cx, y0 + 472.0, 8, UiKit.COLOR_CREAM)
+	var code := Net.invited_room_code()
+	if code != "":
+		var code_line := "ROOM CODE: " + code
+		UiKit.draw_text_centered(ci, code_line, cx, y0 + 502.0, _fit_size(code_line, w - 84.0, 16), UiKit.COLOR_GOLD_LIGHT, true)
+	else:
+		UiKit.draw_text_centered(ci, "THIS INVITE LINK WORKS ON A COMPUTER TOO.", cx, y0 + 508.0, 8, UiKit.COLOR_MUTED)
+	UiKit.draw_text(ci, "YES, YOUR GRACE! " + VERSION, Vector2(14.0, y0 + 612.0), 8, UiKit.COLOR_MUTED)
+
+
+## Landscape gate (640 x 360 logical canvas): this device cannot play here.
+func _draw_computer_gate(ci: Control) -> void:
+	var w := ci.size.x
+	var cx := w * 0.5
+	var dim := Color(0.45, 0.53, 0.68, 0.70)
+	# Small desktop monitor icon.
+	_draw_outline_box(ci, Rect2(cx - 36.0, 26.0, 72.0, 44.0), dim, 2.0, true)
+	ci.draw_rect(Rect2(cx - 4.0, 70.0, 8.0, 8.0), dim)
+	ci.draw_rect(Rect2(cx - 20.0, 78.0, 40.0, 3.0), dim)
+	var title := "USE A COMPUTER"
+	UiKit.draw_text_centered(ci, title, cx, 96.0, _fit_size(title, w - 60.0, 24), UiKit.COLOR_GOLD_LIGHT, true, true)
+	UiKit.draw_text_centered(ci, "THIS DEVICE CANNOT RUN THE TOUCH CONTROLS.", cx, 138.0, 8, UiKit.COLOR_CREAM)
+	UiKit.draw_text_centered(ci, "OPEN THIS LINK ON A LAPTOP OR DESKTOP TO PLAY.", cx, 152.0, 8, UiKit.COLOR_MUTED)
+	UiKit.draw_panel(ci, Rect2(cx - 176.0, 180.0, 352.0, 104.0), UiKit.COLOR_PANEL, UiKit.COLOR_PANEL_BORDER, true, true)
+	UiKit.draw_text_centered(ci, "ON A COMPUTER YOU GET", cx, 194.0, 8, UiKit.COLOR_GOLD, true)
+	UiKit.draw_text_centered(ci, "A KEYBOARD, A MOUSE AND A LANDSCAPE SCREEN.", cx, 210.0, 8, UiKit.COLOR_CREAM)
+	var code := Net.invited_room_code()
+	if code != "":
+		var code_line := "ROOM CODE: " + code
+		UiKit.draw_text_centered(ci, code_line, cx, 236.0, _fit_size(code_line, 310.0, 16), UiKit.COLOR_GOLD_LIGHT, true)
+	else:
+		UiKit.draw_text_centered(ci, "THIS INVITE LINK WORKS ON A COMPUTER TOO.", cx, 244.0, 8, UiKit.COLOR_MUTED)
+	UiKit.draw_text(ci, "YES, YOUR GRACE! " + VERSION, Vector2(14.0, 340.0), 8, UiKit.COLOR_MUTED)

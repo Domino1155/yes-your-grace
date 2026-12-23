@@ -154,15 +154,17 @@ func _draw_chrome(ci: CanvasItem) -> void:
 	else:
 		# Ready state: the ENTER THE HALL menu item sits where the main menu
 		# column starts (the focus layer draws its highlight).
-		UiKit.draw_text(ci, ENTER_HINT, Vector2(COLUMN_X, ENTER_Y + 28.0), 8, UiKit.COLOR_CREAM, false, true)
+		UiKit.draw_text(ci, "TAP TO ENTER THE HALL" if Touch.controls_active else ENTER_HINT, Vector2(COLUMN_X, ENTER_Y + 28.0), 8, UiKit.COLOR_CREAM, false, true)
 		_draw_audio_note(ci, ENTER_Y + 42.0)
 	# Footer strip: version left, key hint right (same as the main menu).
-	MenuStyle.draw_footer(ci, FOOTER_HINT)
+	MenuStyle.draw_footer(ci, "TAP: ENTER THE HALL" if Touch.controls_active else FOOTER_HINT)
 
 
 func _draw_audio_note(ci: CanvasItem, top_y: float) -> void:
 	if Audio.is_unlocked():
 		UiKit.draw_text(ci, "AUDIO READY", Vector2(COLUMN_X, top_y), 8, UiKit.COLOR_GOLD_LIGHT, false, true)
+	elif Touch.controls_active:
+		UiKit.draw_text(ci, "SOUND: TAP TO START THE SOUND", Vector2(COLUMN_X, top_y), 8, UiKit.COLOR_GOLD_DEEP, false, true)
 	else:
 		UiKit.draw_text(ci, AUDIO_NOTE, Vector2(COLUMN_X, top_y), 8, UiKit.COLOR_GOLD_DEEP, false, true)
 

@@ -300,6 +300,11 @@ func _refresh_hints() -> void:
 	_hint2 = "AIM WITH THE CURSOR   %s: TAKE PEDESTAL BUFF" % l.call("interact")
 	if arena != null and arena.has_method("hud_hint2"):
 		_hint2 = str(arena.call("hud_hint2"))
+	if Touch.controls_active:
+		# Phone / tablet: name the touch controls instead of keys and the cursor.
+		_hint1 = "STICK: MOVE   RIGHT BUTTONS: ATTACK  JUMP  ABILITY"
+		if _hint2 == "" or _hint2.begins_with("AIM WITH THE CURSOR"):
+			_hint2 = "AIM IS AUTOMATIC   USE: TAKE PEDESTAL BUFF"
 
 
 ## Subtitle under the status flags / controls hint (stage-specific when the

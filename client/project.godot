@@ -26,6 +26,7 @@ Settings="*res://src/autoload/settings.gd"
 Profile="*res://src/autoload/profile.gd"
 Net="*res://src/net/net.gd"
 Audio="*res://src/audio/audio_director.gd"
+Touch="*res://src/autoload/touch.gd"
 
 [display]
 

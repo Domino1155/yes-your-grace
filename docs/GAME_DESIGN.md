@@ -408,6 +408,8 @@ Pacing rules:
 - Win rule (solo and co-op, 2026-12-23): a mission is won when every wave is cleared (the boss is defeated) and all 4 civilians are rescued.
 - CPU companions (co-op, 2026-12-23): the host can fill empty seats with up to three server-side companions (default hero order archiver, healer, mage, templar, berserker, skipped when the hero is taken). They are full party members in the mission (revive, heal, shield, potions, combat) and can be removed in the lobby.
 
+- Phone and tablet play (2026-12-23): invite links open on phones and tablets. Landscape touch play: a floating left stick (left/right walk, down crouch, up climb) and right-side buttons (ATTACK, JUMP, ABILITY, DASH, BLOCK, REVIVE, USE, POTION); the hero aims itself (nearest enemy in front for attacks; a close forward point while an ability is armed so heal, volley and ice blast land on the hero and nearby allies). Portrait shows a full-screen ROTATE YOUR DEVICE screen; a touch device that cannot play (no touch events, or a landscape window under 480 × 240) shows USE A COMPUTER; both show the invite room code. Touch-screen laptops (fine pointer present) stay computers.
+
 ### 8.3 Environment beats
 
 - **Royal castle throne room:** torchlit stone hall, Eldoria banners, the King's throne and royal guards. A short story scene with no combat.

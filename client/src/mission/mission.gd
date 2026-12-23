@@ -1797,9 +1797,13 @@ func _draw_story_card(ci: CanvasItem) -> void:
 		UiKit.draw_text(ci, line, Vector2(92, y), 8, UiKit.COLOR_MUTED, false, false)
 		y += 11.0
 	UiKit.draw_text_centered(ci, "12 SECTIONS  -  ABOUT 18 MINUTES  -  UP TO 3 PLAYERS ON THE WEB LOBBY", 320, 274, 8, UiKit.COLOR_GOLD_LIGHT, false, true)
-	UiKit.draw_text_centered(ci, "A/D MOVE  SPACE JUMP  S CROUCH  LEFT CLICK ATTACK  RIGHT CLICK BLOCK", 320, 286, 8, UiKit.COLOR_MUTED, false, true)
-	UiKit.draw_text_centered(ci, "R ABILITY  SHIFT DASH  Q POTION  %s INTERACT" % Settings.binding_label("interact"), 320, 297, 8, UiKit.COLOR_MUTED, false, true)
-	UiKit.draw_text_centered(ci, "ANY KEY OR CLICK: BEGIN  (AUTO IN %.0f)" % ceilf(maxf(_story_left, 0.0)), 320, 310, 8, UiKit.COLOR_GOLD, true, true)
+	if Touch.controls_active:
+		UiKit.draw_text_centered(ci, "STICK: MOVE AND CROUCH   JUMP  DASH  USE  POTION  BLOCK  ABILITY  ATTACK", 320, 286, 8, UiKit.COLOR_MUTED, false, true)
+		UiKit.draw_text_centered(ci, "THE RIGHT BUTTONS RUN AND FIGHT - YOUR HERO AIMS AT THE NEAREST ENEMY IN FRONT", 320, 297, 8, UiKit.COLOR_MUTED, false, true)
+	else:
+		UiKit.draw_text_centered(ci, "A/D MOVE  SPACE JUMP  S CROUCH  LEFT CLICK ATTACK  RIGHT CLICK BLOCK", 320, 286, 8, UiKit.COLOR_MUTED, false, true)
+		UiKit.draw_text_centered(ci, "R ABILITY  SHIFT DASH  Q POTION  %s INTERACT" % Settings.binding_label("interact"), 320, 297, 8, UiKit.COLOR_MUTED, false, true)
+	UiKit.draw_text_centered(ci, ("TAP TO BEGIN  (AUTO IN %.0f)" if Touch.controls_active else "ANY KEY OR CLICK: BEGIN  (AUTO IN %.0f)") % ceilf(maxf(_story_left, 0.0)), 320, 310, 8, UiKit.COLOR_GOLD, true, true)
 
 
 func _draw_success(ci: CanvasItem) -> void:
@@ -2066,7 +2070,10 @@ func _draw_briefing(ci: CanvasItem) -> void:
 		UiKit.draw_text(ci, "PHASE 4 SLICE: BANDITS AND CAPTIVES IN THE FOREST TRAIL.", Vector2(82, 205), 8, UiKit.COLOR_GOLD_LIGHT, true, false)
 		UiKit.draw_text(ci, "PRACTICE TARGETS FIRST, THEN FOUR BANDIT WAVES. CUT THE ROPES OF", Vector2(82, 218), 8, UiKit.COLOR_TEXT, false, false)
 		UiKit.draw_text(ci, "CAPTURED VILLAGERS AND PRESS %s TO CLAIM THEIR REWARD." % Settings.binding_label("interact"), Vector2(82, 229), 8, UiKit.COLOR_TEXT, false, false)
-	UiKit.draw_text(ci, "A/D MOVE  SPACE JUMP  S CROUCH  LMB ATTACK  RMB BLOCK  R ABILITY  Q POTION  %s INTERACT" % Settings.binding_label("interact"), Vector2(82, 243), 8, UiKit.COLOR_MUTED, false, false)
+	if Touch.controls_active:
+		UiKit.draw_text(ci, "STICK: MOVE AND CROUCH   BUTTONS: ATTACK JUMP ABILITY BLOCK DASH POTION USE   AIM IS AUTOMATIC", Vector2(82, 243), 8, UiKit.COLOR_MUTED, false, false)
+	else:
+		UiKit.draw_text(ci, "A/D MOVE  SPACE JUMP  S CROUCH  LMB ATTACK  RMB BLOCK  R ABILITY  Q POTION  %s INTERACT" % Settings.binding_label("interact"), Vector2(82, 243), 8, UiKit.COLOR_MUTED, false, false)
 	UiKit.draw_text_centered(ci, "CHOOSE BEGIN MISSION TO ENTER THE BANDIT TERRITORY." if _full else "CHOOSE BEGIN MISSION TO ENTER THE FOREST TRAIL.", 320, 268, 8, UiKit.COLOR_GOLD, false, true)
 
 
@@ -2077,7 +2084,7 @@ func _draw_briefing(ci: CanvasItem) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	if not _briefing:
-		cursor_world = get_global_mouse_position()
+		cursor_world = _touch_aim_world() if Touch.controls_active else get_global_mouse_position()
 
 
 func _physics_process(delta: float) -> void:
@@ -2211,9 +2218,35 @@ func control_move(delta: float, axis: float, jump: bool, crouch: bool) -> void:
 		hero_sprite.position = hero.position
 
 
-## World point the archer aims at (the mouse cursor or a scripted test point).
+## World point the archer aims at: the mouse cursor, the touch aim point on a
+## phone or tablet, or a scripted test point.
 func aim_world_point() -> Vector2:
 	return cursor_world
+
+
+## Phone / tablet aim: the nearest enemy in front of the hero, else a point in
+## front of the hero. With an ability armed the point stays close so area
+## abilities (heal, volley, ice blast) land on the hero and the allies nearby.
+func _touch_aim_world() -> Vector2:
+	if hero == null or engine == null:
+		return cursor_world
+	var origin: Vector2 = hero.center()
+	var target := Vector2.INF
+	if not ability_armed:
+		var points: Array = []
+		for entry in engine.combatants:
+			var c: Combatant = entry
+			if c == hero or c.team == hero.team or not c.is_targetable():
+				continue
+			points.append(c.center())
+		target = Touch.nearest_in_front(origin, int(hero.facing), points)
+	return Touch.aim_point(origin, int(hero.facing), target, ability_armed)
+
+
+## Touch overlay: hidden and ignored while a pause, story, cutscene, briefing
+## or result panel owns the input.
+func touch_controls_blocked() -> bool:
+	return _paused or _briefing or _story_active or _cine_active or _boss_defeat_cutscene_playing or overlay != "none"
 
 
 func _build_aim() -> Dictionary:
@@ -2707,11 +2740,17 @@ func _bandits_alive() -> int:
 	return n
 
 
+func _interact_label() -> String:
+	return "USE" if Touch.controls_active else Settings.binding_label("interact")
+
+
 func hud_hint2() -> String:
 	if _full and hero != null and not hero.downed and _nearest_interact_container_id() != "":
-		return "PRESS %s TO OPEN THE SUPPLY CONTAINER" % Settings.binding_label("interact")
+		return "PRESS %s TO OPEN THE SUPPLY CONTAINER" % _interact_label()
 	if civilian_mgr != null and hero != null and not hero.downed and civilian_mgr.nearest_interactable(hero.position.x) != null:
-		return "PRESS %s TO RESCUE THE CIVILIAN" % Settings.binding_label("interact")
+		return "PRESS %s TO RESCUE THE CIVILIAN" % _interact_label()
+	if Touch.controls_active:
+		return "AIM IS AUTOMATIC   BLOCK AND DASH: RIGHT BUTTONS"
 	return "AIM WITH THE CURSOR   %s: BLOCK   %s: DASH" % [Settings.binding_label("block"), Settings.binding_label("dash")]
 
 

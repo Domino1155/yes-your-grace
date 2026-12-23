@@ -1465,6 +1465,30 @@ func _show_result_overlay(won: bool) -> void:
 # Input + local prediction (physics)
 # ---------------------------------------------------------------------------
 
+## Phone / tablet aim: the nearest living enemy in front of the hero, else a
+## point in front of the hero. With an ability armed the point stays close so
+## area abilities (heal, volley, ice blast) land on the hero and the allies
+## nearby.
+func _touch_aim_world() -> Vector2:
+	var origin: Vector2 = local_pred + Vector2(0.0, -30.0)
+	var target := Vector2.INF
+	if not ability_armed:
+		var points: Array = []
+		for eid in enemies:
+			var e: Dictionary = enemies[eid]
+			if not bool(e.get("alive", false)):
+				continue
+			points.append(Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)) - 22.0))
+		target = Touch.nearest_in_front(origin, local_facing, points)
+	return Touch.aim_point(origin, local_facing, target, ability_armed)
+
+
+## Touch overlay: hidden and ignored while the in-game menu, the result panel
+## or a boss cutscene owns the input.
+func touch_controls_blocked() -> bool:
+	return _boss_cutscene_active() or not active or result_overlay or confirm_leave
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _boss_cutscene_active():
 		# The boss cutscene overlay handles its own skip input.
@@ -1647,9 +1671,10 @@ func _physics_process(delta: float) -> void:
 	_dbg_blocked = blocked
 	_dbg_frozen = frozen
 	_dbg_downed = downed
-	# Aim toward the cursor (world coordinates). Browser tests can script the aim point.
-	var aim_world := get_global_mouse_position()
-	if WebBridge.test_aim_active and camera != null and is_instance_valid(camera):
+	# Aim toward the cursor (world coordinates). On a phone or tablet the hero
+	# aims at the nearest enemy in front. Browser tests can script the aim point.
+	var aim_world := _touch_aim_world() if Touch.controls_active else get_global_mouse_position()
+	if not Touch.controls_active and WebBridge.test_aim_active and camera != null and is_instance_valid(camera):
 		var zoom_f := maxf(0.01, camera.zoom.x)
 		aim_world = camera.get_screen_center_position() + (WebBridge.test_aim_screen - Vector2(VIEW_W, VIEW_H) * 0.5) / zoom_f
 	if aim_world.distance_to(local_pred) < 4.0:
@@ -2517,27 +2542,29 @@ func _draw_prompts(ci: CanvasItem) -> void:
 	var revive_target := str(you.get("reviveTarget", ""))
 	var helper := str(you.get("beingRevivedBy", ""))
 	_hint_text = ""
+	var touch := Touch.controls_active
 	var col := UiKit.COLOR_CREAM
 	if downed and helper == "":
-		_hint_text = "YOU ARE DOWNED - WAIT FOR A TEAMMATE TO HOLD REVIVE, OR FOR THEM TO USE A POTION ON YOU"
+		_hint_text = "YOU ARE DOWNED - WAIT FOR A TEAMMATE TO HOLD REVIVE OR USE A POTION ON YOU" if touch else "YOU ARE DOWNED - WAIT FOR A TEAMMATE TO HOLD REVIVE, OR FOR THEM TO USE A POTION ON YOU"
 		col = Color("ff8a7e")
 	elif downed and helper != "":
 		_hint_text = "STAY CLOSE - REVIVE IN PROGRESS"
 		col = Color("b9f7b9")
 	elif revive_target != "":
-		_hint_text = "HOLD [F] REVIVE - RELEASE TO CANCEL - YOU CANNOT MOVE OR ATTACK WHILE REVIVING"
+		_hint_text = "HOLD REVIVE - RELEASE TO CANCEL - NO MOVING OR ATTACKING" if touch else "HOLD [F] REVIVE - RELEASE TO CANCEL - YOU CANNOT MOVE OR ATTACK WHILE REVIVING"
 		col = Color("b9f7b9")
 	elif str(you.get("interactProgress", 0.0)) != "0.0" and float(you.get("interactProgress", 0.0)) > 0.01:
-		_hint_text = "KEEP HOLDING [E] TO OPEN"
+		_hint_text = "KEEP HOLDING USE TO OPEN" if touch else "KEEP HOLDING [E] TO OPEN"
 		col = UiKit.COLOR_GOLD_LIGHT
 	elif ability_armed and not downed:
-		_hint_text = "ABILITY AIM - LEFT CLICK: CAST AT CURSOR - R: CANCEL"
+		_hint_text = "ABILITY AIM - PRESS ATTACK TO CAST - PRESS ABILITY TO CANCEL" if touch else "ABILITY AIM - LEFT CLICK: CAST AT CURSOR - R: CANCEL"
 		col = Color("ffe28a")
 	if _hint_text != "":
 		var shown_hint := _hint_text.substr(0, 74)
 		UiKit.draw_text_centered(ci, shown_hint, 321.0, 335.0, 8, Color(0.02, 0.03, 0.06, 0.9), true)
 		UiKit.draw_text_centered(ci, shown_hint, 320.0, 334.0, 8, col, true)
-	elif not result_overlay:
+	elif not result_overlay and not touch:
+		# Keyboard strip: hidden in touch play, where the on-screen buttons show the way.
 		UiKit.draw_text_centered(ci, "A/D MOVE  SPACE JUMP  LMB ATTACK  R ABILITY  RMB BLOCK  SHIFT DASH  Q POTION  E INTERACT  F REVIVE", 320.0, 337.0, 8, UiKit.COLOR_MUTED, false, true)
 		UiKit.draw_text_centered(ci, "ESC: MENU", 320.0, 347.0, 8, UiKit.COLOR_MUTED, false, true)
 
