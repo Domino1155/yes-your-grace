@@ -21,7 +21,7 @@ extends RefCounted
 ## show the confirmed list, the all-confirmed state and the coming-soon state.
 
 const COMING_SOON_TITLE := "MORE MISSIONS COMING SOON"
-const COMING_SOON_LINE := "MISSION 1 IS THE ONLY MISSION AVAILABLE IN THIS BUILD."
+const COMING_SOON_LINE := "NO FURTHER MISSIONS ARE AVAILABLE IN THIS BUILD."
 
 ## Completion records shared by every instance in the running game:
 ## mission_id -> {"count": int, "firstCompletedAt": int, "lastCompletedAt": int}

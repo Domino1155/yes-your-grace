@@ -5,7 +5,7 @@
 | Document version | 1.0 |
 | Date recorded | 2026-12-21 |
 | Status | **Authoritative narrative reference for the entire game.** Supplied by the project owner. |
-| Scope | Nine-mission campaign blueprint. **Only Mission 1 is built in the current development scope.** |
+| Scope | Nine-mission campaign blueprint. **Missions 1 and 2 (Blackthorn Fortress) are built in the current development scope.** Missions 3–9 are blueprint only. |
 | Related documents | [Game Design Document](GAME_DESIGN.md), [Art Direction](ART_DIRECTION.md), [Development Roadmap](DEVELOPMENT_ROADMAP.md), [Technical Architecture](TECHNICAL_ARCHITECTURE.md) |
 
 **Authority rule:** when any design, level, boss, enemy, dialogue, cutscene, UI or art decision touches story, this document controls. If another document conflicts with this bible, this bible wins and the other document must be corrected. Earlier placeholder lore is superseded. In particular, the Mission 1 boss placeholder "Bandit Captain" is now **Rusk, the Bandit Captain**.
@@ -190,7 +190,7 @@ The heroes realise the bandits were not acting independently. Someone organised 
 - Boss arena: the large bandit fortress, with Rusk on his throne of stolen weapons and treasure before the fight.
 - Boss fight uses the five abilities above. Reinforcements bring in regular bandits. When Rusk dies, enemy spawning stops.
 - Boss defeat plays the dialogue, the thrown Ashen Crown insignia, the map and the documents. The mission ends pointing to Blackthorn Fortress.
-- Mission 2 is not playable yet. Do not add its content until approved.
+- Mission 2 is now playable (2026-12-23 content drop, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)); this blueprint section stays the reference for its story, enemies and boss.
 
 ---
 
@@ -838,13 +838,13 @@ These notes track how current project files follow the narrative bible. They do 
 
 ### Mission 1 scope
 
-- Mission 1 is the only configured mission in `shared/data/missions.json`.
+- Missions 1 and 2 are the configured missions in `shared/data/missions.json` (`mission_1_bandit_territory` → `mission_2_blackthorn_fortress` → `null`).
 - Mission 1 data and design use **Rusk, the Bandit Captain** as the boss. His abilities are Cleaver Smash, Ground Slam, Shoulder Charge, Berserker Rage and Reinforcements.
 - Rusk is about twice the visible height of a regular 64 px hero, so his visible height is 128 px.
 - Mission 1 opens in the royal castle throne room with King Aldric III and then moves into Bandit Territory. The scene of the King's summons is not built yet. It belongs to Phase 6 with the rest of the mission flow.
-- Mission 1 ends with Rusk's dialogue, the thrown Ashen Crown insignia, the mercenary fortress map and the payment documents. It points to Blackthorn Fortress. Blackthorn Fortress is not playable content yet.
+- Mission 1 ends with Rusk's dialogue, the thrown Ashen Crown insignia, the mercenary fortress map and the payment documents. It points to Blackthorn Fortress, which is now playable as Mission 2. Mission 2 ends with Kael's sealed letter pointing to Vespera in the burial city; Mission 3 is not built yet.
 - Mission 1 must not reveal Malrec's guilt or Drakmor's true role.
-- Missions 2–9 are recorded for planning only. Do not add their missions, bosses, enemy factions or playable content before approval.
+- Missions 3–9 are recorded for planning only. Do not add their missions, bosses, enemy factions or playable content before approval.
 
 ### Characters already referenced in art and UI planning
 

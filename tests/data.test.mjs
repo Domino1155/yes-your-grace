@@ -12,12 +12,13 @@ const summary = dataSummary(data);
 test("canonical data loads and matches the baseline counts", () => {
   assert.equal(summary.heroes, 5);
   assert.equal(summary.abilities, 10);
-  assert.equal(summary.enemyArchetypes, 5);
+  assert.equal(summary.enemyArchetypes, 8);
   assert.equal(summary.buffs, 6);
   assert.equal(summary.lootContainers, 4);
   assert.equal(summary.lootTables, 4);
   assert.equal(summary.civilianTypes, 1);
-  assert.equal(summary.missions, 1);
+  assert.equal(summary.missions, 2);
+  // dataSummary reports Mission 1 (the start mission) totals.
   assert.equal(summary.missionEnemySpawns, 72);
   assert.equal(summary.missionCivilians, 4);
   assert.ok(Math.abs(summary.missionTargetMinutes - 1075 / 60) < 1e-9);
@@ -60,12 +61,12 @@ test("boss defeat cutscene: Rusk's last words video is configured and shipped", 
   assert.ok(video.length > 500 * 1024, "defeat cutscene video is not a stub");
 });
 
-test("only Mission 1 is configured and it follows the Narrative Bible", () => {
-  assert.equal(data.missions.missions.length, 1);
+test("Mission 1 and Mission 2 are configured in order and follow the Narrative Bible", () => {
+  assert.equal(data.missions.missions.length, 2);
   const mission = data.missions.missions[0];
   assert.ok(mission);
   assert.equal(mission.id, "mission_1_bandit_territory");
-  assert.equal(mission.nextMissionId, null);
+  assert.equal(mission.nextMissionId, "mission_2_blackthorn_fortress");
   assert.equal(mission.sections.length, 12);
   assert.equal(mission.sections[0]?.id, "mission_intro");
   assert.equal(mission.sections[0]?.kind, "intro");
@@ -82,6 +83,194 @@ test("only Mission 1 is configured and it follows the Narrative Bible", () => {
   assert.equal(mission.boss.stopEnemySpawnsOnDeath, true);
   assert.equal(mission.sections.reduce((sum, section) => sum + section.targetSeconds, 0), 1075);
   assert.equal(mission.completion.title, "Mission Success");
+});
+
+test("Mission 2: Blackthorn Fortress follows the Narrative Bible and ends the chain", () => {
+  const m2 = data.missions.missions[1];
+  assert.ok(m2, "second mission exists");
+  assert.equal(m2.id, "mission_2_blackthorn_fortress");
+  assert.equal(m2.order, 2);
+  assert.equal(m2.chapter, "Mission 2");
+  assert.equal(m2.name, "Blackthorn Fortress");
+  assert.equal(m2.nextMissionId, null, "Mission 2 is the last mission in this build");
+  assert.equal(m2.encounterId, "m2_blackthorn_slice", "online co-op uses the compact Mission 2 slice");
+  assert.equal(m2.environmentTheme, "blackthorn_fortress");
+  assert.equal(m2.cutscene, undefined, "Mission 2 has no pre-mission video cutscene");
+  assert.equal(m2.music.exploration, "mission_2_explore");
+  assert.equal(m2.music.combat, "mission_2_combat");
+  assert.equal(m2.music.boss, "boss_kael");
+  assert.equal(m2.music.victory, "mission_2_victory");
+  // Presentation-only fields (ambience, enemyPlural, storyCard, briefingCard, toasts)
+  // are stripped by the server schema on purpose; the client reads the raw JSON.
+  assert.equal(m2.enemyPlural, undefined, "server schema keeps gameplay fields only");
+  assert.deepEqual(
+    m2.sections.map((s) => s.id),
+    [
+      "fortress_road", "outer_gate", "arrow_run", "training_yard", "prison_steps", "undercroft",
+      "siege_yard", "prison_block", "murder_holes", "inner_bailey", "war_council", "kael_courtyard",
+    ],
+  );
+  assert.equal(m2.sections.length, 12);
+  assert.equal(m2.sections.reduce((sum, section) => sum + section.targetSeconds, 0), 1025);
+  const est = m2.estimatedMinutes;
+  assert.ok(1025 / 60 >= est.min && 1025 / 60 <= est.max, "section targets fit the estimated minutes");
+  assert.equal(m2.civilians.length, 4, "4 prisoners to rescue");
+  assert.equal(m2.boss.enemyId, "kael_vorn");
+  assert.equal(m2.boss.sectionId, "kael_courtyard");
+  assert.equal(m2.boss.introCinematicId, "kael_intro");
+  assert.equal(m2.boss.stopEnemySpawnsOnDeath, true);
+  assert.equal(m2.boss.arenaCameraLock, true);
+  assert.equal(m2.completion.title, "Mission Success");
+  assert.match(m2.completion.summary, /Vespera/, "completion summary hooks the next chapter");
+  assert.equal(m2.sections[0].kind, "intro");
+  assert.equal(m2.sections[11].kind, "boss");
+});
+
+test("Mission 2 enemies: mercenary halberdier, mercenary crossbowman and General Kael Vorn", () => {
+  const byId = new Map(data.enemies.enemies.map((e) => [e.id, e]));
+  const halberdier = byId.get("merc_halberdier");
+  assert.ok(halberdier, "merc_halberdier exists");
+  assert.equal(halberdier.factionId, "mercenaries");
+  assert.equal(halberdier.tier, "regular");
+  assert.equal(halberdier.ai.profile, "heavy_melee");
+  assert.deepEqual(halberdier.attacks.map((a) => a.id), ["halberd_thrust", "halberd_sweep"]);
+  assert.equal(halberdier.attacks[0].kind, "melee_arc");
+  assert.equal(halberdier.attacks[1].kind, "aoe_self");
+
+  const crossbowman = byId.get("merc_crossbowman");
+  assert.ok(crossbowman, "merc_crossbowman exists");
+  assert.equal(crossbowman.factionId, "mercenaries");
+  assert.equal(crossbowman.tier, "regular");
+  assert.equal(crossbowman.ai.profile, "ranged_kiter");
+  assert.deepEqual(crossbowman.attacks.map((a) => a.id), ["crossbow_bolt"]);
+  assert.equal(crossbowman.attacks[0].kind, "projectile");
+  assert.equal(crossbowman.attacks[0].range, 360);
+
+  const kael = byId.get("kael_vorn");
+  assert.ok(kael, "kael_vorn exists");
+  assert.equal(kael.factionId, "mercenaries");
+  assert.equal(kael.tier, "boss");
+  assert.equal(kael.name, "General Kael Vorn, the Iron Warlord");
+  assert.equal(kael.ai.profile, "boss");
+  assert.equal(kael.sprite.cellWidth, 224);
+  assert.equal(kael.sprite.cellHeight, 192);
+  assert.deepEqual(kael.attacks.map((a) => a.id), [
+    "kael_executioners_strike", "kael_shield_breaker", "kael_whirlwind", "kael_commanding_shout", "kael_iron_defence",
+  ]);
+  const strike = kael.attacks[0];
+  assert.equal(strike.kind, "melee_arc");
+  const breaker = kael.attacks[1];
+  assert.equal(breaker.kind, "aoe_self");
+  const whirlwind = kael.attacks[2];
+  assert.equal(whirlwind.kind, "aoe_self");
+  const shout = kael.attacks[3];
+  assert.equal(shout.kind, "summon_allies");
+  assert.equal(shout.maxUses, 2);
+  assert.deepEqual(shout.summons, [
+    { enemyId: "merc_halberdier", count: 1 },
+    { enemyId: "merc_crossbowman", count: 1 },
+  ]);
+  const iron = kael.attacks[4];
+  assert.equal(iron.kind, "self_buff");
+  assert.deepEqual(iron.buffModifiers, { damageReduction: 50 });
+  assert.equal(iron.durationSeconds, 6);
+  assert.equal(kael.phases.length, 2);
+  assert.equal(kael.phases[0].hpAtOrBelowPercent, 100);
+  assert.equal(kael.phases[1].hpAtOrBelowPercent, 50);
+  assert.ok(kael.phases[1].attackGapSeconds < kael.phases[0].attackGapSeconds, "phase 2 attacks faster");
+  assert.ok(kael.phases[1].attackWeights.kael_iron_defence > kael.phases[0].attackWeights.kael_iron_defence, "phase 2 guards more often");
+  assert.equal(kael.boss.intro.cinematicId, "kael_intro");
+  assert.equal(kael.boss.intro.musicCue, "boss_kael");
+  assert.equal(kael.boss.death.stopEnemySpawns, true);
+  assert.equal(kael.boss.death.invulnerable, true);
+  // Mission 1 boss data is unchanged by the shared code paths.
+  const rusk = byId.get("rusk");
+  assert.equal(rusk.boss.intro.cinematicId, "rusk_intro");
+  assert.equal(rusk.phases[1].attackWeights.rusk_whirlwind, 3);
+});
+
+test("full Mission 2 encounter: 16 mercenary waves, boss, prisoner rescues and 3 arrow-volley lanes", () => {
+  const enc = data.encounters.encounters.find((e) => e.id === "m2_blackthorn_fortress");
+  assert.ok(enc, "full Mission 2 layout exists");
+  assert.equal(enc.missionId, "mission_2_blackthorn_fortress");
+  assert.equal(enc.layout, "full");
+  assert.equal(enc.default, true);
+  assert.equal(enc.width, 13600);
+  assert.equal(enc.enemyHpScale, 1.5);
+  assert.equal(enc.sections.length, 12);
+  assert.equal(enc.waves.length, 17);
+  const regular = enc.waves.filter((w) => w.trigger !== "boss_intro");
+  assert.equal(regular.length, 16);
+  assert.equal(regular.reduce((n, w) => n + w.spawns.length, 0), 62);
+  const kinds = new Set(regular.flatMap((w) => w.spawns.map((s) => s.enemyId)));
+  assert.deepEqual([...kinds].sort(), ["merc_crossbowman", "merc_halberdier"], "regular waves use only the two new mercenary types");
+  const bossWave = enc.waves.find((w) => w.id === "boss_spawn");
+  assert.equal(bossWave?.trigger, "boss_intro");
+  assert.equal(bossWave?.triggerX, 12560);
+  assert.equal(bossWave?.spawns[0]?.enemyId, "kael_vorn");
+  assert.equal(enc.boss.enemyId, "kael_vorn");
+  assert.equal(enc.boss.arenaX0, 12500);
+  assert.equal(enc.boss.arenaX1, 13600);
+  assert.equal(enc.boss.spawnX, 13160);
+  assert.equal(enc.boss.cutscene, undefined, "no arrival video: the in-engine intro plays");
+  assert.equal(enc.boss.defeatCutscene, undefined);
+  assert.equal(enc.civilians.length, 4);
+  assert.equal(enc.loot.length, 10);
+  // Spawns with their own height (undercroft archers on the deck) stand on a solid top.
+  for (const w of enc.waves) {
+    for (const sp of w.spawns) {
+      if (sp.y === undefined) continue;
+      const on = enc.terrain.solids.find((s) => sp.x >= s.x0 && sp.x <= s.x1 && Math.abs(sp.y - s.top) < 0.01);
+      assert.ok(on, `wave ${w.id} spawn at x ${sp.x} stands on a solid top at y ${sp.y}`);
+    }
+  }
+  for (const s of enc.terrain.solids) {
+    for (const w of enc.waves) {
+      for (const sp of w.spawns) {
+        if (sp.patrolFromX === undefined) continue;
+        if (sp.y !== undefined && Math.abs(sp.y - s.top) < 0.01) continue;
+        assert.ok(!(sp.patrolFromX < s.x1 && sp.patrolToX > s.x0), `wave ${w.id} patrol overlaps solid ${s.id}`);
+      }
+    }
+  }
+  // New mechanic: tower arrow volleys (hazard lanes) on the solo client.
+  assert.equal(enc.hazards.length, 3);
+  const lanes = enc.hazards.map((h) => [h.id, h.x0, h.x1]);
+  assert.deepEqual(lanes, [
+    ["arrow_run_volley", 2560, 3120],
+    ["siege_yard_volley", 7680, 8040],
+    ["murder_holes_volley", 10080, 10440],
+  ]);
+  for (const hz of enc.hazards) {
+    assert.equal(hz.kind, "arrow_volley");
+    assert.ok(hz.sectionId, "lane names its section");
+    assert.ok(hz.periodSeconds >= 3 && hz.periodSeconds <= 6, "lane cycle is 3-6 s");
+    const safe = hz.periodSeconds - hz.warningSeconds - hz.activeSeconds;
+    const crossing = (hz.x1 - hz.x0) / 205; // slowest hero speed px/s
+    assert.ok(safe >= crossing + 0.4, `${hz.id}: safe window ${safe.toFixed(2)} s fits a crossing (${crossing.toFixed(2)} s + 0.4 s)`);
+    assert.ok(hz.damage > 0 && hz.knockback > 0, `${hz.id}: deals damage and knockback`);
+    // The lane fits inside its section.
+    const sec = enc.sections.find((s) => s.id === hz.sectionId);
+    assert.ok(sec && hz.x0 >= sec.x0 && hz.x1 <= sec.x1, `${hz.id} sits inside its section`);
+    // No solid block inside the open lane (the run must be clear).
+    for (const s of enc.terrain.solids) {
+      assert.ok(!(s.x1 > hz.x0 && s.x0 < hz.x1), `${hz.id}: no solid ${s.id} blocks the lane`);
+    }
+  }
+  // Online co-op slice for Mission 2 (compact layout, no hazards, no boss).
+  const slice = data.encounters.encounters.find((e) => e.id === "m2_blackthorn_slice");
+  assert.ok(slice, "Mission 2 co-op slice exists");
+  assert.equal(slice.missionId, "mission_2_blackthorn_fortress");
+  assert.equal(slice.width, 2600);
+  assert.equal(slice.sections, undefined, "slice has no section tracker (like the Mission 1 slice)");
+  assert.equal(slice.waves.length, 4);
+  assert.equal(slice.waves.reduce((n, w) => n + w.spawns.length, 0), 10);
+  assert.equal(slice.civilians.length, 4);
+  assert.equal(slice.loot.length, 3);
+  assert.equal(slice.hazards, undefined, "the slice has no hazard lanes");
+  const sliceKinds = new Set(slice.waves.flatMap((w) => w.spawns.map((s) => s.enemyId)));
+  assert.deepEqual([...sliceKinds].sort(), ["merc_crossbowman", "merc_halberdier"]);
+  assert.equal(data.encounters.encounters[0].id, "m1_forest_road_slice", "encounter order is kept (slice first)");
 });
 
 test("Rusk is the 128 px bandit captain with the Phase 6 boss kit", () => {

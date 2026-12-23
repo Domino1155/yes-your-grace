@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "0.3.0",
+  "dataVersion": "0.4.0",
   "startMissionId": "mission_1_bandit_territory",
   "progressionNotes": [
     "Missions run in order. After a win, the progression manager reads nextMissionId from the completed mission.",
-    "When nextMissionId is null, the client shows More Missions Coming Soon with Replay Mission and Return to Main Menu.",
+    "Mission 2 (Blackthorn Fortress) follows Mission 1. Its nextMissionId is null, so the client shows More Missions Coming Soon with Replay Mission and Return to Main Menu.",
     "A next mission loads only after every connected player confirms. Only configured missions can load."
   ],
   "missions": [
@@ -26,14 +26,15 @@
         "exploration": "mission_1_explore",
         "combat": "mission_1_combat",
         "boss": "boss_rusk",
-        "victory": "mission_1_victory"
+        "victory": "mission_1_victory",
+        "ambience": "forest"
       },
       "estimatedMinutes": {
         "min": 15,
         "target": 18,
         "max": 20
       },
-      "nextMissionId": null,
+      "nextMissionId": "mission_2_blackthorn_fortress",
       "sections": [
         {
           "id": "mission_intro",
@@ -644,6 +645,580 @@
         "title": "Mission Success",
         "summary": "Rusk has fallen. His map, the Ashen Crown insignia and the payment documents point to Blackthorn Fortress.",
         "bossDefeated": "Rusk, the Bandit Captain"
+      },
+      "enemyPlural": "BANDITS",
+      "advanceGoal": "ADVANCE ALONG THE BANDIT ROAD",
+      "clearGoal": "CLEAR THE BANDITS IN THIS AREA",
+      "storyCard": {
+        "headline": "INTO THE BANDIT TERRITORY",
+        "roadAhead": [
+          "FOREST TRAIL AND OLD PATHS  -  BANDITS, A CAPTIVE AND A WATCHED CAMP.",
+          "OUTER CAMP AND BARRICADES  -  MIXED BANDIT GROUPS AND A SMUGGLER'S CACHE.",
+          "HIDDEN CAVE, BROKEN BRIDGE AND RUINED KEEP  -  HARDER BANDITS.",
+          "RUSK'S HALL  -  DEFEAT THE CAPTAIN AND RESCUE ALL 4 CIVILIANS."
+        ],
+        "footer": "12 SECTIONS  -  ABOUT 18 MINUTES  -  UP TO 3 PLAYERS ON THE WEB LOBBY"
+      },
+      "briefingCard": {
+        "summary": [
+          "FULL MISSION: 12 SECTIONS, ABOUT 18 MINUTES. WIN: CLEAR ALL WAVES AND RESCUE ALL 4 CIVILIANS.",
+          "FIGHT THROUGH FOREST, CAMPS, A CAVE AND A BRIDGE. FREE CAPTURED VILLAGERS,",
+          "BREAK SUPPLY CRATES AND PRESS {interact} TO OPEN CHESTS AND RESCUE VILLAGERS."
+        ],
+        "enterLine": "CHOOSE BEGIN MISSION TO ENTER THE BANDIT TERRITORY."
+      }
+    },
+    {
+      "id": "mission_2_blackthorn_fortress",
+      "order": 2,
+      "chapter": "Mission 2",
+      "name": "Blackthorn Fortress",
+      "encounterId": "m2_blackthorn_slice",
+      "description": "Follow Rusk's clue to Blackthorn Fortress, a mercenary stronghold led by General Kael Vorn. Fight through the outer gate and the arrow-swept yards, free the prisoners in the cells below, break the mercenary companies in the bailey, and defeat the Iron Warlord in the courtyard. His sealed letter names a necromancer in the burial city.",
+      "briefing": "Rusk's map points to Blackthorn Fortress. General Kael Vorn and his mercenaries block the mountain road. Break the fortress, free the captives and take the sealed letter.",
+      "environmentTheme": "blackthorn_fortress",
+      "music": {
+        "exploration": "mission_2_explore",
+        "combat": "mission_2_combat",
+        "boss": "boss_kael",
+        "victory": "mission_2_victory",
+        "ambience": "hall"
+      },
+      "estimatedMinutes": {
+        "min": 15,
+        "target": 17,
+        "max": 20
+      },
+      "nextMissionId": null,
+      "enemyPlural": "MERCENARIES",
+      "advanceGoal": "PUSH DEEPER INTO THE FORTRESS",
+      "clearGoal": "CLEAR THE MERCENARIES IN THIS AREA",
+      "storyCard": {
+        "headline": "INTO BLACKTHORN FORTRESS",
+        "roadAhead": [
+          "OUTER GATE AND ARROW RUN  -  TIME YOUR RUNS THROUGH THE TOWER ARROW VOLLEYS.",
+          "TRAINING YARD, PRISON STEPS AND UNDERCROFT  -  HARDER MERCENARIES AND A CACHE.",
+          "SIEGE YARD, PRISON BLOCK AND INNER BAILEY  -  FREE THE CAPTIVES, BREAK THE COMPANIES.",
+          "KAEL'S COURTYARD  -  DEFEAT THE IRON WARLORD AND RESCUE ALL 4 PRISONERS."
+        ],
+        "footer": "12 SECTIONS  -  ABOUT 17 MINUTES  -  UP TO 3 PLAYERS ON THE WEB LOBBY  -  WATCH THE ARROW VOLLEYS"
+      },
+      "briefingCard": {
+        "summary": [
+          "FULL MISSION: 12 SECTIONS, ABOUT 17 MINUTES. WIN: DEFEAT KAEL VORN AND RESCUE ALL 4 PRISONERS.",
+          "TIME YOUR RUN THROUGH THE TOWER ARROW VOLLEYS, FREE PRISONERS IN THE CELLS,",
+          "BREAK SUPPLY CRATES AND PRESS {interact} TO OPEN CHESTS AND RESCUE PRISONERS."
+        ],
+        "enterLine": "CHOOSE BEGIN MISSION TO ENTER BLACKTHORN FORTRESS."
+      },
+      "sections": [
+        {
+          "id": "fortress_road",
+          "name": "The Road to Blackthorn",
+          "kind": "intro",
+          "targetSeconds": 20,
+          "arenaLock": false,
+          "introText": "The mountain road ends at a wall of black stone. Mercenary banners fly over Blackthorn Fortress, and the gates stand open for a supply column. Rusk's map led here: General Kael Vorn holds the road to the burial city.",
+          "waves": [],
+          "loot": []
+        },
+        {
+          "id": "outer_gate",
+          "name": "The Outer Gate",
+          "kind": "combat",
+          "targetSeconds": 90,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "outer_gate_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 2,
+                  "spawnPoint": "outer_gate.gate_west"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 1,
+                  "spawnPoint": "outer_gate.wall_walk"
+                }
+              ]
+            },
+            {
+              "id": "outer_gate_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 1.8,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 2,
+                  "spawnPoint": "outer_gate.gate_inner"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 2,
+                  "spawnPoint": "outer_gate.wall_walk"
+                }
+              ]
+            }
+          ],
+          "loot": []
+        },
+        {
+          "id": "arrow_run",
+          "name": "The Arrow Run",
+          "kind": "traversal",
+          "targetSeconds": 60,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "arrow_run_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 2,
+                  "spawnPoint": "arrow_run.far_gate"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 1,
+                  "spawnPoint": "arrow_run.tower_foot"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "arrow_run_crate",
+              "containerId": "wooden_crate",
+              "spawnPoint": "arrow_run.tower_foot"
+            }
+          ]
+        },
+        {
+          "id": "training_yard",
+          "name": "The Training Yard",
+          "kind": "combat",
+          "targetSeconds": 110,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "training_yard_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 2,
+                  "spawnPoint": "training_yard.drill_west"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 2,
+                  "spawnPoint": "training_yard.drill_east"
+                }
+              ]
+            },
+            {
+              "id": "training_yard_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 3,
+                  "spawnPoint": "training_yard.range_line"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 2,
+                  "spawnPoint": "training_yard.range_line"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "training_yard_barrel",
+              "containerId": "barrel",
+              "spawnPoint": "training_yard.drill_west"
+            },
+            {
+              "placementId": "training_yard_supply",
+              "containerId": "supply_box",
+              "spawnPoint": "training_yard.range_line"
+            }
+          ]
+        },
+        {
+          "id": "prison_steps",
+          "name": "The Prison Steps",
+          "kind": "rescue",
+          "targetSeconds": 80,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "prison_steps_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 2,
+                  "spawnPoint": "prison_steps.stair_guard"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 1,
+                  "spawnPoint": "prison_steps.upper_landing"
+                }
+              ]
+            },
+            {
+              "id": "prison_steps_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 2,
+                  "spawnPoint": "prison_steps.cell_row"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 2,
+                  "spawnPoint": "prison_steps.cell_row"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "prison_steps_crate",
+              "containerId": "wooden_crate",
+              "spawnPoint": "prison_steps.landing"
+            }
+          ]
+        },
+        {
+          "id": "undercroft",
+          "name": "The Undercroft",
+          "kind": "elite_combat",
+          "targetSeconds": 100,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "undercroft_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 2,
+                  "spawnPoint": "undercroft.watch_deck"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 2,
+                  "spawnPoint": "undercroft.watch_deck"
+                }
+              ]
+            },
+            {
+              "id": "undercroft_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.2,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 3,
+                  "spawnPoint": "undercroft.vault_guard"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 2,
+                  "spawnPoint": "undercroft.vault_guard"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "undercroft_chest",
+              "containerId": "treasure_chest",
+              "spawnPoint": "undercroft.vault"
+            }
+          ]
+        },
+        {
+          "id": "siege_yard",
+          "name": "The Siege Yard",
+          "kind": "elite_combat",
+          "targetSeconds": 110,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "siege_yard_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 2,
+                  "spawnPoint": "siege_yard.engine_pen"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 2,
+                  "spawnPoint": "siege_yard.engine_pen"
+                }
+              ]
+            },
+            {
+              "id": "siege_yard_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 2,
+                  "spawnPoint": "siege_yard.pit_guard"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 1,
+                  "spawnPoint": "siege_yard.pit_guard"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "siege_yard_barrel",
+              "containerId": "barrel",
+              "spawnPoint": "siege_yard.engine_pen"
+            },
+            {
+              "placementId": "siege_yard_supply",
+              "containerId": "supply_box",
+              "spawnPoint": "siege_yard.engine_pit"
+            }
+          ]
+        },
+        {
+          "id": "prison_block",
+          "name": "The Prison Block",
+          "kind": "rescue",
+          "targetSeconds": 80,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "prison_block_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 2,
+                  "spawnPoint": "prison_block.cell_one"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 1,
+                  "spawnPoint": "prison_block.corridor"
+                }
+              ]
+            },
+            {
+              "id": "prison_block_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 3,
+                  "spawnPoint": "prison_block.cell_two"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 2,
+                  "spawnPoint": "prison_block.cell_two"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "prison_block_crate",
+              "containerId": "wooden_crate",
+              "spawnPoint": "prison_block.corridor"
+            }
+          ]
+        },
+        {
+          "id": "murder_holes",
+          "name": "The Murder Holes",
+          "kind": "traversal",
+          "targetSeconds": 45,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "murder_holes_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 1,
+                  "spawnPoint": "murder_holes.portcullis"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 1,
+                  "spawnPoint": "murder_holes.portcullis"
+                }
+              ]
+            }
+          ],
+          "loot": []
+        },
+        {
+          "id": "inner_bailey",
+          "name": "The Inner Bailey",
+          "kind": "elite_combat",
+          "targetSeconds": 100,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "inner_bailey_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 3,
+                  "spawnPoint": "inner_bailey.bailey_west"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 2,
+                  "spawnPoint": "inner_bailey.bailey_west"
+                }
+              ]
+            },
+            {
+              "id": "inner_bailey_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.2,
+              "spawns": [
+                {
+                  "enemyId": "merc_halberdier",
+                  "count": 4,
+                  "spawnPoint": "inner_bailey.bailey_east"
+                },
+                {
+                  "enemyId": "merc_crossbowman",
+                  "count": 2,
+                  "spawnPoint": "inner_bailey.bailey_east"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "inner_bailey_chest",
+              "containerId": "treasure_chest",
+              "spawnPoint": "inner_bailey.bailey_west"
+            },
+            {
+              "placementId": "inner_bailey_barrel",
+              "containerId": "barrel",
+              "spawnPoint": "inner_bailey.bailey_east"
+            }
+          ]
+        },
+        {
+          "id": "war_council",
+          "name": "The Iron Warlord",
+          "kind": "intro",
+          "targetSeconds": 20,
+          "arenaLock": false,
+          "introText": "Beyond the inner gate lies the courtyard. General Kael Vorn stands on the steps above his mercenaries, an enormous executioner's sword across his back. A sealed letter is tucked into his armour.",
+          "waves": [],
+          "loot": []
+        },
+        {
+          "id": "kael_courtyard",
+          "name": "General Kael Vorn, the Iron Warlord",
+          "kind": "boss",
+          "targetSeconds": 210,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "boss_spawn",
+              "trigger": "boss_intro",
+              "delaySeconds": 0.0,
+              "spawns": [
+                {
+                  "enemyId": "kael_vorn",
+                  "count": 1,
+                  "spawnPoint": "kael_courtyard.courtyard_centre"
+                }
+              ]
+            }
+          ],
+          "loot": []
+        }
+      ],
+      "civilians": [
+        {
+          "id": "civ_prisoner_1",
+          "name": "Captured Royal Scout",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "prison_steps",
+          "spawnPoint": "prison_steps.cell_row",
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_prisoner_2",
+          "name": "Captured Siege Engineer",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "siege_yard",
+          "spawnPoint": "siege_yard.engine_pit",
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_prisoner_3",
+          "name": "Captured Courier",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "prison_block",
+          "spawnPoint": "prison_block.cell_one",
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_prisoner_4",
+          "name": "Captured Archivist",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "prison_block",
+          "spawnPoint": "prison_block.cell_two",
+          "rewardTableId": "standard_civilian"
+        }
+      ],
+      "boss": {
+        "enemyId": "kael_vorn",
+        "sectionId": "kael_courtyard",
+        "introCinematicId": "kael_intro",
+        "arenaCameraLock": true,
+        "stopEnemySpawnsOnDeath": true
+      },
+      "completion": {
+        "title": "Mission Success",
+        "summary": "Kael Vorn has fallen. His sealed letter carries a nameless lord's seal and names Vespera, a necromancer in the burial city. The stolen artefacts travel to her.",
+        "bossDefeated": "General Kael Vorn, the Iron Warlord"
       }
     }
   ]

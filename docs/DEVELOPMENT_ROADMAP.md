@@ -2,10 +2,10 @@
 
 | Field | Value |
 | --- | --- |
-| Document version | 1.2 (Phase 9 completion) |
-| Date | 2026-12-22 |
-| Current phase | **Phase 9 — complete, awaiting approval** |
-| Next phase | Phase 10 — **not started** (waits for Phase 9 approval) |
+| Document version | 1.3 (Mission 2 content drop) |
+| Date | 2026-12-23 |
+| Current phase | **Phase 10 — released for approval (1.0.0)**; Mission 2 content drop delivered for review (2026-12-23, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)) |
+| Next phase | Not started (waits for review) |
 | Related documents | [Narrative Bible](NARRATIVE_BIBLE.md), [Game Design Document](GAME_DESIGN.md), [Network Protocol](NETWORK_PROTOCOL.md), [Technical Architecture](TECHNICAL_ARCHITECTURE.md), [Art Direction](ART_DIRECTION.md), [Phase 0 Report](PHASE_0_REPORT.md), [Phase 1 Report](PHASE_1_REPORT.md), [Phase 2 Report](PHASE_2_REPORT.md), [Phase 3 Report](PHASE_3_REPORT.md), [Phase 4 Report](PHASE_4_REPORT.md), [Phase 5 Report](PHASE_5_REPORT.md), [Phase 6 Report](PHASE_6_REPORT.md), [Phase 7 Report](PHASE_7_REPORT.md) |
 
 This document is the controlled phase plan for the master roadmap. Work does not begin on a phase until the previous phase is approved. Each phase ends with a report of implemented, tested and outstanding items. Phase completion means the named browser/gameplay checks were actually run, not that files exist.
@@ -24,7 +24,8 @@ This document is the controlled phase plan for the master roadmap. Work does not
 | 7 | Loot, potions, buffs and progression | **Complete — pending approval** | [Phase 7 Report](PHASE_7_REPORT.md) |
 | 8 | Pixel art production and animation pipeline | **Complete — pending approval** | [Phase 8 Report](PHASE_8_REPORT.md) |
 | 9 | UI, audio and presentation polish | **Complete — pending approval** | [Phase 9 Report](PHASE_9_REPORT.md) |
-| 10 | Balancing, testing, optimisation and deployment | Not started | Phase 9 accepted; final hosted release tested |
+| 10 | Balancing, testing, optimisation and deployment | **Delivered for approval** (1.0.0) | [Phase 10 Report](PHASE_10_REPORT.md) |
+| M2 | Mission 2 — Blackthorn Fortress (content drop) | **Complete — pending approval** | [Mission 2 Report](PHASE_11_REPORT.md) |
 
 ## Rules for Every Phase
 
@@ -315,6 +316,24 @@ Deliverables and acceptance checks:
 Gate: final hosted browser release works, all outstanding release issues are disclosed, and the release report is delivered.
 
 Phase 10 result: **delivered for approval on the 2026-12-22 build (1.0.0, phase marker 10)** — hosted production release at https://realmbreakers-1c4qyq.freebuff.site/ (HTTPS, published). Tested in Chromium on the Cloud browser; Firefox, Edge and Safari were not available. Server tests 91/91, stress 2/2, Phase 10 tests 7/7, client-server client test 30/0, GDScript suites pass with no regression. Balance: Healer damage 11 → 14, Berserker 150 HP / 23 dmg → 140 / 21, boss HP scaled by the independent `bossHp` column, damage never scaled. Fixes: Verlet jump in both engines, return stairs on the camp and cave decks, buff colour fallback, favicon, `/healthz`. Solo bots complete with Archer, Mage and Healer (8.3–15.7 min); the Berserker and Templar bots fail in the outer camp; 2–4 player bots kill the boss but fail the full encounter at outer camp wave 3. The WSS backend, PostgreSQL and hosted online play are **not** deployed. Frame rate on the Cloud browser's virtual Intel UHD adapter: menu 60 fps, mission 13 fps at 1280×720. Full results: [PHASE_10_REPORT.md](PHASE_10_REPORT.md).
+
+---
+
+## Mission 2 — Blackthorn Fortress (content drop, 2026-12-23)
+
+Not a numbered phase: Mission 2 on the existing pipeline (after the Phase 10 release, requested as the next content step). Full report: [PHASE_11_REPORT.md](PHASE_11_REPORT.md).
+
+Delivered:
+
+- **Mission chain:** Mission 1 `nextMissionId` → `mission_2_blackthorn_fortress`; Mission 2 `nextMissionId` null (ends in More Missions Coming Soon). The solo NEXT MISSION button loads Mission 2; the online vote loads Mission 2 with the co-op slice `m2_blackthorn_slice`.
+- **Two new enemies:** Mercenary Halberdier (`merc_halberdier`, heavy melee, Halberd Thrust + Halberd Sweep) and Mercenary Crossbowman (`merc_crossbowman`, ranged kiter, Crossbow Bolt).
+- **New mechanic:** tower arrow-volley hazard lanes in the Arrow Run, Siege Yard and Murder Holes (safe → warning → volley cycle; damage and knockback on a hero inside the lane during the volley). Solo client only.
+- **Boss:** General Kael Vorn, the Iron Warlord (5 attacks, two phases, Commanding Shout summons, Iron Defence +50 % damage reduction for 6 s, in-engine intro, sealed-letter clue pointing to Vespera).
+- **Level:** 12 sections, 13600 px, 16 regular waves (62 mercenary spawns) + boss, 4 prisoners, 10 loot containers, 17 solids, 3 hazard lanes; procedural fortress backdrop per section; 3 new sprite sets (palette variants).
+- **Checks:** server `npm test` 112/112 (4 new); data validation OK; `tools/test_mission2.gd` 585 passed / 0 failed; `tools/test_phase6.gd` 309 passed / 101 failed (all in the known stale `mission_scene` group); browser (Chromium) saw the briefing, story card, hazard warning/volley + live hit, both new enemies, boss intro, Iron Defence, phase 2, defeat and clue.
+- **Limits:** hazards are solo only (server simulation ignores them); the online slice uses the existing online world, not the fortress backdrop; sprites are palette variants; no Mission 2 video cutscenes; `tools/test_phase6.gd` mission_scene group still stale; hosted copies not updated.
+
+Gate: Mission 2 playable from Mission 1's NEXT MISSION, new enemies and mechanic working, tests and browser evidence delivered. Status: **delivered for review**.
 
 ---
 

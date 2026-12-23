@@ -40,6 +40,10 @@ const PLAYABLE_SECTION_ID := "forest_trail"
 ## Phase 6: full Mission 1 (Bandit Territory) tuning constants.
 const STORY_SECONDS := 7.0
 const BOSS_VIEW_SCALE := 1.12
+## Mission 2: tower arrow-volley hazard phases (encounter.hazards).
+const HAZARD_SAFE := "safe"
+const HAZARD_WARNING := "warning"
+const HAZARD_VOLLEY := "volley"
 ## Phase 3 practice targets on the forest trail (replaced by mission waves in
 ## Phase 4). Clusters let area abilities hit several targets at once.
 const PRACTICE_TARGETS := [
@@ -179,6 +183,9 @@ var _next_requested := false         # guards against duplicate Next Mission req
 var progression_events: Array = []
 var _last_safe_pos := Vector2.ZERO
 var boss_events: Array = []
+## Mission 2 hazard (tower arrow volleys): live timers and the event log.
+var hazard_states: Array = []        # one record per encounter.hazards entry
+var hazard_events: Array = []
 
 
 func setup(payload: Dictionary) -> void:
@@ -452,6 +459,7 @@ func _build_encounter() -> void:
 	loot_events.clear()
 	section_events.clear()
 	_reset_boss_state()
+	_build_hazards()
 	_build_waves()
 	_build_civilians()
 	_build_sections()
@@ -633,7 +641,7 @@ func _spawn_wave(w: Dictionary) -> void:
 	if count > 0:
 		wave_events.append({"type": "wave_spawned", "waveId": str(w["id"]), "count": count, "at": snappedf(wave_clock, 0.01)})
 		if hud != null:
-			hud.show_toast("BANDITS - %s" % _wave_label(w), UiKit.COLOR_AMBER, 1.6)
+			hud.show_toast("%s - %s" % [_enemy_plural(), _wave_label(w)], UiKit.COLOR_AMBER, 1.6)
 		_set_music(_music_cue("combat", "mission_1_combat"))
 
 
@@ -1089,6 +1097,229 @@ func _update_pickups(dt: float) -> void:
 		i -= 1
 
 
+# --- Mission data helpers (shared by Mission 1 and Mission 2) ---------------
+
+func _ambience() -> String:
+	var music: Variant = mission.get("music", {})
+	if music is Dictionary and str((music as Dictionary).get("ambience", "")) != "":
+		return str((music as Dictionary).get("ambience"))
+	return "forest"
+
+
+func _enemy_plural() -> String:
+	return str(mission.get("enemyPlural", "BANDITS")).to_upper()
+
+
+func _story_card_cfg() -> Dictionary:
+	var sc: Variant = mission.get("storyCard", {})
+	return sc if sc is Dictionary else {}
+
+
+func _story_headline() -> String:
+	var headline := str(_story_card_cfg().get("headline", ""))
+	if headline != "":
+		return headline.to_upper()
+	return mission_name.to_upper()
+
+
+func _story_road_ahead() -> Array:
+	var lines: Array = []
+	var road: Variant = _story_card_cfg().get("roadAhead", [])
+	if road is Array:
+		for line in road:
+			lines.append(str(line))
+	if not lines.is_empty():
+		return lines
+	# Fallback: pair up the mission section names.
+	var names: Array = []
+	for sec in mission.get("sections", []):
+		if sec is Dictionary:
+			names.append(str((sec as Dictionary).get("name", "")).to_upper())
+	var out: Array = []
+	var i := 0
+	while i < names.size():
+		var row := str(names[i])
+		if i + 1 < names.size():
+			row += "  -  " + str(names[i + 1])
+		out.append(row)
+		i += 2
+	return out
+
+
+func _story_footer() -> String:
+	var footer := str(_story_card_cfg().get("footer", ""))
+	if footer != "":
+		return footer
+	var mins := int((mission.get("estimatedMinutes", {}) as Dictionary).get("target", 18))
+	return "%d SECTIONS  -  ABOUT %d MINUTES  -  UP TO 3 PLAYERS ON THE WEB LOBBY" % [mission.get("sections", []).size(), mins]
+
+
+func _briefing_lines() -> Array:
+	var bc: Variant = mission.get("briefingCard", {})
+	if bc is Dictionary and (bc as Dictionary).get("summary", []) is Array:
+		var out: Array = []
+		for line in (bc as Dictionary).get("summary", []):
+			out.append(str(line).replace("{interact}", Settings.binding_label("interact")))
+		if not out.is_empty():
+			return out
+	var mins := int((mission.get("estimatedMinutes", {}) as Dictionary).get("target", 18))
+	return ["FULL MISSION: %d SECTIONS, ABOUT %d MINUTES. WIN: DEFEAT THE BOSS AND RESCUE ALL %d CIVILIANS." % [mission.get("sections", []).size(), mins, mission.get("civilians", []).size()]]
+
+
+func _briefing_enter_line() -> String:
+	var bc: Variant = mission.get("briefingCard", {})
+	if bc is Dictionary and str((bc as Dictionary).get("enterLine", "")) != "":
+		return str((bc as Dictionary).get("enterLine"))
+	return "CHOOSE BEGIN MISSION TO ENTER THE %s." % mission_name.to_upper()
+
+
+func _boss_defeated_label() -> String:
+	var completion: Variant = mission.get("completion", {})
+	var text := ""
+	if completion is Dictionary:
+		text = str((completion as Dictionary).get("bossDefeated", ""))
+	if text == "":
+		text = str(boss.get("displayName", "THE BOSS"))
+	return text.to_upper()
+
+
+func _phase_toast() -> String:
+	if boss_state.is_empty():
+		return ""
+	var phases: Array = boss_state.get("phases", [])
+	var pi := clampi(int(boss_state.get("phase_index", 0)), 0, maxi(0, phases.size() - 1))
+	if pi < phases.size() and phases[pi] is Dictionary:
+		var text := str((phases[pi] as Dictionary).get("enterToast", ""))
+		if text != "":
+			return text
+	return "%s IS ENRAGED!" % str(boss.get("name", "THE BOSS")).to_upper()
+
+
+# --- Mission 2: tower arrow-volley hazards (encounter.hazards) ---------------
+
+func _build_hazards() -> void:
+	hazard_states.clear()
+	hazard_events.clear()
+	var idx := 0
+	for entry in encounter.get("hazards", []):
+		if not (entry is Dictionary):
+			continue
+		idx += 1
+		var period := maxf(0.6, float(entry.get("periodSeconds", 3.6)))
+		var warn := clampf(float(entry.get("warningSeconds", 1.0)), 0.05, period - 0.2)
+		var active := clampf(float(entry.get("activeSeconds", 0.4)), 0.05, maxf(0.05, period - warn - 0.05))
+		var x0 := float(entry.get("x0", 0.0))
+		var x1 := float(entry.get("x1", x0 + 1.0))
+		if x1 <= x0:
+			continue
+		hazard_states.append({
+			"id": str(entry.get("id", "hazard_%d" % idx)),
+			"kind": str(entry.get("kind", "arrow_volley")),
+			"name": str(entry.get("name", "Arrow Volley")),
+			"sectionId": str(entry.get("sectionId", "")),
+			"x0": x0, "x1": x1,
+			"period": period, "warning": warn, "active": active,
+			"offset": float(entry.get("offsetSeconds", 0.0)),
+			"damage": maxf(0.0, float(entry.get("damage", 10.0))),
+			"knockback": maxf(0.0, float(entry.get("knockback", 60.0))),
+			"t": 0.0,
+			"phase": HAZARD_SAFE,
+			"left": maxf(0.0, period - warn - active),
+			"cycles": 0, "warnings": 0, "volleys": 0, "hits": 0,
+			"def": entry,
+		})
+
+
+func _hero_in_hazard() -> Dictionary:
+	if hero == null or hero.downed:
+		return {}
+	var x := hero.position.x
+	for hz in hazard_states:
+		if x >= float(hz["x0"]) and x <= float(hz["x1"]):
+			return hz
+	return {}
+
+
+func _hazard_near_hero(hz: Dictionary) -> bool:
+	if hero == null:
+		return false
+	return hero.position.x >= float(hz["x0"]) - 160.0 and hero.position.x <= float(hz["x1"]) + 160.0
+
+
+func _update_hazards(dt: float) -> void:
+	if hazard_states.is_empty() or _player_locked():
+		return
+	for hz in hazard_states:
+		hz["t"] = float(hz["t"]) + dt
+		var period := float(hz["period"])
+		var warn := float(hz["warning"])
+		var active := float(hz["active"])
+		var safe := maxf(0.05, period - warn - active)
+		var local := fposmod(float(hz["t"]) + float(hz["offset"]), period)
+		var phase := HAZARD_SAFE
+		var left := safe - local
+		if local >= safe + warn:
+			phase = HAZARD_VOLLEY
+			left = period - local
+		elif local >= safe:
+			phase = HAZARD_WARNING
+			left = safe + warn - local
+		if phase != str(hz["phase"]):
+			hz["phase"] = phase
+			if phase == HAZARD_WARNING:
+				hz["warnings"] = int(hz["warnings"]) + 1
+				hazard_events.append({"type": "hazard_warning", "hazardId": hz["id"], "at": snappedf(wave_clock, 0.01)})
+				if hud != null and _hazard_near_hero(hz):
+					hud.show_toast("%s  -  TIME YOUR RUN" % str(hz["name"]).to_upper(), UiKit.COLOR_AMBER, 1.0)
+			elif phase == HAZARD_VOLLEY:
+				hz["volleys"] = int(hz["volleys"]) + 1
+				hz["cycles"] = int(hz["cycles"]) + 1
+				_fire_arrow_volley(hz)
+		hz["left"] = maxf(0.0, left)
+
+
+## One tower volley: arrows sweep the whole lane. A hero on the ground inside
+## [x0, x1] takes the hazard damage through the normal damage pipeline (block,
+## shield, invulnerability and the downed flow still apply) and is pushed
+## toward the nearer lane edge.
+func _fire_arrow_volley(hz: Dictionary) -> void:
+	hazard_events.append({"type": "hazard_volley", "hazardId": hz["id"], "at": snappedf(wave_clock, 0.01)})
+	Audio.play_sfx("arrow_hit")
+	if camera != null and _hazard_near_hero(hz):
+		camera.add_shake(0.18)
+	if hero == null or hero.downed or not hero.is_targetable() or not hero.on_ground:
+		return
+	var hx := hero.position.x
+	if hx < float(hz["x0"]) or hx > float(hz["x1"]):
+		return
+	var dir_x := -1.0 if hx < (float(hz["x0"]) + float(hz["x1"])) * 0.5 else 1.0
+	var ability := {
+		"id": str(hz["id"]), "name": str(hz["name"]),
+		"baseDamage": float(hz["damage"]), "damageScale": 0.0, "damageType": "physical",
+		"knockback": float(hz["knockback"]),
+	}
+	var res: Dictionary = hero.take_damage(null, ability, {"source_id": "hazard:" + str(hz["id"]), "allow_crit": false, "knockback_dir": Vector2(dir_x, 0.0)})
+	if bool(res.get("ignored", false)):
+		return
+	hz["hits"] = int(hz["hits"]) + 1
+	hazard_events.append({"type": "hazard_hit", "hazardId": hz["id"], "at": snappedf(wave_clock, 0.01), "amount": float(res.get("amount", 0.0)), "hpDamage": float(res.get("hp_damage", 0.0)), "downed": bool(res.get("downed_now", false))})
+	if hud != null:
+		hud.show_toast("ARROW VOLLEY HIT  -%d HP" % int(roundf(float(res.get("hp_damage", 0.0)))), UiKit.COLOR_RED, 1.4)
+
+
+func _hazards_debug() -> Array:
+	var out: Array = []
+	for hz in hazard_states:
+		out.append({
+			"id": hz["id"], "kind": hz["kind"], "name": hz["name"], "sectionId": hz["sectionId"],
+			"x0": hz["x0"], "x1": hz["x1"], "period": hz["period"], "warning": hz["warning"], "active": hz["active"],
+			"phase": hz["phase"], "left": snappedf(float(hz["left"]), 0.01), "t": snappedf(float(hz["t"]), 0.01),
+			"cycles": int(hz["cycles"]), "warnings": int(hz["warnings"]), "volleys": int(hz["volleys"]), "hits": int(hz["hits"]),
+			"damage": hz["damage"],
+		})
+	return out
+
+
 # --- story card (section 1: mission introduction) ---------------------------
 
 func story_reset() -> void:
@@ -1215,8 +1446,9 @@ func _start_boss_intro(w: Dictionary) -> void:
 		return
 	w["spawned"] = true
 	w["cleared"] = false
-	w["enemy_ids"].append("boss_rusk")
-	boss_id = "boss_rusk"
+	var boss_enemy_id := str(bcfg.get("enemyId", "rusk"))
+	boss_id = "boss_" + boss_enemy_id
+	w["enemy_ids"].append(boss_id)
 	# The approach adds retreat: the duel is one on one, and no normal wave
 	# can spawn any more (only the boss's own Reinforcements can).
 	_clear_other_enemies()
@@ -1251,7 +1483,8 @@ func _start_boss_intro(w: Dictionary) -> void:
 	_spawn_enemy_view(st, def, c.position)
 	var death_block: Dictionary = boss_def_block.get("death", {})
 	boss = {
-		"enemyId": str(bcfg.get("enemyId", "rusk")),
+		"enemyId": boss_enemy_id,
+		"displayName": c.display_name,
 		"phase": "intro",
 		"phaseChanges": 0,
 		"hpMax": snappedf(c.stats.max_hp(), 0.01),
@@ -1293,7 +1526,7 @@ func _start_boss_intro(w: Dictionary) -> void:
 		_cine["cutscene"] = cut
 		_show_boss_cutscene(cut)
 	if hud != null:
-		hud.show_toast("THE BANDIT CAPTAIN AWAITS", UiKit.COLOR_GOLD_LIGHT, 1.6)
+		hud.show_toast(str(intro.get("awaitToast", "%s AWAITS" % str(intro.get("name", c.display_name)).to_upper())), UiKit.COLOR_GOLD_LIGHT, 1.6)
 
 
 ## Boss arrival cutscene from encounters.json -> boss.cutscene ({} when the
@@ -1493,7 +1726,7 @@ func _on_boss_death() -> void:
 	_set_music(_music_cue("victory", "mission_1_victory"))
 	boss_events.append({"type": "boss_defeated", "at": snappedf(wave_clock, 0.01), "duration": _boss_death_left})
 	if hud != null:
-		hud.show_toast("RUSK, THE BANDIT CAPTAIN DEFEATED", UiKit.COLOR_GOLD_LIGHT, 2.6)
+		hud.show_toast("%s DEFEATED" % str((boss_state["c"] as Combatant).display_name).to_upper(), UiKit.COLOR_GOLD_LIGHT, 2.6)
 	# Story cutscene: Rusk's last words play over the hall, then MISSION SUCCESS.
 	var dcut := _boss_defeat_cutscene()
 	if not dcut.is_empty():
@@ -1532,7 +1765,7 @@ func _update_boss(dt: float) -> void:
 		boss["phase"] = str(boss_state["phase_id"])
 		boss_events.append({"type": "phase_changed", "phase": str(boss_state["phase_id"]), "at": snappedf(wave_clock, 0.01)})
 		if hud != null:
-			hud.show_toast("RUSK IS ENRAGED!", UiKit.COLOR_RED, 2.2)
+			hud.show_toast(_phase_toast(), UiKit.COLOR_RED, 2.2)
 	# Reinforcements request from the boss AI.
 	if _boss_active and not bool(boss_state["scripted"]):
 		var req: Dictionary = boss_state["summon_request"]
@@ -1713,13 +1946,13 @@ func _on_next_mission_pressed() -> void:
 	var next_id := progression.next_after(mission_id)
 	progression_events.append({"type": "next_pressed", "at": snappedf(wave_clock, 0.01), "nextMissionId": next_id})
 	if next_id == "":
-		# Mission 1 is the only configured mission: MORE MISSIONS COMING SOON.
+		# Last configured mission: MORE MISSIONS COMING SOON.
 		_coming_soon_count += 1
 		progression_events.append({"type": "coming_soon", "at": snappedf(wave_clock, 0.01)})
 		overlay = "coming_soon"
 		_refresh_overlays()
 		return
-	# A future mission exists in missions.json: load it through the normal flow.
+	# A next mission exists in missions.json: load it through the normal flow.
 	navigate.emit("mission", {"heroId": hero_id, "heroName": hero_name, "missionId": next_id, "players": players})
 
 
@@ -1781,8 +2014,8 @@ func _draw_story_card(ci: CanvasItem) -> void:
 	var panel := Rect2(60, 30, 520, 300)
 	UiKit.draw_panel(ci, panel, Color(0.055, 0.09, 0.16, 0.98), UiKit.COLOR_PANEL_BORDER, true, true)
 	ci.draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 3), UiKit.COLOR_GOLD_DEEP)
-	UiKit.draw_text_centered(ci, "MISSION 1 - BANDIT TERRITORY", 320, 44, 8, UiKit.COLOR_GOLD, true, true)
-	UiKit.draw_text_centered(ci, "INTO THE BANDIT TERRITORY", 320, 56, 24, UiKit.COLOR_GOLD_LIGHT, true, true, 3, Color("2a1608"), Vector2(2, 2))
+	UiKit.draw_text_centered(ci, "%s  -  %s" % [mission_chapter.to_upper(), mission_name.to_upper()], 320, 44, 8, UiKit.COLOR_GOLD, true, true)
+	UiKit.draw_text_centered(ci, _story_headline(), 320, 56, 24, UiKit.COLOR_GOLD_LIGHT, true, true, 3, Color("2a1608"), Vector2(2, 2))
 	UiKit.draw_divider(ci, 86, 554, 92)
 	var lore := str(mission.get("description", mission.get("briefing", "")))
 	var lines := _wrap_text(lore, UiKit.font_regular(), 8, 460.0)
@@ -1793,10 +2026,10 @@ func _draw_story_card(ci: CanvasItem) -> void:
 	y += 10.0
 	UiKit.draw_text(ci, "THE ROAD AHEAD:", Vector2(92, y), 8, UiKit.COLOR_GOLD, true, false)
 	y += 12.0
-	for line in ["FOREST TRAIL AND OLD PATHS  -  BANDITS, A CAPTIVE AND A WATCHED CAMP.", "OUTER CAMP AND BARRICADES  -  MIXED BANDIT GROUPS AND A SMUGGLER'S CACHE.", "HIDDEN CAVE, BROKEN BRIDGE AND RUINED KEEP  -  HARDER BANDITS.", "RUSK'S HALL  -  DEFEAT THE CAPTAIN AND RESCUE ALL 4 CIVILIANS."]:
-		UiKit.draw_text(ci, line, Vector2(92, y), 8, UiKit.COLOR_MUTED, false, false)
+	for line in _story_road_ahead():
+		UiKit.draw_text(ci, str(line), Vector2(92, y), 8, UiKit.COLOR_MUTED, false, false)
 		y += 11.0
-	UiKit.draw_text_centered(ci, "12 SECTIONS  -  ABOUT 18 MINUTES  -  UP TO 3 PLAYERS ON THE WEB LOBBY", 320, 274, 8, UiKit.COLOR_GOLD_LIGHT, false, true)
+	UiKit.draw_text_centered(ci, _story_footer(), 320, 274, 8, UiKit.COLOR_GOLD_LIGHT, false, true)
 	if Touch.controls_active:
 		UiKit.draw_text_centered(ci, "STICK: MOVE AND CROUCH   JUMP  DASH  USE  POTION  BLOCK  ABILITY  ATTACK", 320, 286, 8, UiKit.COLOR_MUTED, false, true)
 		UiKit.draw_text_centered(ci, "THE RIGHT BUTTONS RUN AND FIGHT - YOUR HERO AIMS AT THE NEAREST ENEMY IN FRONT", 320, 297, 8, UiKit.COLOR_MUTED, false, true)
@@ -1818,16 +2051,16 @@ func _draw_success(ci: CanvasItem) -> void:
 	var val_x := 236.0
 	var y := 102.0
 	UiKit.draw_text(ci, "BOSS DEFEATED", Vector2(col_x, y), 8, UiKit.COLOR_MUTED, false, false)
-	UiKit.draw_text(ci, "RUSK, THE BANDIT CAPTAIN", Vector2(val_x, y), 8, UiKit.COLOR_CREAM, true, false)
+	UiKit.draw_text(ci, _boss_defeated_label(), Vector2(val_x, y), 8, UiKit.COLOR_CREAM, true, false)
 	y += 13.0
 	UiKit.draw_text(ci, "COMPLETION STATUS", Vector2(col_x, y), 8, UiKit.COLOR_MUTED, false, false)
 	UiKit.draw_text(ci, "COMPLETE  -  CLEAR #%d" % int(stats.get("completionCount", 1)), Vector2(val_x, y), 8, UiKit.COLOR_GREEN, true, false)
 	y += 13.0
 	UiKit.draw_text(ci, "MISSION TIME", Vector2(col_x, y), 8, UiKit.COLOR_MUTED, false, false)
 	UiKit.draw_text(ci, _format_time(_victory_time), Vector2(val_x, y), 8, UiKit.COLOR_CREAM, true, false)
-	UiKit.draw_text(ci, "SECTION %02d/12  -  %s" % [int(stats.get("sectionsEntered", 0)), section_name(current_section_id).to_upper()], Vector2(val_x + 70.0, y), 8, UiKit.COLOR_CREAM, false, false)
+	UiKit.draw_text(ci, "SECTION %02d/%d  -  %s" % [int(stats.get("sectionsEntered", 0)), section_states.size(), section_name(current_section_id).to_upper()], Vector2(val_x + 70.0, y), 8, UiKit.COLOR_CREAM, false, false)
 	y += 14.0
-	UiKit.draw_text(ci, "BANDITS DEFEATED %d" % int(stats.get("banditsDefeated", 0)), Vector2(col_x, y), 8, UiKit.COLOR_TEXT, false, false)
+	UiKit.draw_text(ci, "%s DEFEATED %d" % [_enemy_plural(), int(stats.get("banditsDefeated", 0))], Vector2(col_x, y), 8, UiKit.COLOR_TEXT, false, false)
 	UiKit.draw_text(ci, "CIVILIANS RESCUED %d/%d" % [int(stats.get("civiliansRescued", 0)), civilian_mgr.civilians.size() if civilian_mgr != null else 0], Vector2(col_x + 150.0, y), 8, UiKit.COLOR_TEXT, false, false)
 	y += 12.0
 	UiKit.draw_text(ci, "CONTAINERS OPENED %d/%d" % [int(stats.get("containersOpened", 0)), container_states.size()], Vector2(col_x, y), 8, UiKit.COLOR_TEXT, false, false)
@@ -1870,8 +2103,8 @@ func _draw_failed(ci: CanvasItem) -> void:
 	var val_x := 320.0
 	var rows := [
 		["TIME IN THE MISSION", _format_time(_result_time)],
-		["SECTION REACHED", "%02d/12  -  %s" % [int(stats.get("sectionsEntered", 0)), section_name(current_section_id).to_upper()] if _full else section_name(current_section_id).to_upper()],
-		["BANDITS DEFEATED", str(int(stats.get("banditsDefeated", 0)))],
+		["SECTION REACHED", "%02d/%d  -  %s" % [int(stats.get("sectionsEntered", 0)), section_states.size(), section_name(current_section_id).to_upper()] if _full else section_name(current_section_id).to_upper()],
+		["%s DEFEATED" % _enemy_plural(), str(int(stats.get("banditsDefeated", 0)))],
 		["CIVILIANS RESCUED", "%d/%d" % [int(stats.get("civiliansRescued", 0)), civilian_mgr.civilians.size() if civilian_mgr != null else 0]],
 	]
 	for i in rows.size():
@@ -1895,7 +2128,7 @@ func _draw_coming_soon(ci: CanvasItem) -> void:
 	UiKit.draw_text_centered(ci, "%s  -  %s: COMPLETE" % [mission_chapter.to_upper(), mission_name.to_upper()], 320, 150, 8, UiKit.COLOR_GOLD, true, true)
 	UiKit.draw_text_centered(ci, "REPLAY THE MISSION OR RETURN TO THE MAIN MENU.", 320, 166, 8, UiKit.COLOR_TEXT, false, true)
 	UiKit.draw_text_centered(ci, "THE STORY OF PRINCESS ELARA CONTINUES IN A FUTURE UPDATE.", 320, 186, 8, UiKit.COLOR_MUTED, false, true)
-	UiKit.draw_text_centered(ci, "COMPLETE MISSION 1 AGAIN TO IMPROVE YOUR TIME AND SAVE EVERY VILLAGER.", 320, 200, 8, UiKit.COLOR_MUTED, false, true)
+	UiKit.draw_text_centered(ci, "COMPLETE %s AGAIN TO IMPROVE YOUR TIME AND SAVE EVERYONE." % mission_chapter.to_upper(), 320, 200, 8, UiKit.COLOR_MUTED, false, true)
 	UiKit.draw_text_centered(ci, "UP/DOWN: NAVIGATE   ENTER: SELECT", 320, 292, 8, UiKit.COLOR_MUTED, false, true)
 
 
@@ -1994,7 +2227,7 @@ func _start_mission_now(show_story: bool) -> void:
 				button.release_focus()
 	if hero_node != null:
 		hero_node.active = true
-	Audio.play_ambience("forest")
+	Audio.play_ambience(_ambience())
 	if _full:
 		if show_story:
 			# Section 1: mission introduction (story card, any key skips).
@@ -2063,9 +2296,13 @@ func _draw_briefing(ci: CanvasItem) -> void:
 	var note := Rect2(72, 198, 496, 60)
 	UiKit.draw_panel(ci, note, Color(0.035, 0.06, 0.11, 0.9), Color("2b4264"), false, false, true)
 	if _full:
-		UiKit.draw_text(ci, "FULL MISSION: 12 SECTIONS, ABOUT 18 MINUTES. WIN: CLEAR ALL WAVES AND RESCUE ALL 4 CIVILIANS.", Vector2(82, 205), 8, UiKit.COLOR_GOLD_LIGHT, true, false)
-		UiKit.draw_text(ci, "FIGHT THROUGH FOREST, CAMPS, A CAVE AND A BRIDGE. FREE CAPTURED VILLAGERS,", Vector2(82, 218), 8, UiKit.COLOR_TEXT, false, false)
-		UiKit.draw_text(ci, "BREAK SUPPLY CRATES AND PRESS %s TO OPEN CHESTS AND RESCUE VILLAGERS." % Settings.binding_label("interact"), Vector2(82, 229), 8, UiKit.COLOR_TEXT, false, false)
+		var card_lines: Array = _briefing_lines()
+		if card_lines.size() > 0:
+			UiKit.draw_text(ci, str(card_lines[0]), Vector2(82, 205), 8, UiKit.COLOR_GOLD_LIGHT, true, false)
+		if card_lines.size() > 1:
+			UiKit.draw_text(ci, str(card_lines[1]), Vector2(82, 218), 8, UiKit.COLOR_TEXT, false, false)
+		if card_lines.size() > 2:
+			UiKit.draw_text(ci, str(card_lines[2]), Vector2(82, 229), 8, UiKit.COLOR_TEXT, false, false)
 	else:
 		UiKit.draw_text(ci, "PHASE 4 SLICE: BANDITS AND CAPTIVES IN THE FOREST TRAIL.", Vector2(82, 205), 8, UiKit.COLOR_GOLD_LIGHT, true, false)
 		UiKit.draw_text(ci, "PRACTICE TARGETS FIRST, THEN FOUR BANDIT WAVES. CUT THE ROPES OF", Vector2(82, 218), 8, UiKit.COLOR_TEXT, false, false)
@@ -2074,7 +2311,7 @@ func _draw_briefing(ci: CanvasItem) -> void:
 		UiKit.draw_text(ci, "STICK: MOVE AND CROUCH   BUTTONS: ATTACK JUMP ABILITY BLOCK DASH POTION USE   AIM IS AUTOMATIC", Vector2(82, 243), 8, UiKit.COLOR_MUTED, false, false)
 	else:
 		UiKit.draw_text(ci, "A/D MOVE  SPACE JUMP  S CROUCH  LMB ATTACK  RMB BLOCK  R ABILITY  Q POTION  %s INTERACT" % Settings.binding_label("interact"), Vector2(82, 243), 8, UiKit.COLOR_MUTED, false, false)
-	UiKit.draw_text_centered(ci, "CHOOSE BEGIN MISSION TO ENTER THE BANDIT TERRITORY." if _full else "CHOOSE BEGIN MISSION TO ENTER THE FOREST TRAIL.", 320, 268, 8, UiKit.COLOR_GOLD, false, true)
+	UiKit.draw_text_centered(ci, _briefing_enter_line() if _full else "CHOOSE BEGIN MISSION TO ENTER THE FOREST TRAIL.", 320, 268, 8, UiKit.COLOR_GOLD, false, true)
 
 
 # ---------------------------------------------------------------------------
@@ -2097,6 +2334,7 @@ func _physics_process(delta: float) -> void:
 	_update_waves(dt)
 	_update_enemies(dt)
 	_update_boss(dt)
+	_update_hazards(dt)
 	_update_containers(dt)
 	_update_pickups(dt)
 	if _story_active:
@@ -2107,7 +2345,7 @@ func _physics_process(delta: float) -> void:
 			_dismiss_story()
 	elif hero != null and hero.is_targetable() and hero.on_ground and not _cine_active:
 		_update_sections()
-		if _full:
+		if _full and _hero_in_hazard().is_empty():
 			_last_safe_pos = hero.position
 	if civilian_mgr != null:
 		civilian_mgr.update(dt)
@@ -2483,7 +2721,7 @@ func _on_combat_event(ev: Dictionary) -> void:
 						hud.show_toast("%s DOWN" % str(view["name"]).to_upper(), UiKit.COLOR_GOLD_LIGHT, 1.2)
 				for st in enemies:
 					if st["c"] == target:
-						var label := "COMMANDER DOWN" if str(st["enemyId"]) == "bandit_commander" else "%s DOWN" % str((target as Combatant).display_name).to_upper()
+						var label := "%s DOWN" % str((target as Combatant).display_name).to_upper()
 						if hud != null:
 							hud.show_toast(label, UiKit.COLOR_GOLD_LIGHT, 1.3)
 				if _full and (target as Combatant).is_container:
@@ -2617,7 +2855,7 @@ func _reset_mission() -> void:
 	_build_simulation()
 	_time = 0.0
 	_resume()
-	Audio.play_ambience("forest")
+	Audio.play_ambience(_ambience())
 	if was_abandoned:
 		# Phase 9: RETRY MISSION after ABANDON MISSION starts like a fresh run,
 		# so the exploration music comes back (success replay keeps cue "").
@@ -2655,7 +2893,7 @@ func hud_subtitle() -> String:
 				parts.append("%02d/%d %s" % [int(sec["index"]), section_states.size(), str(sec["name"]).to_upper()])
 				break
 	if not _full or not enemies.is_empty() or not wave_states.is_empty():
-		parts.append("BANDITS %d" % _bandits_alive())
+		parts.append("%s %d" % [_enemy_plural(), _bandits_alive()])
 	if civilian_mgr != null and civilian_mgr.civilians.size() > 0:
 		parts.append("RESCUED %d/%d" % [civilian_mgr.rescued_count(), civilian_mgr.civilians.size()])
 	return "   ".join(parts)
@@ -2727,7 +2965,7 @@ func _field_alive() -> int:
 	var n := 0
 	for st in enemies:
 		var c: Combatant = st["c"]
-		if c != null and c.alive and str(st.get("enemyId", "")) != "rusk":
+		if c != null and c.alive and (boss_state.is_empty() or st != boss_state):
 			n += 1
 	return n
 
@@ -2745,6 +2983,11 @@ func _interact_label() -> String:
 
 
 func hud_hint2() -> String:
+	var lane: Dictionary = _hero_in_hazard()
+	if not lane.is_empty():
+		if str(lane["phase"]) == HAZARD_WARNING:
+			return "VOLLEY INCOMING  -  GET CLEAR!"
+		return "ARROW VOLLEY LANE  -  CROSS RIGHT AFTER THE VOLLEY"
 	if _full and hero != null and not hero.downed and _nearest_interact_container_id() != "":
 		return "PRESS %s TO OPEN THE SUPPLY CONTAINER" % _interact_label()
 	if civilian_mgr != null and hero != null and not hero.downed and civilian_mgr.nearest_interactable(hero.position.x) != null:
@@ -2781,22 +3024,22 @@ func hud_objective_state() -> Dictionary:
 		counters = "%sCIVILIANS %d/%d" % [sec_txt, rescued, total_civ]
 		if not boss_state.is_empty() and not _boss_dead:
 			if _cine_active:
-				return {"visible": true, "title": "OBJECTIVE", "goal": "FACE RUSK, THE BANDIT CAPTAIN", "counters": counters}
-			return {"visible": true, "title": "OBJECTIVE", "goal": "DEFEAT RUSK, THE BANDIT CAPTAIN", "counters": counters}
+				return {"visible": true, "title": "OBJECTIVE", "goal": "FACE %s" % str(boss.get("name", "THE BOSS")).to_upper(), "counters": counters}
+			return {"visible": true, "title": "OBJECTIVE", "goal": "DEFEAT %s" % str(boss.get("name", "THE BOSS")).to_upper(), "counters": counters}
 		if _boss_dead:
 			# Win rule: the boss is dead, but the mission ends only when all civilians are rescued.
 			if not _win_condition_met():
 				return {"visible": true, "title": "OBJECTIVE", "goal": "RESCUE THE REMAINING CIVILIANS", "counters": counters}
 			return {"visible": true, "title": "OBJECTIVE", "goal": "MISSION COMPLETE", "counters": counters}
 		if bandits > 0:
-			counters = "%sBANDITS %d  -  CIVILIANS %d/%d" % [sec_txt, bandits, rescued, total_civ]
-			return {"visible": true, "title": "OBJECTIVE", "goal": "CLEAR THE BANDITS IN THIS AREA", "counters": counters}
+			counters = "%s%s %d  -  CIVILIANS %d/%d" % [sec_txt, _enemy_plural(), bandits, rescued, total_civ]
+			return {"visible": true, "title": "OBJECTIVE", "goal": str(mission.get("clearGoal", "CLEAR THE BANDITS IN THIS AREA")), "counters": counters}
 		if civilian_mgr != null and civilian_mgr.nearest_interactable(hero.position.x) != null:
-			return {"visible": true, "title": "OBJECTIVE", "goal": "RESCUE THE WAITING VILLAGER", "counters": counters}
-		return {"visible": true, "title": "OBJECTIVE", "goal": "ADVANCE ALONG THE BANDIT ROAD", "counters": counters}
+			return {"visible": true, "title": "OBJECTIVE", "goal": "RESCUE THE WAITING CIVILIAN", "counters": counters}
+		return {"visible": true, "title": "OBJECTIVE", "goal": str(mission.get("advanceGoal", "ADVANCE ALONG THE BANDIT ROAD")), "counters": counters}
 	# Phase 4 slice: practice targets, bandit waves, captured villagers.
 	if bandits > 0:
-		return {"visible": true, "title": "OBJECTIVE", "goal": "DEFEAT THE BANDITS", "counters": "BANDITS %d" % bandits}
+		return {"visible": true, "title": "OBJECTIVE", "goal": "DEFEAT THE %s" % _enemy_plural(), "counters": "%s %d" % [_enemy_plural(), bandits]}
 	if civilian_mgr != null and civilian_mgr.nearest_interactable(hero.position.x) != null:
 		return {"visible": true, "title": "OBJECTIVE", "goal": "RESCUE THE VILLAGER", "counters": "CIVILIANS %d/%d" % [rescued, total_civ]}
 	return {"visible": true, "title": "OBJECTIVE", "goal": "CLEAR THE FOREST TRAIL", "counters": "CIVILIANS %d/%d" % [rescued, total_civ]}
@@ -3021,6 +3264,8 @@ func get_debug_state() -> Dictionary:
 		"sectionEvents": section_events.duplicate(true),
 		"boss": _boss_debug(),
 		"bossEvents": boss_events.duplicate(true),
+		"hazards": _hazards_debug(),
+		"hazardEvents": hazard_events.duplicate(true),
 		"bossCutscene": _boss_cutscene_debug(),
 		"arenaLocked": arena_locked,
 		"spawnsStopped": _spawns_stopped,
@@ -3152,6 +3397,9 @@ func _boss_debug() -> Dictionary:
 	var st_dbg: Dictionary = EnemyAI.to_debug(boss_state)
 	var out: Dictionary = {
 		"present": true,
+		"enemyId": str(boss.get("enemyId", "")),
+		"name": str(boss.get("name", "")),
+		"title": str(boss.get("title", "")),
 		"active": _boss_active,
 		"dead": _boss_dead,
 		"deathLeft": snappedf(_boss_death_left, 0.01),

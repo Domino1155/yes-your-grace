@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "0.2.0",
-  "note": "Encounter layouts. Enemy archetypes, AI profiles, attacks and behaviors come from enemies.json; civilian types, rope rules and reward tables come from civilians.json; loot containers and tables from loot.json. m1_forest_road_slice is the Phase 4 playable slice (also used by the multiplayer server). m1_bandit_territory is the Phase 6 full Mission 1 layout: ordered sections, waves, terrain, 4 civilians, 14 loot containers and the Rusk boss arena, with baked pixel-art strips in assets/sprites/world/m1/.",
+  "dataVersion": "0.3.0",
+  "note": "Encounter layouts. Enemy archetypes, AI profiles, attacks and behaviors come from enemies.json; civilian types, rope rules and reward tables come from civilians.json; loot containers and tables from loot.json. m1_forest_road_slice is the Phase 4 playable slice of Mission 1. m1_bandit_territory is the full Mission 1 layout: ordered sections, waves, terrain, 4 civilians, 14 loot containers and the Rusk boss arena, with baked pixel-art strips in assets/sprites/world/m1/. m2_blackthorn_fortress is the full Mission 2 layout (Blackthorn Fortress): sections, waves, terrain, tower arrow-volley hazards, 4 prisoners, 10 loot containers and the General Kael Vorn boss arena. m2_blackthorn_slice is the compact Mission 2 layout used by the multiplayer server.",
   "encounters": [
     {
       "id": "m1_forest_road_slice",
@@ -1250,6 +1250,1116 @@
           "skippable": true
         }
       }
+    },
+    {
+      "id": "m2_blackthorn_fortress",
+      "missionId": "mission_2_blackthorn_fortress",
+      "sectionId": "outer_gate",
+      "layout": "full",
+      "default": true,
+      "enemyHpScale": 1.5,
+      "name": "Mission 2 - Blackthorn Fortress (full mission)",
+      "width": 13600.0,
+      "groundY": 320.0,
+      "heroSpawnX": 96.0,
+      "practiceTargets": [],
+      "sections": [
+        {
+          "id": "fortress_road",
+          "name": "The Road to Blackthorn",
+          "kind": "intro",
+          "x0": 0.0,
+          "x1": 700.0,
+          "targetSeconds": 20
+        },
+        {
+          "id": "outer_gate",
+          "name": "The Outer Gate",
+          "kind": "combat",
+          "x0": 700.0,
+          "x1": 2200.0,
+          "targetSeconds": 90
+        },
+        {
+          "id": "arrow_run",
+          "name": "The Arrow Run",
+          "kind": "traversal",
+          "x0": 2200.0,
+          "x1": 3300.0,
+          "targetSeconds": 60
+        },
+        {
+          "id": "training_yard",
+          "name": "The Training Yard",
+          "kind": "combat",
+          "x0": 3300.0,
+          "x1": 4800.0,
+          "targetSeconds": 110
+        },
+        {
+          "id": "prison_steps",
+          "name": "The Prison Steps",
+          "kind": "rescue",
+          "x0": 4800.0,
+          "x1": 6100.0,
+          "targetSeconds": 80
+        },
+        {
+          "id": "undercroft",
+          "name": "The Undercroft",
+          "kind": "elite_combat",
+          "x0": 6100.0,
+          "x1": 7400.0,
+          "targetSeconds": 100
+        },
+        {
+          "id": "siege_yard",
+          "name": "The Siege Yard",
+          "kind": "elite_combat",
+          "x0": 7400.0,
+          "x1": 8800.0,
+          "targetSeconds": 110
+        },
+        {
+          "id": "prison_block",
+          "name": "The Prison Block",
+          "kind": "rescue",
+          "x0": 8800.0,
+          "x1": 10000.0,
+          "targetSeconds": 80
+        },
+        {
+          "id": "murder_holes",
+          "name": "The Murder Holes",
+          "kind": "traversal",
+          "x0": 10000.0,
+          "x1": 10700.0,
+          "targetSeconds": 45
+        },
+        {
+          "id": "inner_bailey",
+          "name": "The Inner Bailey",
+          "kind": "elite_combat",
+          "x0": 10700.0,
+          "x1": 12000.0,
+          "targetSeconds": 100
+        },
+        {
+          "id": "war_council",
+          "name": "The Iron Warlord",
+          "kind": "intro",
+          "x0": 12000.0,
+          "x1": 12500.0,
+          "targetSeconds": 20
+        },
+        {
+          "id": "kael_courtyard",
+          "name": "General Kael Vorn, the Iron Warlord",
+          "kind": "boss",
+          "x0": 12500.0,
+          "x1": 13600.0,
+          "targetSeconds": 210
+        }
+      ],
+      "terrain": {
+        "note": "Fortress terrain: solids to jump over or land on (barricades, carts, stone blocks, the undercroft watch deck) and the two stair ramps up to and down from that solid deck.",
+        "solids": [
+          {
+            "id": "gate_barricade",
+            "kind": "barricade",
+            "x0": 1000.0,
+            "x1": 1036.0,
+            "top": 292.0
+          },
+          {
+            "id": "arrow_cart",
+            "kind": "cart",
+            "x0": 2440.0,
+            "x1": 2490.0,
+            "top": 288.0
+          },
+          {
+            "id": "yard_barricade",
+            "kind": "barricade",
+            "x0": 3600.0,
+            "x1": 3640.0,
+            "top": 290.0
+          },
+          {
+            "id": "yard_block",
+            "kind": "rock",
+            "x0": 4060.0,
+            "x1": 4096.0,
+            "top": 294.0
+          },
+          {
+            "id": "prison_blocks",
+            "kind": "rock",
+            "x0": 5240.0,
+            "x1": 5280.0,
+            "top": 296.0
+          },
+          {
+            "id": "undercroft_pillar",
+            "kind": "post",
+            "x0": 6440.0,
+            "x1": 6476.0,
+            "top": 270.0
+          },
+          {
+            "id": "undercroft_deck",
+            "kind": "deck",
+            "x0": 6620.0,
+            "x1": 6760.0,
+            "top": 256.0
+          },
+          {
+            "id": "undercroft_altar",
+            "kind": "barricade",
+            "x0": 7060.0,
+            "x1": 7100.0,
+            "top": 292.0
+          },
+          {
+            "id": "siege_trebuchet",
+            "kind": "cart",
+            "x0": 8140.0,
+            "x1": 8200.0,
+            "top": 282.0
+          },
+          {
+            "id": "siege_barricade",
+            "kind": "barricade",
+            "x0": 8520.0,
+            "x1": 8556.0,
+            "top": 292.0
+          },
+          {
+            "id": "prison_barricade",
+            "kind": "barricade",
+            "x0": 9040.0,
+            "x1": 9076.0,
+            "top": 294.0
+          },
+          {
+            "id": "prison_cart",
+            "kind": "cart",
+            "x0": 9460.0,
+            "x1": 9510.0,
+            "top": 288.0
+          },
+          {
+            "id": "murder_rock",
+            "kind": "rock",
+            "x0": 10520.0,
+            "x1": 10556.0,
+            "top": 296.0
+          },
+          {
+            "id": "bailey_well",
+            "kind": "post",
+            "x0": 11000.0,
+            "x1": 11040.0,
+            "top": 286.0
+          },
+          {
+            "id": "bailey_barricade",
+            "kind": "barricade",
+            "x0": 11520.0,
+            "x1": 11556.0,
+            "top": 292.0
+          },
+          {
+            "id": "bailey_cart",
+            "kind": "cart",
+            "x0": 11920.0,
+            "x1": 11970.0,
+            "top": 288.0
+          },
+          {
+            "id": "council_barricade",
+            "kind": "barricade",
+            "x0": 12260.0,
+            "x1": 12296.0,
+            "top": 294.0
+          }
+        ],
+        "platforms": [],
+        "stairs": [
+          {
+            "id": "undercroft_stairs",
+            "x0": 6560.0,
+            "y0": 320.0,
+            "x1": 6620.0,
+            "y1": 256.0
+          },
+          {
+            "id": "undercroft_stairs_down",
+            "x0": 6760.0,
+            "y0": 256.0,
+            "x1": 6820.0,
+            "y1": 320.0
+          }
+        ]
+      },
+      "waves": [
+        {
+          "id": "outer_gate_1",
+          "sectionId": "outer_gate",
+          "trigger": "enter",
+          "triggerX": 720.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 1120.0,
+              "patrolFromX": 1050.0,
+              "patrolToX": 1190.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 1240.0,
+              "patrolFromX": 1170.0,
+              "patrolToX": 1300.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 1420.0,
+              "patrolFromX": 1330.0,
+              "patrolToX": 1500.0
+            }
+          ]
+        },
+        {
+          "id": "outer_gate_2",
+          "sectionId": "outer_gate",
+          "trigger": "enter",
+          "triggerX": 1080.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 1560.0,
+              "patrolFromX": 1500.0,
+              "patrolToX": 1630.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 1700.0,
+              "patrolFromX": 1630.0,
+              "patrolToX": 1770.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 1820.0,
+              "patrolFromX": 1760.0,
+              "patrolToX": 1880.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 1900.0,
+              "patrolFromX": 1820.0,
+              "patrolToX": 1990.0
+            }
+          ]
+        },
+        {
+          "id": "arrow_run_1",
+          "sectionId": "arrow_run",
+          "trigger": "enter",
+          "triggerX": 2280.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 3200.0,
+              "patrolFromX": 3150.0,
+              "patrolToX": 3240.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 3250.0,
+              "patrolFromX": 3200.0,
+              "patrolToX": 3290.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 3270.0,
+              "patrolFromX": 3210.0,
+              "patrolToX": 3290.0
+            }
+          ]
+        },
+        {
+          "id": "training_yard_1",
+          "sectionId": "training_yard",
+          "trigger": "enter",
+          "triggerX": 3320.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 3760.0,
+              "patrolFromX": 3680.0,
+              "patrolToX": 3840.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 3900.0,
+              "patrolFromX": 3830.0,
+              "patrolToX": 3980.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 4160.0,
+              "patrolFromX": 4110.0,
+              "patrolToX": 4260.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 4240.0,
+              "patrolFromX": 4140.0,
+              "patrolToX": 4340.0
+            }
+          ]
+        },
+        {
+          "id": "training_yard_2",
+          "sectionId": "training_yard",
+          "trigger": "enter",
+          "triggerX": 3800.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 4300.0,
+              "patrolFromX": 4220.0,
+              "patrolToX": 4380.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 4420.0,
+              "patrolFromX": 4360.0,
+              "patrolToX": 4480.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 4560.0,
+              "patrolFromX": 4460.0,
+              "patrolToX": 4660.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 4640.0,
+              "patrolFromX": 4560.0,
+              "patrolToX": 4720.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 4700.0,
+              "patrolFromX": 4620.0,
+              "patrolToX": 4780.0
+            }
+          ]
+        },
+        {
+          "id": "prison_steps_1",
+          "sectionId": "prison_steps",
+          "trigger": "enter",
+          "triggerX": 4820.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 5180.0,
+              "patrolFromX": 5100.0,
+              "patrolToX": 5228.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 5320.0,
+              "patrolFromX": 5292.0,
+              "patrolToX": 5420.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 5380.0,
+              "patrolFromX": 5300.0,
+              "patrolToX": 5460.0
+            }
+          ]
+        },
+        {
+          "id": "prison_steps_2",
+          "sectionId": "prison_steps",
+          "trigger": "enter",
+          "triggerX": 5300.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 5760.0,
+              "patrolFromX": 5680.0,
+              "patrolToX": 5840.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 5880.0,
+              "patrolFromX": 5800.0,
+              "patrolToX": 5960.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 5980.0,
+              "patrolFromX": 5900.0,
+              "patrolToX": 6060.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 6040.0,
+              "patrolFromX": 5960.0,
+              "patrolToX": 6100.0
+            }
+          ]
+        },
+        {
+          "id": "undercroft_1",
+          "sectionId": "undercroft",
+          "trigger": "enter",
+          "triggerX": 6120.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 6680.0,
+              "patrolFromX": 6636.0,
+              "patrolToX": 6744.0,
+              "y": 256.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 6720.0,
+              "patrolFromX": 6636.0,
+              "patrolToX": 6744.0,
+              "y": 256.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 6520.0,
+              "patrolFromX": 6488.0,
+              "patrolToX": 6600.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 6900.0,
+              "patrolFromX": 6820.0,
+              "patrolToX": 6980.0
+            }
+          ]
+        },
+        {
+          "id": "undercroft_2",
+          "sectionId": "undercroft",
+          "trigger": "enter",
+          "triggerX": 6600.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 7040.0,
+              "patrolFromX": 6940.0,
+              "patrolToX": 7048.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 7160.0,
+              "patrolFromX": 7100.0,
+              "patrolToX": 7240.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 7280.0,
+              "patrolFromX": 7180.0,
+              "patrolToX": 7360.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 7340.0,
+              "patrolFromX": 7260.0,
+              "patrolToX": 7420.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 7220.0,
+              "patrolFromX": 7160.0,
+              "patrolToX": 7300.0
+            }
+          ]
+        },
+        {
+          "id": "siege_yard_1",
+          "sectionId": "siege_yard",
+          "trigger": "enter",
+          "triggerX": 7420.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 8100.0,
+              "patrolFromX": 8060.0,
+              "patrolToX": 8128.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 8240.0,
+              "patrolFromX": 8210.0,
+              "patrolToX": 8320.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 8360.0,
+              "patrolFromX": 8280.0,
+              "patrolToX": 8440.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 8440.0,
+              "patrolFromX": 8360.0,
+              "patrolToX": 8500.0
+            }
+          ]
+        },
+        {
+          "id": "siege_yard_2",
+          "sectionId": "siege_yard",
+          "trigger": "enter",
+          "triggerX": 7900.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 8480.0,
+              "patrolFromX": 8400.0,
+              "patrolToX": 8508.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 8720.0,
+              "patrolFromX": 8640.0,
+              "patrolToX": 8800.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 8780.0,
+              "patrolFromX": 8700.0,
+              "patrolToX": 8840.0
+            }
+          ]
+        },
+        {
+          "id": "prison_block_1",
+          "sectionId": "prison_block",
+          "trigger": "enter",
+          "triggerX": 8820.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 9160.0,
+              "patrolFromX": 9080.0,
+              "patrolToX": 9240.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 9280.0,
+              "patrolFromX": 9200.0,
+              "patrolToX": 9360.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 9420.0,
+              "patrolFromX": 9340.0,
+              "patrolToX": 9448.0
+            }
+          ]
+        },
+        {
+          "id": "prison_block_2",
+          "sectionId": "prison_block",
+          "trigger": "enter",
+          "triggerX": 9250.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 9560.0,
+              "patrolFromX": 9522.0,
+              "patrolToX": 9640.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 9700.0,
+              "patrolFromX": 9620.0,
+              "patrolToX": 9780.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 9820.0,
+              "patrolFromX": 9740.0,
+              "patrolToX": 9900.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 9880.0,
+              "patrolFromX": 9800.0,
+              "patrolToX": 9960.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 9760.0,
+              "patrolFromX": 9700.0,
+              "patrolToX": 9840.0
+            }
+          ]
+        },
+        {
+          "id": "murder_holes_1",
+          "sectionId": "murder_holes",
+          "trigger": "enter",
+          "triggerX": 10020.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 10580.0,
+              "patrolFromX": 10568.0,
+              "patrolToX": 10660.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 10640.0,
+              "patrolFromX": 10560.0,
+              "patrolToX": 10690.0
+            }
+          ]
+        },
+        {
+          "id": "inner_bailey_1",
+          "sectionId": "inner_bailey",
+          "trigger": "enter",
+          "triggerX": 10720.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 11160.0,
+              "patrolFromX": 11080.0,
+              "patrolToX": 11240.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 11280.0,
+              "patrolFromX": 11220.0,
+              "patrolToX": 11360.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 11420.0,
+              "patrolFromX": 11340.0,
+              "patrolToX": 11500.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 11500.0,
+              "patrolFromX": 11420.0,
+              "patrolToX": 11508.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 11380.0,
+              "patrolFromX": 11320.0,
+              "patrolToX": 11460.0
+            }
+          ]
+        },
+        {
+          "id": "inner_bailey_2",
+          "sectionId": "inner_bailey",
+          "trigger": "enter",
+          "triggerX": 11100.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 11640.0,
+              "patrolFromX": 11560.0,
+              "patrolToX": 11720.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 11760.0,
+              "patrolFromX": 11700.0,
+              "patrolToX": 11840.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 11840.0,
+              "patrolFromX": 11780.0,
+              "patrolToX": 11890.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 11870.0,
+              "patrolFromX": 11800.0,
+              "patrolToX": 11910.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 11700.0,
+              "patrolFromX": 11650.0,
+              "patrolToX": 11750.0
+            }
+          ]
+        },
+        {
+          "id": "boss_spawn",
+          "sectionId": "kael_courtyard",
+          "trigger": "boss_intro",
+          "triggerX": 12560.0,
+          "delaySeconds": 0.0,
+          "spawns": [
+            {
+              "enemyId": "kael_vorn",
+              "x": 13160.0,
+              "patrolFromX": 13160.0,
+              "patrolToX": 13160.0
+            }
+          ]
+        }
+      ],
+      "civilians": [
+        {
+          "id": "civ_prisoner_1",
+          "name": "Captured Royal Scout",
+          "civilianTypeId": "captured_villager",
+          "role": "scout",
+          "x": 5560.0,
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_prisoner_2",
+          "name": "Captured Siege Engineer",
+          "civilianTypeId": "captured_villager",
+          "role": "woodcutter",
+          "x": 8600.0,
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_prisoner_3",
+          "name": "Captured Courier",
+          "civilianTypeId": "captured_villager",
+          "role": "merchant",
+          "x": 9200.0,
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_prisoner_4",
+          "name": "Captured Archivist",
+          "civilianTypeId": "captured_villager",
+          "role": "cook",
+          "x": 9700.0,
+          "rewardTableId": "standard_civilian"
+        }
+      ],
+      "loot": [
+        {
+          "id": "arrow_run_crate",
+          "containerId": "wooden_crate",
+          "x": 3210.0
+        },
+        {
+          "id": "training_yard_barrel",
+          "containerId": "barrel",
+          "x": 3560.0
+        },
+        {
+          "id": "training_yard_supply",
+          "containerId": "supply_box",
+          "x": 4380.0
+        },
+        {
+          "id": "prison_steps_crate",
+          "containerId": "wooden_crate",
+          "x": 5700.0
+        },
+        {
+          "id": "undercroft_chest",
+          "containerId": "treasure_chest",
+          "x": 6960.0
+        },
+        {
+          "id": "siege_yard_barrel",
+          "containerId": "barrel",
+          "x": 8260.0
+        },
+        {
+          "id": "siege_yard_supply",
+          "containerId": "supply_box",
+          "x": 8640.0
+        },
+        {
+          "id": "prison_block_crate",
+          "containerId": "wooden_crate",
+          "x": 9400.0
+        },
+        {
+          "id": "inner_bailey_chest",
+          "containerId": "treasure_chest",
+          "x": 11300.0
+        },
+        {
+          "id": "inner_bailey_barrel",
+          "containerId": "barrel",
+          "x": 11720.0
+        }
+      ],
+      "hazards": [
+        {
+          "id": "arrow_run_volley",
+          "kind": "arrow_volley",
+          "sectionId": "arrow_run",
+          "name": "Arrow Volley",
+          "x0": 2560.0,
+          "x1": 3120.0,
+          "periodSeconds": 4.8,
+          "warningSeconds": 1.1,
+          "activeSeconds": 0.45,
+          "offsetSeconds": 0.4,
+          "damage": 12,
+          "knockback": 70
+        },
+        {
+          "id": "siege_yard_volley",
+          "kind": "arrow_volley",
+          "sectionId": "siege_yard",
+          "name": "Arrow Volley",
+          "x0": 7680.0,
+          "x1": 8040.0,
+          "periodSeconds": 3.8,
+          "warningSeconds": 1.0,
+          "activeSeconds": 0.4,
+          "offsetSeconds": 1.2,
+          "damage": 14,
+          "knockback": 80
+        },
+        {
+          "id": "murder_holes_volley",
+          "kind": "arrow_volley",
+          "sectionId": "murder_holes",
+          "name": "Arrow Volley",
+          "x0": 10080.0,
+          "x1": 10440.0,
+          "periodSeconds": 3.6,
+          "warningSeconds": 0.9,
+          "activeSeconds": 0.4,
+          "offsetSeconds": 0.0,
+          "damage": 15,
+          "knockback": 90
+        }
+      ],
+      "boss": {
+        "enemyId": "kael_vorn",
+        "triggerX": 12560.0,
+        "spawnX": 13160.0,
+        "throneX": 13160.0,
+        "cameraX": 13150.0,
+        "cameraY": 180.0,
+        "arenaX0": 12500.0,
+        "arenaX1": 13600.0
+      }
+    },
+    {
+      "id": "m2_blackthorn_slice",
+      "missionId": "mission_2_blackthorn_fortress",
+      "sectionId": "outer_gate",
+      "name": "Blackthorn gatehouse (co-op slice)",
+      "width": 2600,
+      "groundY": 320,
+      "heroSpawnX": 96,
+      "practiceTargets": [],
+      "terrain": {
+        "note": "Compact gatehouse obstacles for the co-op slice: jump-over solids and one low deck.",
+        "solids": [
+          {
+            "id": "gate_barricade_s",
+            "kind": "barricade",
+            "x0": 806.0,
+            "x1": 842.0,
+            "top": 294.0
+          },
+          {
+            "id": "gate_cart_s",
+            "kind": "cart",
+            "x0": 1190.0,
+            "x1": 1240.0,
+            "top": 288.0
+          },
+          {
+            "id": "yard_block_s",
+            "kind": "rock",
+            "x0": 1900.0,
+            "x1": 1936.0,
+            "top": 294.0
+          }
+        ],
+        "platforms": [],
+        "stairs": []
+      },
+      "waves": [
+        {
+          "id": "slice_gate_guard",
+          "trigger": "enter",
+          "triggerX": 300.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 1300.0,
+              "patrolFromX": 1240.0,
+              "patrolToX": 1380.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 1400.0,
+              "patrolFromX": 1340.0,
+              "patrolToX": 1460.0
+            }
+          ]
+        },
+        {
+          "id": "slice_gate_reserve",
+          "trigger": "enter",
+          "triggerX": 820.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 1700.0,
+              "patrolFromX": 1620.0,
+              "patrolToX": 1780.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 1780.0,
+              "patrolFromX": 1720.0,
+              "patrolToX": 1850.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 1850.0,
+              "patrolFromX": 1780.0,
+              "patrolToX": 1900.0
+            }
+          ]
+        },
+        {
+          "id": "slice_yard_guard",
+          "trigger": "enter",
+          "triggerX": 1400.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 2040.0,
+              "patrolFromX": 1970.0,
+              "patrolToX": 2110.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 2140.0,
+              "patrolFromX": 2080.0,
+              "patrolToX": 2220.0
+            }
+          ]
+        },
+        {
+          "id": "slice_yard_reserve",
+          "trigger": "enter",
+          "triggerX": 1760.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "merc_halberdier",
+              "x": 2280.0,
+              "patrolFromX": 2220.0,
+              "patrolToX": 2350.0
+            },
+            {
+              "enemyId": "merc_halberdier",
+              "x": 2360.0,
+              "patrolFromX": 2300.0,
+              "patrolToX": 2420.0
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "x": 2460.0,
+              "patrolFromX": 2400.0,
+              "patrolToX": 2520.0
+            }
+          ]
+        }
+      ],
+      "civilians": [
+        {
+          "id": "civ_slice_1",
+          "name": "Captured Royal Scout",
+          "civilianTypeId": "captured_villager",
+          "role": "scout",
+          "x": 1500.0,
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_slice_2",
+          "name": "Captured Siege Engineer",
+          "civilianTypeId": "captured_villager",
+          "role": "woodcutter",
+          "x": 1720.0,
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_slice_3",
+          "name": "Captured Courier",
+          "civilianTypeId": "captured_villager",
+          "role": "merchant",
+          "x": 2080.0,
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_slice_4",
+          "name": "Captured Archivist",
+          "civilianTypeId": "captured_villager",
+          "role": "cook",
+          "x": 2380.0,
+          "rewardTableId": "standard_civilian"
+        }
+      ],
+      "loot": [
+        {
+          "id": "slice_crate_1",
+          "containerId": "wooden_crate",
+          "x": 1340.0
+        },
+        {
+          "id": "slice_barrel_2",
+          "containerId": "barrel",
+          "x": 1640.0
+        },
+        {
+          "id": "slice_box_3",
+          "containerId": "supply_box",
+          "x": 2200.0
+        }
+      ]
     }
   ]
 }

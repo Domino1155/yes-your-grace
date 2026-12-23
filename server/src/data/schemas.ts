@@ -472,6 +472,8 @@ const missionSchema = z.object({
   order: z.number().int().min(1),
   chapter: z.string().min(1),
   name: z.string().min(1),
+  /** Multiplayer server encounter (compact co-op layout). Solo uses the mission's default full layout. */
+  encounterId: z.string().min(1).optional(),
   description: z.string().min(1),
   briefing: z.string().min(1),
   environmentTheme: z.string().min(1),

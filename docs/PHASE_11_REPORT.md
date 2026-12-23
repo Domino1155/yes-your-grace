@@ -1,0 +1,184 @@
+# Mission 2 — Blackthorn Fortress: Report
+
+| Field | Value |
+| --- | --- |
+| Date | 2026-12-23 |
+| Scope | Mission 2 content drop on the existing pipeline (data, client, server schema, art, tests, docs) |
+| Build | Same build as 1.0.0 (version 1.0.0, phase marker 10); no hosted copy was updated |
+| Mission id | `mission_2_blackthorn_fortress` (order 2, chapter "Mission 2") |
+| Evidence | `docs/art/mission2_browser_*.png` (browser screenshots), `docs/art/mission2_preview_*.png` and `art_src/m2_preview*.png` (sprite previews) |
+| Status | delivered for review; limits listed in §7 |
+
+---
+
+## 1. Result in one sentence
+
+Mission 2 "Blackthorn Fortress" is now a playable second mission in the solo game: Mission 1's **NEXT MISSION** button loads it (it no longer shows MORE MISSIONS COMING SOON), it has a new mercenary faction with two new regular enemies, a new hazard mechanic (tower arrow-volley lanes), a full 12-section fortress with 4 prisoners, 10 loot containers and a two-phase boss (General Kael Vorn, the Iron Warlord), and finishing Mission 2 now shows the coming-soon ending because it is the last configured mission.
+
+Headless test `tools/test_mission2.gd`: **585 passed, 0 failed**. Server tests: **112 / 112 pass** (4 new). Data validation passes. Browser (Chromium, preview build): Mission 2 briefing, story card, both hazard states and a live hazard hit, both new enemies, the boss intro, Iron Defence buff, phase 2, defeat and the sealed-letter clue were seen; the Mission 2 result overlay and the Mission 1 → Mission 2 button path were checked headless only (see §7).
+
+---
+
+## 2. What was added
+
+### 2.1 Mission chain
+
+- `shared/data/missions.json`: Mission 1 `nextMissionId` is now `"mission_2_blackthorn_fortress"` (it was `null`). Mission 2 has `nextMissionId: null`.
+- Mission 2 mission record: chapter "Mission 2", name "Blackthorn Fortress", theme `blackthorn_fortress`, ambience `hall`, enemy plural `MERCENARIES`, 12 sections, 4 prisoners, 10 loot containers, boss `kael_vorn`, completion summary naming Vespera, estimated 15–20 minutes (target 17).
+- Server `server/src/data/loader.ts` no longer caps missions to Mission 1; `server/src/data/schemas.ts` accepts an optional mission `encounterId` (the online encounter per mission; defaults to the Mission 1 slice when missing).
+- Client `mission_progression.gd`: coming-soon text is "NO FURTHER MISSIONS ARE AVAILABLE IN THIS BUILD." Mission data alone decides which mission loads next (no Mission 1 hard-coding in the Next Mission path).
+- Client `audio_director.gd`: `mission_2_explore`, `mission_2_combat`, `boss_kael`, `mission_2_victory` cue names map onto the existing explore / combat / boss / victory tracks.
+
+### 2.2 New enemies (2) and boss
+
+| Id | Name | Type | HP | Damage | Speed | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| `merc_halberdier` | Mercenary Halberdier | regular, faction `mercenaries`, AI `heavy_melee` | 110 (×1.5 = 165 in the full mission) | 17 | 100 | `halberd_thrust` melee arc (range 112, 0.42 s telegraph), `halberd_sweep` area attack (radius 124, 0.7 s telegraph) |
+| `merc_crossbowman` | Mercenary Crossbowman | regular, faction `mercenaries`, AI `ranged_kiter` | 60 (×1.5 = 90 in the full mission) | 12 | 100 | `crossbow_bolt` projectile (range 360, speed 560, 0.55 s telegraph) |
+| `kael_vorn` | General Kael Vorn, the Iron Warlord | boss, faction `mercenaries` | 2200 | 26 | 84 | see §2.4 |
+
+### 2.3 New mechanic: tower arrow-volley lanes (hazard)
+
+Three lanes in the full Mission 2 encounter (`encounters.json` → `hazards`). Each lane cycles safe → warning → volley → safe:
+
+| Lane | Section | x range | Period | Warning | Volley | Damage | Knockback |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `arrow_run_volley` | `arrow_run` | 2560–3120 | 4.8 s | 1.1 s | 0.45 s | 12 | 70 |
+| `siege_yard_volley` | `siege_yard` | 7680–8040 | 3.8 s | 1.0 s | 0.4 s | 14 | 80 |
+| `murder_holes_volley` | `murder_holes` | 10080–10440 | 3.6 s | 0.9 s | 0.4 s | 15 | 90 |
+
+- A hero inside the lane during the volley takes the lane damage and knockback through the normal damage pipeline (`hero.take_damage`), and the HUD shows a bottom hint line.
+- The safe window is always longer than a slowest-hero crossing plus 0.4 s, so a player can always cross.
+- **Solo client only:** the hazard is simulated in `client/src/mission/mission.gd` (`_update_hazards`, `_fire_arrow_volley`) and drawn in `client/src/mission/mission_world.gd` (`_draw_hazards`). The authoritative server simulation does not simulate hazards (documented limit, §7).
+
+### 2.4 Boss: General Kael Vorn, the Iron Warlord
+
+| Attack id | Name | Kind | Numbers |
+| --- | --- | --- | --- |
+| `kael_executioners_strike` | Executioner's Strike | `melee_arc` | range 150, 0.8 s telegraph |
+| `kael_shield_breaker` | Shield Breaker | `aoe_self` | radius 150, 0.55 s telegraph |
+| `kael_whirlwind` | Whirlwind | `aoe_self` | radius 225, 0.7 s telegraph |
+| `kael_commanding_shout` | Commanding Shout | `summon_allies` | 1 halberdier + 1 crossbowman, max 2 uses |
+| `kael_iron_defence` | Iron Defence | `self_buff` | +50 % damage reduction for 6 s (`kael_iron_defence_buff`) |
+
+- Two phases: phase 1 at 100 % HP, phase 2 at 50 % or less (faster attack gap, 12 % faster movement, higher Iron Defence / Whirlwind weights, toast "KAEL VORN: IRON WARLORD").
+- Poise 170, stagger 2.2 s, hurt reaction damage 30, defense 0.2.
+- Intro: in-engine 5.4 s cinematic `kael_intro` (name "GENERAL KAEL VORN", title "THE IRON WARLORD", wait toast "GENERAL KAEL VORN AWAITS", music cue `boss_kael`); no video file, so it works headless.
+- Death: 3.8 s, invulnerable, enemy spawns stop, clue "A SEALED LETTER" — "The old man promised us a new world... Find the woman in the crypts. She commands the dead." (the Mission 3 hook to Vespera).
+- Arena lock: camera and gate lock the courtyard (`arenaX0` 12500 – `arenaX1` 13600, spawn x 13160).
+
+### 2.5 Full Mission 2 layout (`m2_blackthorn_fortress`, 13600 px wide)
+
+| # | Section | Kind | Target s | Waves | Prisoners / loot |
+| --- | --- | --- | --- | --- | --- |
+| 01 | The Road to Blackthorn | intro | 20 | — | — |
+| 02 | The Outer Gate | combat | 90 | 2 (7 spawns) | — |
+| 03 | The Arrow Run | traversal | 60 | 1 (3) | arrow-volley lane 1, crate |
+| 04 | The Training Yard | combat | 110 | 2 (9) | barrel, supply box |
+| 05 | The Prison Steps | rescue | 80 | 2 (7) | prisoner 1 (Captured Royal Scout), crate |
+| 06 | The Undercroft | elite combat | 100 | 2 (9) | treasure chest, raised deck with crossbowmen |
+| 07 | The Siege Yard | elite combat | 110 | 2 (7) | arrow-volley lane 2, barrel, supply box |
+| 08 | The Prison Block | rescue | 80 | 2 (8) | prisoners 2–4 (Siege Engineer, Courier, Archivist), crate |
+| 09 | The Murder Holes | traversal | 45 | 1 (2) | arrow-volley lane 3 |
+| 10 | The Inner Bailey | elite combat | 100 | 2 (10) | treasure chest, barrel |
+| 11 | The Iron Warlord | intro | 20 | — | war council room |
+| 12 | General Kael Vorn, the Iron Warlord | boss | 210 | boss spawn | 1 boss (Kael Vorn) |
+
+Totals: 12 sections (targets sum to 1025 s ≈ 17.1 min), 16 regular waves = 62 mercenary spawns + 1 boss wave, 17 terrain solids (barricades, carts, rocks, posts, the undercroft deck with two stairs), 4 prisoners, 10 loot containers, 3 hazard lanes. Encounter HP scale 1.5× (regulars: halberdier 165, crossbowman 90). Ground patrols never cross a solid block (same rule as Mission 1).
+
+### 2.6 Online co-op slice (`m2_blackthorn_slice`)
+
+- Compact 2600 px gatehouse encounter on the existing authoritative pipeline: 4 waves = 10 mercenary spawns (halberdiers + crossbowmen), 4 prisoners, 3 loot containers, 3 solids, no hazards, no boss.
+- Mission 1's online room still uses `m1_forest_road_slice`; after a Mission 1 win the party vote loads Mission 2 with `m2_blackthorn_slice` (`mission.encounterId`).
+
+### 2.7 Presentation
+
+- **Fortress backdrop** (`mission_world.gd`): `_draw_full_fortress()` draws a procedural night fortress per section (outer gate and gatehouse, arrow-run wall and watchtower, training yard with dummies and racks, prison cells and stair steps, undercroft pillars, deck and altar, siege yard with trebuchet, murder-hole wall, inner bailey well and keep skyline, war council hall, Kael's courtyard with dais, banners and braziers). Gate x now comes from `arenaX0` for the fortress.
+- **Data-driven text:** mission chapter, name, story card (headline, road ahead, footer), briefing card lines, enemy plural, boss wait/phase/death labels, rescue hint and completion text come from `missions.json` / `enemies.json` with Mission 1 fallbacks.
+- **Sprites:** three new sprite sets under `client/assets/sprites/enemies/` generated as palette recolours of existing atlases (`art_src/m2_export.py`): `kael_vorn` (224×192 cells, 14 animation pairs incl. `intro_emerge`, `intro_taunt`, `attack_cleave`, `attack_slam`, `attack_whirl`, `attack_summon`, `attack_rage`, `stagger`), `merc_halberdier` (96×96, 8 pairs: `attack_slash`, `behavior_rally`, …), `merc_crossbowman` (96×96, 7 pairs: `attack_bow`, `retreat`, …). Previews: `docs/art/mission2_preview_halberdier.png`, `mission2_preview_crossbowman.png`, `mission2_preview_kael.png` (sources in `art_src/m2_preview*.png`).
+- **Boss telegraphs:** `self_buff` attacks draw a steel-blue closing ring; summon attacks draw a red ring; `boss_enrage` aura plus the existing melee/area telegraphs cover the other attacks.
+- **Browser verification hook:** `App.debug_command("startMission", {missionId, heroId})` (reached only through the WebBridge test queue `debug` op, Web build only) enters a solo mission directly so Mission 2 can be inspected without replaying Mission 1. Normal play does not use it.
+
+---
+
+## 3. Files changed
+
+- **Data (canonical + generated copies):** `shared/data/missions.json`, `shared/data/enemies.json`, `shared/data/encounters.json` → `client/data/*` via `node tools/sync_client_data.mjs`.
+- **Server:** `server/src/data/loader.ts`, `server/src/data/schemas.ts`.
+- **Client:** `client/src/mission/mission.gd` (data-driven text, hazards, boss debug fields, self-buff ring hooks), `client/src/mission/mission_world.gd` (fortress backdrop, hazard drawing, mercenary tints, boss overlay), `client/src/core/mission_progression.gd`, `client/src/audio/audio_director.gd`, `client/src/app.gd` (`startMission` debug hook).
+- **Art:** `art_src/m2_export.py`, `client/assets/sprites/enemies/{kael_vorn,merc_halberdier,merc_crossbowman}/` (PNG strips + `*_frames.tres` + `_meta.json` + `.import` files).
+- **Tests:** `tools/test_mission2.gd` (new), `tools/test_phase6.gd` (pinning updated for two missions), `tests/data.test.mjs` (counts + Mission 2 mission/enemy/encounter tests), `tests/next-mission.test.mjs` (last-mission vote pinned in memory; new shipped-data test for Mission 1 → Mission 2 → coming soon).
+- **Docs:** `docs/PHASE_11_REPORT.md` (new), `docs/NARRATIVE_BIBLE.md`, `docs/GAME_DESIGN.md`, `docs/DEVELOPMENT_ROADMAP.md`, `docs/PHASE_6_REPORT.md`, `docs/ASSET_INVENTORY.md`, `docs/PROJECT_STRUCTURE.md`, `README.md`.
+
+---
+
+## 4. Automated checks
+
+| Check | Command | Result |
+| --- | --- | --- |
+| TypeScript build | `cd server && npm run build` | OK |
+| Data validation | `cd server && npx tsx src/scripts/validateData.ts` | OK |
+| Server tests | `cd server && npm test` | **112 / 112 pass** (108 before + 4 new) |
+| Mission 2 headless suite | `cd client && godot --headless --path . -s ../tools/test_mission2.gd` | **585 passed, 0 failed** |
+| Phase 6 headless suite | `cd client && godot --headless --path . -s ../tools/test_phase6.gd` | 309 passed, 101 failed — **all 101 in the known stale `mission_scene` group** (calls `_begin_mission()` without `cutsceneDone: true`, so the Mission 1 intro video path never enters the mission); every data / progression / Next Mission / multiplayer vote check passes |
+| Web export | `godot --headless --path . --export-release "Web" build/web/index.html` | exit 0 (only the benign fontconfig loader line) |
+
+Screenshots for the browser table are in `docs/art/mission2_browser_*.png`; the raw copies taken during the browser pass were in `shots/` on the build machine and are not part of the repository.
+
+New server tests: Mission 2 mission record and section order; the three new enemy records and Kael's full kit; the full Mission 2 encounter (waves, spawns, patrol/solid rules, hazard lanes and safe windows, co-op slice). `tests/next-mission.test.mjs` now proves: Mission 1 next mission comes from `missions.json`, both players confirm, the server starts `mission_2_blackthorn_fortress` with `m2_blackthorn_slice`, and a finished Mission 2 ends in coming soon with no further load.
+
+`tools/test_mission2.gd` covers: data (mission, enemies, boss kit, encounter, slice, hazard parameters), progression (M1 → M2, M2 → none), a boss AI lab (all five Kael attacks, buff, summons, phase 2, poise/stagger, arena lock, clue), the full Mission 2 scene (briefing, story card, all 12 sections in order, all 16 waves + boss spawn, hazard warning/volley/hit damage and safe windows, prisoners and loot, Kael intro → fight → phase 2 → defeat → Mission Success overlay → NEXT MISSION → coming soon overlay), and Mission 1 win → NEXT MISSION → Mission 2 loads and starts.
+
+---
+
+## 5. Browser verification (Chromium, local Web export served on the chat preview URL)
+
+Verification-only hooks were used: `startMission` (enter Mission 2 directly with the Archer), `god`, `teleport`, `heroHp`, `hurtBoss` (through the normal damage pipeline). No other input was faked; `teleport` was used to reach the hazard lane and the boss courtyard.
+
+| Check | Result | Screenshot |
+| --- | --- | --- |
+| Mission 2 loads from data: chapter "Mission 2", name "BLACKTHORN FORTRESS", briefing text, roadmap 12 sections, hazard/civilian/encounter counts | OK | `art/mission2_browser_briefing.png` |
+| BEGIN MISSION → story card "INTO BLACKTHORN FORTRESS" with road ahead, footer "12 SECTIONS - ABOUT 17 MINUTES - UP TO 3 PLAYERS ON THE WEB LOBBY - WATCH THE ARROW VOLLEYS"; cue `mission_2_explore` | OK | `art/mission2_browser_story.png` |
+| Section 01 `fortress_road` start, HUD "MISSION 2 - BLACKTHORN FORTRESS", "SEC 01/12 CIVILIANS 0/4", fortress night backdrop | OK | `art/mission2_browser_start.png` |
+| Teleport into `arrow_run`: backdrop (brick wall, watchtower, banner), 3 tracked lanes, combat cue `mission_2_combat`, 10 mercenaries alive (165 HP halberdiers, 90 HP crossbowmen) | OK | `art/mission2_browser_hazard_warning.png` |
+| Hazard warning state: lane label "ARROW VOLLEY 0.6/0.7", orange floor band, boundary posts, falling streaks, hint "ARROW VOLLEY - TIME YOUR RUN" | OK | `art/mission2_browser_hazard_warning.png` |
+| Hazard volley state: label "VOLLEY!", bright lane band, dense arrow streaks; a halberdier mid "HALBERD SWEEP" telegraph | OK | `art/mission2_browser_hazard_volley.png` |
+| Live hazard damage: `hazard_hit` event for `murder_holes_volley`, `amount 15`, `hpDamage 15`; hero HP fell; hit counter incremented | OK (values read; no separate screenshot) | — |
+| Teleport into `kael_courtyard`: in-engine intro `kael_intro` 5.4 s, cue `boss_kael`, boss HP 2200, name "GENERAL KAEL VORN" / "THE IRON WARLORD", boss bar with 50 % tick, objective "DEFEAT GENERAL KAEL VORN", adds from Commanding Shout | OK | `art/mission2_browser_boss_intro.png` |
+| Fight: Kael sprite (violet cloak, horned helm, fur shoulders, axe), live adds (crossbowman + halberdier), `reinforcements` event (count 2), Iron Defence active: `kael_iron_defence_buff`, +50 damage reduction, 6 s, "IRON DEFENCE" label and violet ring | OK | `art/mission2_browser_boss_fight.png` |
+| Phase 2 at ≤ 50 % HP: `phase_changed` event, toast "KAEL VORN: IRON WARLORD", bar shows STAGGERED, Kael staggered in the arena | OK | `art/mission2_browser_boss_phase2.png` |
+| Boss defeat: `boss_defeated` event (3.8 s), HP 0, DEFEATED label, objective switches to "RESCUE THE REMAINING CIVILIANS", victory cue `mission_2_victory`, spawns stopped, clue "A SEALED LETTER" with the "find the woman in the crypts" line | OK | `art/mission2_browser_boss_defeated.png` |
+| Arena lock: after the boss dies a debug teleport out of the courtyard is refused (hero stays at `arenaX0` 12510) | OK (value read) | — |
+
+---
+
+## 6. Not verified in the browser (covered by headless or server tests only)
+
+- **Mission Success / coming-soon overlays on Mission 2 by eye:** the solo win rule needs all 16 waves cleared and all 4 prisoners rescued, which the browser pass did not play through; the overlay chain (Mission Success → NEXT MISSION → coming soon) is covered by `tools/test_mission2.gd`.
+- **Mission 1 → NEXT MISSION → Mission 2 from the real results screen by eye:** Mission 2 was entered through the `startMission` verification hook so Mission 1 did not have to be replayed; the M1 results → NEXT MISSION → Mission 2 path is covered by `tools/test_mission2.gd` (headless) and `tests/next-mission.test.mjs` (server).
+- **Online co-op Mission 2 slice in two browsers:** not run; covered by server tests (`m2_blackthorn_slice` starts after the Mission 1 vote with 4 waves / 4 civilians).
+- **Sections 02, 04–11 in real time:** not walked through in the browser (debug teleports only reached `arrow_run`, `murder_holes` and `kael_courtyard`); zone backdrops and section detection are covered by the headless full-scene test (all 12 sections entered in order).
+- **Human play time:** not measured; the section targets sum to 17.1 minutes.
+- **Audio:** cue names are wired to the existing tracks; no new audio files were composed and sound was not heard.
+- **Hazard in multiplayer:** see §7.
+
+---
+
+## 7. Known limits and notes
+
+1. **Arrow-volley hazards are solo only.** They live in the client mission controller; the server simulation ignores `hazards` (the co-op slice has no hazard lanes). A future phase can port `_fire_arrow_volley` into `server/src/sim/mission.ts` if hazards should also run online.
+2. **Online Mission 2 uses the compact slice and the existing forest/trail online world** (`mp_mission`), not the procedural fortress backdrop; the full fortress backdrop and the hazard lanes are solo-only.
+3. **Sprites are palette variants** of the Rusk, bandit commander and bandit archer atlases (recoloured copies under the new enemy ids), not new hand-drawn art.
+4. **No pre-mission or boss video cutscenes for Mission 2:** the story card and the in-engine `kael_intro` cinematic play instead, and the death uses the standard 3.8 s defeat sequence with the clue card.
+5. **Mission 1 data is unchanged** apart from `nextMissionId`; the Mission 1 briefing text and story card still render through the same shared code paths.
+6. **`tools/test_phase6.gd` mission_scene group stays stale** (pre-existing; documented in `docs/PHASE_10_REPORT.md` §12). Its 101 failures are all in that group; the other 309 checks pass.
+7. **Hosted copies (Fly.io, GitHub Pages) were not updated** by this drop. Only the GitHub repository (`main`) carries Mission 2.
+
+---
+
+## 8. Items for review
+
+1. Accept Mission 2 as playable content and decide whether hazards should also be simulated on the server for online co-op.
+2. Decide whether the mercenary sprite sets need unique hand-drawn art before the next phase.
+3. Decide whether Mission 2 needs its own intro/defeat videos like Mission 1.
+4. Next story hook is in place (Kael's sealed letter names Vespera in the burial city); Mission 3 is not configured yet, so Mission 2 ends with MORE MISSIONS COMING SOON.

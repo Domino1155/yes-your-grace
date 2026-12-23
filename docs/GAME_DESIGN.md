@@ -35,7 +35,7 @@ The main story, *The Legend of Drakmor*, is recorded in the [Narrative Bible](NA
 - **True villain:** Lord Malrec, the King's trusted advisor, secretly leads the Order of the Ashen Crown. He wants Princess Elara's blood to free Nharos and rule beside him.
 - **Apparent villain:** Drakmor, the ancient dragon of Dreadmaw. The kingdom believes he destroyed villages and kidnapped Princess Elara. The truth is revealed later in the campaign.
 - **Heroes' patron:** King Aldric III.
-- **Campaign shape:** nine connected missions. Each boss reveals a clue that leads to the next mission. Only Mission 1 is in the current development scope.
+- **Campaign shape:** nine connected missions. Each boss reveals a clue that leads to the next mission. Missions 1 and 2 (Blackthorn Fortress) are built in the current development scope.
 
 ### Design pillars
 
@@ -50,7 +50,7 @@ The main story, *The Legend of Drakmor*, is recorded in the [Narrative Bible](NA
 - No PvP, competitive ranking, guilds, trading or real-money systems.
 - No 3D gameplay, C# code or browser-incompatible networking.
 - No procedural level generation. Mission 1 is hand-built.
-- No Missions 2–9 content in the current scope. The [Narrative Bible](NARRATIVE_BIBLE.md) is the blueprint for later missions, but only Mission 1 is configured and playable until its phase is approved.
+- No Missions 3–9 content in the current scope. The [Narrative Bible](NARRATIVE_BIBLE.md) is the blueprint for later missions, but only Missions 1 and 2 are configured and playable until the next mission is approved.
 
 ---
 
@@ -377,7 +377,7 @@ Entering Phase 2 triggers an enrage VFX and SFX and unlocks Berserker Rage immed
 - **Environment:** Royal castle throne room, then a hand-built medieval forest road, abandoned and burning settlements, bandit camps, watchtower, bridge, hidden cave and the bandit fortress.
 - **Target length:** 15–20 minutes of normal play. Section targets sum to 16.5 minutes (990 s), leaving room for reading, rescues, loot and first-time caution.
 - **Boss:** Rusk, the Bandit Captain.
-- **Configured missions after Mission 1:** none. `nextMissionId` is `null` by design. The ending clue points to Blackthorn Fortress (Mission 2 in the Narrative Bible), which is not configured or playable.
+- **Configured missions after Mission 1:** Mission 2 — Blackthorn Fortress (`mission_2_blackthorn_fortress`, see §8.6). `nextMissionId` points to it, and it is playable.
 
 ### 8.2 Level structure and pacing
 
@@ -435,7 +435,22 @@ Pacing rules:
 - When it is `null`, the result screen shows **More Missions Coming Soon**, **Replay Mission**, and **Return to Main Menu**.
 - When a later mission is configured, the result screen shows **Next Mission**.
 - In multiplayer, every connected player must confirm Next Mission. The screen lists confirmed and pending players. The server loads the next mission only when every connected player has confirmed and only if that mission exists in data.
-- Only Mission 1 is configured now. The story clue points to Blackthorn Fortress (Mission 2), but no Mission 2 data or placeholder is created until approved.
+- Mission 1 `nextMissionId` is `mission_2_blackthorn_fortress`, so a finished Mission 1 offers **Next Mission** and loads Mission 2 (online: `m2_blackthorn_slice`). Mission 2 `nextMissionId` is `null`, so a finished Mission 2 shows **More Missions Coming Soon**.
+
+### 8.6 Mission 2 — Blackthorn Fortress (playable, 2026-12-23)
+
+- **Chapter:** Mission 2 — Blackthorn Fortress. **Boss:** General Kael Vorn, the Iron Warlord. **Enemy faction:** Mercenaries.
+- **Story:** Rusk's map points to Blackthorn Fortress, where Kael Vorn's mercenaries block the mountain road. The heroes break the fortress, free the captives, defeat Kael and take his sealed letter, which names Vespera in the burial city (the Mission 3 hook).
+- **Target length:** 15–20 minutes; 12 section targets sum to 17.1 minutes (1025 s).
+- **New enemies (2 regular):**
+  - **Mercenary Halberdier** (`merc_halberdier`, heavy melee, 110 HP, 17 damage, speed 100): Halberd Thrust (melee arc, range 112) and Halberd Sweep (area attack, radius 124).
+  - **Mercenary Crossbowman** (`merc_crossbowman`, ranged kiter, 60 HP, 12 damage, speed 100): Crossbow Bolt (projectile, range 360).
+- **New mechanic — tower arrow-volley lanes (hazard):** three lanes (`arrow_volley` kind) in the Arrow Run, the Siege Yard and the Murder Holes. Each lane cycles safe → warning → volley → safe; a hero inside the lane during the volley takes lane damage (12 / 14 / 15) and knockback. The safe window always fits a slowest-hero crossing plus 0.4 s. In the current build hazards run on the solo client only.
+- **Level structure:** 01 The Road to Blackthorn, 02 The Outer Gate, 03 The Arrow Run, 04 The Training Yard, 05 The Prison Steps, 06 The Undercroft, 07 The Siege Yard, 08 The Prison Block, 09 The Murder Holes, 10 The Inner Bailey, 11 The Iron Warlord, 12 General Kael Vorn, the Iron Warlord.
+- **Encounters:** 16 regular waves = 62 mercenary spawns + 1 boss wave; encounter HP scale 1.5× (halberdier 165 HP, crossbowman 90 HP); 4 prisoners (Captured Royal Scout, Siege Engineer, Courier, Archivist), 10 loot containers, 17 solids (the Undercroft deck has two stairs), 3 hazard lanes.
+- **Boss — General Kael Vorn, the Iron Warlord:** 2200 HP, defense 0.2, poise 170. Attacks: Executioner's Strike (melee arc), Shield Breaker (self area, radius 150), Whirlwind (self area, radius 225), Commanding Shout (summons 1 halberdier + 1 crossbowman, twice at most) and Iron Defence (self buff: +50 % damage reduction for 6 s). Two phases: phase 2 at ≤ 50 % HP (toast "KAEL VORN: IRON WARLORD", faster, 12 % faster movement, more Whirlwind and Iron Defence). In-engine intro `kael_intro` (5.4 s, name "GENERAL KAEL VORN", title "THE IRON WARLORD", cue `boss_kael`); 3.8 s death with the clue "A SEALED LETTER" pointing to Vespera. The courtyard arena locks the camera and the gate.
+- **Online co-op:** `m2_blackthorn_slice`, a compact 2600 px gatehouse encounter on the existing authoritative simulation: 4 waves = 10 mercenary spawns, 4 prisoners, 3 loot containers, no hazards, no boss.
+- **Full details and limits:** [PHASE_11_REPORT.md](PHASE_11_REPORT.md).
 
 ---
 

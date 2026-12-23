@@ -360,6 +360,10 @@ func _enemy_tint(enemy_id: String) -> Color:
 			return Color("f08a4a")
 		"bandit_archer":
 			return Color("cfe08a")
+		"merc_halberdier":
+			return Color("a9c6ee")
+		"merc_crossbowman":
+			return Color("f0c27a")
 	return Color("e2b85b")
 
 
@@ -382,8 +386,10 @@ func _draw_enemy_overlay(st: Dictionary, c: Combatant, x: float, bar_y: float, g
 	var w := 46.0
 	if enemy_id == "bandit_brute":
 		w = 64.0
-	elif enemy_id == "bandit_commander":
+	elif enemy_id == "bandit_commander" or enemy_id == "merc_halberdier":
 		w = 58.0
+	elif enemy_id == "merc_crossbowman":
+		w = 50.0
 	var bx := x - w * 0.5
 	var ratio := clampf(c.stats.hp / maxf(1.0, c.stats.max_hp()), 0.0, 1.0)
 	draw_rect(Rect2(bx - 1.0, bar_y - 1.0, w + 2.0, 6.0), Color(0.03, 0.05, 0.09, 0.85))
@@ -515,6 +521,9 @@ func _draw_tiled(tex: Texture2D, tile: int, factor: float, cam_x: float, left: f
 
 
 func _draw_full() -> void:
+	if _is_fortress():
+		_draw_full_fortress()
+		return
 	_ensure_m1()
 	var cam_x := 320.0
 	var zoom := 1.0
@@ -602,6 +611,471 @@ func _draw_m1_fires(left: float, right: float) -> void:
 			draw_rect(Rect2(fx - 2.0 * sz + 1.0, fy - 6.0 * sz, 1.0, 4.0 * sz), Color("ffe58a"))
 
 
+# ---------------------------------------------------------------------------
+# Mission 2: Blackthorn Fortress backdrop (procedural, data-driven by zone)
+# ---------------------------------------------------------------------------
+
+const F_WALL := Color("1a2231")
+const F_WALL_LIT := Color("38465e")
+const F_WALL_DARK := Color("0d121c")
+
+
+func _is_fortress() -> bool:
+	if arena == null:
+		return false
+	if str(arena.mission.get("environmentTheme", "")) == "blackthorn_fortress":
+		return true
+	return str(arena.encounter.get("theme", "")) == "blackthorn_fortress"
+
+
+func _draw_full_fortress() -> void:
+	var gy := float(arena.ground_y)
+	var cam_x := 320.0
+	var zoom := 1.0
+	if arena.camera != null:
+		cam_x = arena.camera.get_screen_center_position().x
+		zoom = arena.camera.zoom_level
+	var half_w := 320.0 / maxf(0.5, zoom) + 12.0
+	var left := cam_x - half_w
+	var right := cam_x + half_w
+	var span := right - left
+	# Night sky, stars, moon and ridges.
+	draw_rect(Rect2(left, -40.0, span, 420.0), Color("070c15"))
+	draw_rect(Rect2(left, 120.0, span, 120.0), Color("0c1524"))
+	draw_rect(Rect2(left, 220.0, span, 110.0), Color("142031"))
+	var world_w := maxf(1.0, float(arena.mission_width))
+	for i in range(110):
+		var sx := float(_h(i, 301) % int(world_w))
+		if sx < left - 4.0 or sx > right + 4.0:
+			continue
+		var sy := float(_h(i, 311) % 200)
+		var tw := 0.4 + 0.35 * sin(time * 1.5 + float(i) * 2.1)
+		var star_sz := 2.0 if i % 4 == 0 else 1.0
+		draw_rect(Rect2(sx, sy, star_sz, star_sz), Color(SKY_STARS_COLOR, tw * (1.0 - sy / 230.0)))
+	var moon_x := 360.0 + cam_x * 0.06
+	if moon_x > left - 40.0 and moon_x < right + 40.0:
+		draw_circle(Vector2(moon_x, 54.0), 30.0, Color(0.72, 0.8, 0.95, 0.05))
+		draw_circle(Vector2(moon_x, 54.0), 17.0, Color("d8dcec"))
+		draw_circle(Vector2(moon_x - 5.0, 50.0), 4.0, Color("bfc5da"))
+		draw_circle(Vector2(moon_x + 6.0, 59.0), 2.5, Color("c6cbe0"))
+	_draw_fortress_ridges(cam_x, left, right)
+	# Section landmarks and wall backdrops.
+	for zone in arena.encounter.get("sections", []):
+		if not (zone is Dictionary):
+			continue
+		var zx0 := float(zone.get("x0", 0.0))
+		var zx1 := float(zone.get("x1", 0.0))
+		if zx1 < left - 40.0 or zx0 > right + 40.0:
+			continue
+		_draw_fortress_zone(str(zone.get("id", "")), zx0, zx1, gy, maxf(zx0, left - 24.0), minf(zx1, right + 24.0))
+	# Stone floor.
+	draw_rect(Rect2(left, gy, span, 64.0), Color("121722"))
+	draw_rect(Rect2(left, gy, span, 2.0), Color("3d4860"))
+	draw_rect(Rect2(left, gy + 2.0, span, 3.0), Color("0c1019"))
+	var jx := floorf(left / 28.0) * 28.0
+	while jx < right + 28.0:
+		draw_rect(Rect2(jx, gy + 6.0, 1.0, 30.0), Color("0b0f17"))
+		if _h(int(jx), 331) % 3 == 0:
+			draw_rect(Rect2(jx + 4.0, gy + 12.0, 18.0, 1.0), Color("19202e"))
+		jx += 28.0
+	# Terrain solids (barricades, stone blocks, the undercroft deck and stairs).
+	TerrainView.draw_all(self, arena.terrain, gy, time, Rect2(left, 0.0, span, 360.0))
+	_draw_hazards(left, right)
+	_draw_full_world_objects(left, right)
+	_draw_phase4_overlays()
+
+
+func _draw_fortress_ridges(cam_x: float, left: float, right: float) -> void:
+	var shift := (0.22 - 1.0) * cam_x
+	var x := floorf((left + shift) / 16.0) * 16.0 - shift
+	while x < right + 16.0:
+		var i := int(floorf(x / 16.0))
+		var h := 52.0 + float(_h(i, 211) % 46)
+		draw_colored_polygon(PackedVector2Array([Vector2(x, 320.0), Vector2(x + 8.0, 268.0 - h), Vector2(x + 16.0, 320.0)]), Color("0b1322"))
+		x += 16.0
+	shift = (0.4 - 1.0) * cam_x
+	x = floorf((left + shift) / 32.0) * 32.0 - shift
+	while x < right + 32.0:
+		var j := int(floorf(x / 32.0))
+		var h2 := 40.0 + float(_h(j, 223) % 40)
+		draw_colored_polygon(PackedVector2Array([Vector2(x, 320.0), Vector2(x + 16.0, 282.0 - h2), Vector2(x + 32.0, 320.0)]), Color("0e1828"))
+		x += 32.0
+	draw_rect(Rect2(left, 286.0, right - left, 40.0), Color(0.04, 0.07, 0.12, 0.55))
+
+
+## Crenellated stone wall from x0 to x1 with its top walk at `top`.
+func _f_wall(x0: float, x1: float, top: float, gy: float) -> void:
+	if x1 <= x0:
+		return
+	draw_rect(Rect2(x0, top, x1 - x0, gy - top), F_WALL)
+	draw_rect(Rect2(x0, top, x1 - x0, 3.0), F_WALL_LIT)
+	var mx := floorf(x0 / 16.0) * 16.0
+	while mx < x1:
+		if int(floorf(mx / 16.0)) % 2 == 0:
+			draw_rect(Rect2(mx, top - 8.0, 10.0, 8.0), F_WALL)
+			draw_rect(Rect2(mx, top - 8.0, 10.0, 2.0), F_WALL_LIT)
+		mx += 16.0
+	var course_y := top + 26.0
+	var row := 0
+	while course_y < gy - 6.0:
+		draw_rect(Rect2(x0, course_y, x1 - x0, 1.0), F_WALL_DARK)
+		var bx := floorf(x0 / 34.0) * 34.0 + (17.0 if row % 2 == 1 else 0.0)
+		while bx < x1:
+			if bx > x0:
+				draw_rect(Rect2(bx, course_y + 1.0, 1.0, 14.0), F_WALL_DARK)
+			bx += 34.0
+		course_y += 15.0
+		row += 1
+
+
+func _f_tower(cx: float, half_w: float, top: float, gy: float, brazier: bool = false) -> void:
+	draw_rect(Rect2(cx - half_w, top, half_w * 2.0, gy - top), F_WALL)
+	draw_rect(Rect2(cx - half_w, top, 2.0, gy - top), F_WALL_DARK)
+	draw_rect(Rect2(cx + half_w - 2.0, top, 2.0, gy - top), F_WALL_DARK)
+	draw_rect(Rect2(cx - half_w - 4.0, top - 10.0, half_w * 2.0 + 8.0, 10.0), F_WALL)
+	draw_rect(Rect2(cx - half_w - 4.0, top - 10.0, half_w * 2.0 + 8.0, 2.0), F_WALL_LIT)
+	var mx := cx - half_w
+	while mx < cx + half_w:
+		draw_rect(Rect2(mx, top - 18.0, 8.0, 8.0), F_WALL)
+		draw_rect(Rect2(mx, top - 18.0, 8.0, 2.0), F_WALL_LIT)
+		mx += 14.0
+	for i in range(3):
+		var cy := top + 26.0 + float(i) * 36.0
+		if cy < gy - 20.0:
+			draw_rect(Rect2(cx - 2.0, cy, 4.0, 16.0), Color("05070c"))
+	draw_rect(Rect2(cx - 1.0, top - 36.0, 2.0, 18.0), F_WALL_DARK)
+	draw_colored_polygon(PackedVector2Array([Vector2(cx + 1.0, top - 36.0), Vector2(cx + 16.0, top - 31.0), Vector2(cx + 1.0, top - 26.0)]), Color("8c2f2a"))
+	if brazier:
+		_f_brazier(cx, top - 10.0, 0.7)
+
+
+func _f_brazier(x: float, y: float, s: float = 1.0) -> void:
+	var flick := 0.5 + 0.5 * sin(time * 9.0 + x * 0.37)
+	draw_circle(Vector2(x, y - 8.0 * s), 26.0 * s + 5.0 * flick, Color(1.0, 0.5, 0.2, 0.07))
+	draw_rect(Rect2(x - 5.0 * s, y - 4.0 * s, 10.0 * s, 4.0 * s), Color("2b313c"))
+	draw_rect(Rect2(x - 7.0 * s, y - 6.0 * s, 14.0 * s, 3.0 * s), Color("4a5466"))
+	if not VfxKit.draw(self, "flame_brazier", Vector2(x, y - 3.0 * s), time + x * 0.11, {}):
+		draw_rect(Rect2(x - 3.0 * s, y - 16.0 * s - flick * 2.0, 6.0 * s, 10.0 * s), Color("e2661c"))
+		draw_rect(Rect2(x - 2.0 * s, y - 21.0 * s - flick * 3.0, 4.0 * s, 9.0 * s), Color("ffab35"))
+
+
+func _f_torch(x: float, y: float, tint: Color = Color(1.0, 0.62, 0.3)) -> void:
+	var flick := 0.5 + 0.5 * sin(time * 10.0 + x * 0.31)
+	draw_circle(Vector2(x, y), 30.0 + 5.0 * flick, Color(tint.r, tint.g, tint.b, 0.07))
+	draw_rect(Rect2(x - 2.0, y - 1.0, 4.0, 9.0), Color("2b313c"))
+	draw_rect(Rect2(x - 2.0, y - 10.0 - flick * 2.0, 4.0, 9.0), Color(tint.r, tint.g * 0.8, tint.b * 0.6, 0.95))
+	draw_rect(Rect2(x - 1.0, y - 7.0 - flick * 3.0, 2.0, 5.0), Color(1.0, 0.9, 0.6, 0.9))
+
+
+func _f_banner(x: float, top: float, length: float, col: Color, trim: Color) -> void:
+	draw_rect(Rect2(x - 1.0, top - 4.0, 2.0, length + 12.0), Color("2b313c"))
+	draw_rect(Rect2(x - 11.0, top + 2.0, 22.0, length), col)
+	draw_rect(Rect2(x - 11.0, top + 2.0, 22.0, 3.0), trim)
+	draw_colored_polygon(PackedVector2Array([Vector2(x - 11.0, top + 2.0 + length), Vector2(x, top + length + 10.0), Vector2(x + 11.0, top + 2.0 + length)]), col)
+	UiKit.draw_pixel_diamond(self, Vector2(x, top + 6.0 + length * 0.5), trim, 3)
+
+
+func _f_gate_door(cx: float, top: float, half_w: float, gy: float, col: Color = Color("2e3a50")) -> void:
+	draw_rect(Rect2(cx - half_w - 6.0, top - 6.0, half_w * 2.0 + 12.0, gy - top + 6.0), col)
+	draw_rect(Rect2(cx - half_w - 6.0, top - 6.0, half_w * 2.0 + 12.0, 3.0), Color("5a6a86"))
+	draw_rect(Rect2(cx - half_w, top, half_w * 2.0, gy - top), Color("06090f"))
+	var n := maxi(3, int(round(half_w * 2.0 / 9.0)))
+	for i in range(1, n):
+		draw_rect(Rect2(cx - half_w + half_w * 2.0 * float(i) / float(n) - 1.0, top, 2.0, gy - top), Color("5a667e"))
+	for k in range(1, 4):
+		draw_rect(Rect2(cx - half_w, top + (gy - top) * float(k) / 4.0, half_w * 2.0, 2.0), Color("5a667e"))
+
+
+func _f_gatehouse(cx: float, gy: float) -> void:
+	_f_tower(cx - 250.0, 42.0, 92.0, gy, true)
+	_f_tower(cx + 250.0, 42.0, 92.0, gy, true)
+	draw_rect(Rect2(cx - 170.0, 110.0, 340.0, gy - 110.0), F_WALL)
+	draw_rect(Rect2(cx - 170.0, 110.0, 340.0, 3.0), F_WALL_LIT)
+	draw_rect(Rect2(cx - 176.0, 100.0, 352.0, 10.0), F_WALL)
+	var mx := cx - 176.0
+	while mx < cx + 176.0:
+		draw_rect(Rect2(mx, 92.0, 10.0, 8.0), F_WALL)
+		draw_rect(Rect2(mx, 92.0, 10.0, 2.0), F_WALL_LIT)
+		mx += 16.0
+	_f_gate_door(cx, 156.0, 46.0, gy)
+	_f_banner(cx - 112.0, 128.0, 58.0, Color("7c2a26"), Color("c9a24a"))
+	_f_banner(cx + 112.0, 128.0, 58.0, Color("7c2a26"), Color("c9a24a"))
+	_f_brazier(cx - 60.0, gy, 1.0)
+	_f_brazier(cx + 60.0, gy, 1.0)
+
+
+func _f_pine(x: float, base_y: float, height: float, col: Color, lit: Color) -> void:
+	draw_rect(Rect2(x - 2.0, base_y - height * 0.18, 4.0, height * 0.18 + 2.0), Color("0c0f14"))
+	for i in range(4):
+		var t := float(i) / 4.0
+		var y0 := base_y - height + height * 0.66 * t
+		var half := 4.0 + (height * 0.24) * t
+		draw_colored_polygon(PackedVector2Array([Vector2(x, y0), Vector2(x + half, y0 + height * 0.34), Vector2(x - half, y0 + height * 0.34)]), col)
+		draw_line(Vector2(x, y0), Vector2(x + half, y0 + height * 0.34), lit, 1.0)
+
+
+## Distant Blackthorn keep on the skyline at the end of the approach road.
+func _f_keep_skyline(bx: float, gy: float) -> void:
+	var col := Color("0f1826")
+	for t in [[0.0, 14.0, 190.0], [30.0, 20.0, 166.0], [62.0, 14.0, 198.0], [86.0, 12.0, 176.0]]:
+		var tx := bx + float(t[0])
+		var hw := float(t[1])
+		var top := float(t[2])
+		draw_rect(Rect2(tx - hw, top, hw * 2.0, gy - top), col)
+		draw_rect(Rect2(tx - hw - 3.0, top - 7.0, hw * 2.0 + 6.0, 7.0), col)
+		var mx := tx - hw
+		while mx < tx + hw:
+			draw_rect(Rect2(mx, top - 13.0, 6.0, 6.0), col)
+			mx += 11.0
+		for k in range(2):
+			draw_rect(Rect2(tx - 2.0, top + 22.0 + float(k) * 34.0, 4.0, 9.0), Color(1.0, 0.7, 0.38, 0.45 + 0.15 * sin(time * 2.0 + float(k) + tx)))
+	draw_rect(Rect2(bx - 14.0, 248.0, 128.0, gy - 248.0), col)
+
+
+func _f_cell_window(cx: float, y: float, w: float, h: float) -> void:
+	draw_rect(Rect2(cx - w * 0.5 - 2.0, y - 2.0, w + 4.0, h + 4.0), Color("2c3442"))
+	draw_rect(Rect2(cx - w * 0.5, y, w, h), Color("05070c"))
+	for i in range(1, 4):
+		draw_rect(Rect2(cx - w * 0.5 + w * float(i) / 4.0 - 1.0, y, 2.0, h), Color("566176"))
+	draw_rect(Rect2(cx - w * 0.5, y + h * 0.5, w, 2.0), Color("566176"))
+
+
+func _f_dummy(x: float, gy: float) -> void:
+	draw_rect(Rect2(x - 2.0, gy - 34.0, 4.0, 34.0), Color("3a2a1e"))
+	draw_rect(Rect2(x - 20.0, gy - 30.0, 40.0, 3.0), Color("3a2a1e"))
+	draw_rect(Rect2(x - 8.0, gy - 48.0, 16.0, 20.0), Color("8a744a"))
+	draw_rect(Rect2(x - 5.0, gy - 44.0, 10.0, 2.0), Color("5c4c2e"))
+	draw_rect(Rect2(x - 6.0, gy - 58.0, 12.0, 10.0), Color("b09a66"))
+	draw_rect(Rect2(x - 4.0, gy - 55.0, 8.0, 2.0), Color("7a2a22"))
+
+
+func _f_siege_tower(cx: float, gy: float) -> void:
+	var wood := Color("2a2018")
+	var lit := Color("5a422c")
+	var top := 88.0
+	draw_rect(Rect2(cx - 26.0, top, 5.0, gy - top), wood)
+	draw_rect(Rect2(cx + 21.0, top, 5.0, gy - top), wood)
+	draw_line(Vector2(cx - 24.0, top + 14.0), Vector2(cx + 24.0, gy - 30.0), wood, 3.0)
+	draw_line(Vector2(cx + 24.0, top + 14.0), Vector2(cx - 24.0, gy - 30.0), wood, 3.0)
+	draw_rect(Rect2(cx - 34.0, top - 12.0, 68.0, 14.0), wood)
+	draw_rect(Rect2(cx - 34.0, top - 12.0, 68.0, 2.0), lit)
+	draw_rect(Rect2(cx - 38.0, top - 40.0, 76.0, 28.0), Color("3a2e22"))
+	draw_rect(Rect2(cx - 38.0, top - 40.0, 76.0, 3.0), lit)
+	for i in range(3):
+		draw_rect(Rect2(cx - 26.0 + float(i) * 22.0, top - 34.0, 8.0, 16.0), Color("05070c"))
+	draw_rect(Rect2(cx - 30.0, top + 26.0, 14.0, 18.0), Color("6a2a24"))
+	draw_rect(Rect2(cx - 30.0, top + 26.0, 14.0, 2.0), Color("c9a24a"))
+
+
+func _f_overhang(x0: float, x1: float, y0: float, y1: float) -> void:
+	if x1 <= x0:
+		return
+	draw_rect(Rect2(x0 - 6.0, y0, x1 - x0 + 12.0, y1 - y0), Color("1c2536"))
+	draw_rect(Rect2(x0 - 6.0, y0, x1 - x0 + 12.0, 3.0), Color("3a4863"))
+	draw_rect(Rect2(x0 - 6.0, y1 - 3.0, x1 - x0 + 12.0, 3.0), Color("080b12"))
+	var hx := x0 + 16.0
+	while hx < x1 - 10.0:
+		draw_rect(Rect2(hx, y0 + 8.0, 12.0, 6.0), Color("04060a"))
+		draw_rect(Rect2(hx, y1 - 9.0, 16.0, 4.0), Color("04060a"))
+		hx += 36.0
+
+
+func _f_stairs(x0: float, x1: float, top: float, gy: float) -> void:
+	var steps := maxi(3, int(round((gy - top) / 8.0)))
+	var sw := (x1 - x0) / float(steps)
+	for i in steps:
+		var step_h := (gy - top) / float(steps)
+		var sy := gy - float(i + 1) * step_h
+		draw_rect(Rect2(x0 + sw * float(i), sy, sw + 1.0, step_h * float(i + 1)), Color("161d2b"))
+		draw_rect(Rect2(x0 + sw * float(i), sy, sw + 1.0, 2.0), Color("3a4863"))
+	draw_rect(Rect2(x1 - 4.0, top - 14.0, 4.0, 14.0), Color("242e42"))
+
+
+func _draw_fortress_zone(id: String, zx0: float, zx1: float, gy: float, a: float, b: float) -> void:
+	if b <= a:
+		return
+	match id:
+		"fortress_road":
+			var i := 0
+			var px := floorf((zx0 - 40.0) / 86.0) * 86.0
+			while px < zx1:
+				var ph := 190.0 + float(_h(i, 401) % 70)
+				if px + 60.0 >= a and px - 60.0 <= b:
+					_f_pine(px, gy, ph, Color("0a1620"), Color("16303a"))
+				px += 86.0 + float(_h(i, 409) % 40)
+				i += 1
+			_f_keep_skyline(zx1 - 30.0, gy)
+		"outer_gate":
+			_f_wall(a, b, 150.0, gy)
+			_f_gatehouse(1120.0, gy)
+			_f_banner(880.0, 168.0, 44.0, Color("7c2a26"), Color("c9a24a"))
+			_f_banner(1880.0, 168.0, 44.0, Color("7c2a26"), Color("c9a24a"))
+			_f_brazier(1620.0, gy, 1.0)
+		"arrow_run":
+			_f_wall(a, b, 138.0, gy)
+			for hz in arena.hazard_states:
+				if str(hz.get("sectionId", "")) == "arrow_run":
+					_f_siege_tower(float(hz["x0"]) - 30.0, gy)
+					_f_siege_tower(float(hz["x1"]) + 30.0, gy)
+			_f_brazier(2320.0, gy, 1.0)
+		"training_yard":
+			_f_wall(a, b, 154.0, gy)
+			_f_banner(3420.0, 172.0, 46.0, Color("7c2a26"), Color("c9a24a"))
+			_f_banner(4500.0, 172.0, 46.0, Color("7c2a26"), Color("c9a24a"))
+			_f_dummy(3520.0, gy)
+			_f_dummy(3880.0, gy)
+			_f_dummy(4300.0, gy)
+			_f_dummy(4660.0, gy)
+			_f_brazier(3720.0, gy, 1.0)
+			_f_brazier(4440.0, gy, 1.0)
+		"prison_steps":
+			_f_wall(a, b, 146.0, gy)
+			_f_stairs(4940.0, 5060.0, 250.0, gy)
+			_f_stairs(5060.0, 5180.0, 250.0, gy)
+			_f_gate_door(5400.0, 214.0, 26.0, gy)
+			_f_cell_window(5060.0, 190.0, 26.0, 30.0)
+			_f_cell_window(5760.0, 190.0, 26.0, 30.0)
+			_f_cell_window(5960.0, 190.0, 26.0, 30.0)
+			_f_banner(5340.0, 164.0, 40.0, Color("7c2a26"), Color("c9a24a"))
+			_f_banner(5460.0, 164.0, 40.0, Color("7c2a26"), Color("c9a24a"))
+			_f_brazier(4860.0, gy, 1.0)
+			_f_brazier(6040.0, gy, 1.0)
+		"undercroft":
+			draw_rect(Rect2(a, 0.0, b - a, 132.0), Color("080c14"))
+			draw_rect(Rect2(a, 126.0, b - a, 8.0), Color("1b2436"))
+			draw_rect(Rect2(a, 134.0, b - a, gy - 134.0), Color("0e1420"))
+			var axp := floorf(zx0 / 170.0) * 170.0 + 85.0
+			while axp < zx1:
+				if axp >= a - 40.0 and axp <= b + 40.0:
+					draw_rect(Rect2(axp - 26.0, 134.0, 52.0, gy - 134.0), Color("070a10"))
+					draw_arc(Vector2(axp, 160.0), 26.0, PI, TAU, 16, Color("2a3650"), 3.0)
+					draw_rect(Rect2(axp - 30.0, 150.0, 4.0, gy - 150.0), Color("1d2740"))
+					if axp >= a - 10.0 and axp <= b + 10.0:
+						_f_torch(axp, 214.0, Color(0.55, 0.7, 1.0))
+				axp += 170.0
+		"siege_yard":
+			_f_wall(a, b, 146.0, gy)
+			for hz in arena.hazard_states:
+				if str(hz.get("sectionId", "")) == "siege_yard":
+					_f_siege_tower(float(hz["x0"]) - 30.0, gy)
+					_f_siege_tower(float(hz["x1"]) + 30.0, gy)
+			_f_banner(7520.0, 164.0, 44.0, Color("7c2a26"), Color("c9a24a"))
+			_f_banner(8440.0, 164.0, 44.0, Color("7c2a26"), Color("c9a24a"))
+			_f_brazier(8380.0, gy, 1.0)
+			_f_brazier(8720.0, gy, 1.0)
+		"prison_block":
+			_f_wall(a, b, 144.0, gy)
+			for cx in [8960.0, 9220.0, 9540.0, 9860.0]:
+				_f_gate_door(cx, 208.0, 24.0, gy, Color("2a3448"))
+				_f_torch(cx + 92.0, 204.0)
+			_f_banner(9100.0, 162.0, 40.0, Color("7c2a26"), Color("c9a24a"))
+			_f_banner(9700.0, 162.0, 40.0, Color("7c2a26"), Color("c9a24a"))
+		"murder_holes":
+			_f_wall(a, b, 132.0, gy)
+			_f_overhang(maxf(a, 10040.0), minf(b, 10480.0), 196.0, 232.0)
+			_f_torch(maxf(a + 20.0, 10020.0), 180.0)
+			_f_torch(minf(b - 20.0, 10660.0), 180.0)
+		"inner_bailey":
+			_f_wall(a, b, 140.0, gy)
+			for cx in [10900.0, 11350.0, 11800.0]:
+				_f_gate_door(cx, 216.0, 22.0, gy, Color("2c384e"))
+			for bx in [10760.0, 11140.0, 11640.0, 11920.0]:
+				_f_banner(bx, 158.0, 44.0, Color("7c2a26"), Color("c9a24a"))
+			_f_brazier(10820.0, gy, 1.0)
+			_f_brazier(11480.0, gy, 1.0)
+		"war_council":
+			draw_rect(Rect2(a, 128.0, b - a, gy - 128.0), Color("232c3d"))
+			var mx := floorf(a / 16.0) * 16.0
+			while mx < b:
+				if int(floorf(mx / 16.0)) % 2 == 0:
+					draw_rect(Rect2(mx, 118.0, 10.0, 10.0), Color("232c3d"))
+					draw_rect(Rect2(mx, 118.0, 10.0, 2.0), F_WALL_LIT)
+				mx += 16.0
+			draw_rect(Rect2(a, 128.0, b - a, 3.0), F_WALL_LIT)
+			_f_gate_door(12250.0, 178.0, 44.0, gy, Color("3a4864"))
+			_f_banner(12160.0, 142.0, 66.0, Color("7c2a26"), Color("c9a24a"))
+			_f_banner(12340.0, 142.0, 66.0, Color("7c2a26"), Color("c9a24a"))
+			_f_brazier(12200.0, gy, 1.0)
+			_f_brazier(12300.0, gy, 1.0)
+		"kael_courtyard":
+			draw_rect(Rect2(a, 118.0, b - a, gy - 118.0), Color("0f1522"))
+			draw_rect(Rect2(a, 118.0, b - a, 3.0), Color("2c3a54"))
+			var kx := floorf(a / 16.0) * 16.0
+			while kx < b:
+				if int(floorf(kx / 16.0)) % 2 == 0:
+					draw_rect(Rect2(kx, 110.0, 10.0, 8.0), Color("0f1522"))
+				kx += 16.0
+			var gx := float((arena.encounter.get("boss", {}) as Dictionary).get("arenaX0", 12500.0))
+			_f_tower(gx, 18.0, 96.0, gy)
+			_f_tower(13560.0, 30.0, 84.0, gy, true)
+			var tx := float((arena.encounter.get("boss", {}) as Dictionary).get("throneX", 13160.0))
+			if tx >= a - 90.0 and tx <= b + 90.0:
+				draw_rect(Rect2(tx - 64.0, gy - 4.0, 128.0, 4.0), Color("5a1f1c"))
+				draw_rect(Rect2(tx - 54.0, gy - 10.0, 108.0, 6.0), Color("1f2839"))
+				draw_rect(Rect2(tx - 54.0, gy - 10.0, 108.0, 2.0), Color("44546f"))
+				draw_rect(Rect2(tx - 42.0, gy - 16.0, 84.0, 6.0), Color("27324a"))
+				draw_rect(Rect2(tx - 42.0, gy - 16.0, 84.0, 2.0), Color("52648a"))
+				draw_colored_polygon(PackedVector2Array([Vector2(tx - 16.0, gy - 16.0), Vector2(tx - 22.0, gy - 86.0), Vector2(tx - 12.0, gy - 76.0), Vector2(tx - 12.0, gy - 44.0), Vector2(tx + 12.0, gy - 44.0), Vector2(tx + 12.0, gy - 76.0), Vector2(tx + 22.0, gy - 86.0), Vector2(tx + 16.0, gy - 16.0)]), Color("2b3448"))
+				draw_rect(Rect2(tx - 12.0, gy - 44.0, 24.0, 28.0), Color("3a1a1c"))
+				draw_rect(Rect2(tx - 12.0, gy - 44.0, 24.0, 3.0), Color("c9a24a"))
+				draw_rect(Rect2(tx - 22.0, gy - 86.0, 44.0, 4.0), Color("52648a"))
+				_f_banner(tx - 78.0, 120.0, 70.0, Color("7c2a26"), Color("c9a24a"))
+				_f_banner(tx + 78.0, 120.0, 70.0, Color("7c2a26"), Color("c9a24a"))
+				_f_brazier(tx - 98.0, gy, 1.1)
+				_f_brazier(tx + 98.0, gy, 1.1)
+			_f_brazier(12820.0, gy, 1.0)
+			_f_brazier(13460.0, gy, 1.0)
+
+
+## Tower arrow-volley lanes: ground strip, boundary posts, warning band,
+## falling arrow streaks and the countdown / state label above the lane.
+func _draw_hazards(left: float, right: float) -> void:
+	if arena == null:
+		return
+	var gy := float(arena.ground_y)
+	for hz in arena.hazard_states:
+		var x0 := float(hz["x0"])
+		var x1 := float(hz["x1"])
+		if x1 < left - 40.0 or x0 > right + 40.0:
+			continue
+		var phase := str(hz["phase"])
+		var left_t := float(hz["left"])
+		var warn := float(hz["warning"])
+		var mid := (x0 + x1) * 0.5
+		if phase == "warning":
+			var pulse := 0.5 + 0.5 * sin(time * 16.0)
+			var prog := clampf(1.0 - left_t / maxf(0.05, warn), 0.0, 1.0)
+			draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(1.0, 0.62, 0.22, 0.22 + 0.22 * pulse))
+			draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(1.0, 0.42, 0.2, 0.3 + 0.35 * prog))
+			var ax := x0 + 18.0
+			while ax < x1 - 8.0:
+				var drop := fposmod(time * 150.0 + ax * 0.7, 110.0)
+				draw_line(Vector2(ax, 150.0 + drop), Vector2(ax, 158.0 + drop), Color(1.0, 0.75, 0.4, 0.35), 1.0)
+				ax += 46.0
+			for ex in [x0, x1]:
+				draw_line(Vector2(ex, gy - 20.0), Vector2(ex, gy), Color(1.0, 0.62, 0.28, 0.75 + 0.25 * pulse), 2.0)
+			UiKit.draw_text_centered(self, "ARROW VOLLEY  %.1f" % left_t, mid, 212.0, 8, Color(1.0, 0.72, 0.36), true, true, 0, Color(0.02, 0.03, 0.06, 0.9), Vector2(1, 1))
+		elif phase == "volley":
+			draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(1.0, 0.9, 0.62, 0.85))
+			for ex in [x0, x1]:
+				draw_line(Vector2(ex, gy - 20.0), Vector2(ex, gy), Color(1.0, 0.9, 0.62, 1.0), 2.0)
+			var ax2 := x0 + 6.0
+			var k := 0
+			while ax2 < x1 - 4.0:
+				var drop2 := fposmod(time * 900.0 + float(k) * 53.0, 190.0)
+				var ay := 90.0 + drop2
+				draw_line(Vector2(ax2, ay), Vector2(ax2 + 5.0, ay - 22.0), Color(1.0, 0.92, 0.68, 0.95), 2.0)
+				draw_line(Vector2(ax2, ay + 2.0), Vector2(ax2 - 3.0, ay + 8.0), Color(1.0, 0.8, 0.5, 0.8), 1.0)
+				ax2 += 14.0
+				k += 1
+			UiKit.draw_text_centered(self, "VOLLEY!", mid, 212.0, 8, Color(1.0, 0.95, 0.75), true, true, 0, Color(0.02, 0.03, 0.06, 0.9), Vector2(1, 1))
+		else:
+			draw_rect(Rect2(x0, gy - 1.0, x1 - x0, 4.0), Color(1.0, 0.78, 0.38, 0.14))
+			for ex in [x0, x1]:
+				draw_line(Vector2(ex, gy - 20.0), Vector2(ex, gy), Color(1.0, 0.78, 0.38, 0.5), 2.0)
+			UiKit.draw_text_centered(self, "ARROW LANE", mid, 212.0, 8, Color(1.0, 0.78, 0.38, 0.65), true, true, 0, Color(0.02, 0.03, 0.06, 0.7), Vector2(1, 1))
+
+
 func _draw_full_world_objects(left: float, right: float) -> void:
 	if arena == null:
 		return
@@ -609,6 +1083,8 @@ func _draw_full_world_objects(left: float, right: float) -> void:
 	# Closed gate while the boss arena is locked.
 	if bool(arena.get("arena_locked")):
 		var gx := float(_m1_scene.get("gateX", 13692.0))
+		if _is_fortress():
+			gx = float((arena.encounter.get("boss", {}) as Dictionary).get("arenaX0", 13680.0))
 		if gx > left - 30.0 and gx < right + 30.0:
 			draw_rect(Rect2(gx - 10.0, 96.0, 20.0, gy - 96.0), Color(0.03, 0.04, 0.06, 0.55))
 			for i in range(4):
@@ -842,6 +1318,12 @@ func _draw_boss_overlay(st: Dictionary, c: Combatant, x: float, gy: float) -> vo
 		"summon_allies":
 			draw_set_transform(Vector2(x, gy - 2.0), 0.0, Vector2(1.0, 0.36))
 			draw_arc(Vector2.ZERO, 70.0 + 60.0 * prog, 0.0, TAU, 32, Color(0.9, 0.35, 0.35, 0.5 + 0.3 * sin(time * 16.0)), 2.0)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"self_buff":
+			# Iron Defence (or any self ward): a steel-blue ring closes around the boss.
+			draw_set_transform(Vector2(x, gy - 2.0), 0.0, Vector2(1.0, 0.36))
+			draw_arc(Vector2.ZERO, 62.0, 0.0, TAU, 32, Color(0.55, 0.72, 1.0, 0.35 + 0.3 * sin(time * 14.0)), 2.0)
+			draw_arc(Vector2.ZERO, 62.0 * maxf(0.08, 1.0 - 0.6 * prog), 0.0, TAU, 32, Color(0.82, 0.92, 1.0, 0.9), 2.5)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		_:
 			# melee_arc: a red wedge showing the cleave reach.

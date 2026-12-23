@@ -1,0 +1,73 @@
+{
+  "enemy": "merc_halberdier",
+  "cell": 96,
+  "cellW": 96,
+  "cellH": 96,
+  "fps_default": 10,
+  "animations": [
+    {
+      "name": "idle",
+      "fps": 6,
+      "loop": true,
+      "frames": 4,
+      "strip_right": "strips/idle_right.png",
+      "strip_left": "strips/idle_left.png"
+    },
+    {
+      "name": "walk",
+      "fps": 11,
+      "loop": true,
+      "frames": 8,
+      "strip_right": "strips/walk_right.png",
+      "strip_left": "strips/walk_left.png"
+    },
+    {
+      "name": "alert",
+      "fps": 12,
+      "loop": false,
+      "frames": 4,
+      "strip_right": "strips/alert_right.png",
+      "strip_left": "strips/alert_left.png"
+    },
+    {
+      "name": "attack_slash",
+      "fps": 11,
+      "loop": false,
+      "frames": 9,
+      "strip_right": "strips/attack_slash_right.png",
+      "strip_left": "strips/attack_slash_left.png"
+    },
+    {
+      "name": "attack_throw",
+      "fps": 12,
+      "loop": false,
+      "frames": 9,
+      "strip_right": "strips/attack_throw_right.png",
+      "strip_left": "strips/attack_throw_left.png"
+    },
+    {
+      "name": "behavior_rally",
+      "fps": 8,
+      "loop": false,
+      "frames": 8,
+      "strip_right": "strips/behavior_rally_right.png",
+      "strip_left": "strips/behavior_rally_left.png"
+    },
+    {
+      "name": "hurt",
+      "fps": 12,
+      "loop": false,
+      "frames": 3,
+      "strip_right": "strips/hurt_right.png",
+      "strip_left": "strips/hurt_left.png"
+    },
+    {
+      "name": "die",
+      "fps": 10,
+      "loop": false,
+      "frames": 8,
+      "strip_right": "strips/die_right.png",
+      "strip_left": "strips/die_left.png"
+    }
+  ]
+}

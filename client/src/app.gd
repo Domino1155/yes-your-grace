@@ -267,6 +267,19 @@ func debug_command(cmd: String, args: Dictionary = {}) -> void:
 		"skipCutscene":
 			if _current_screen != null and is_instance_valid(_current_screen) and _current_screen.has_method("debug_skip"):
 				_current_screen.call("debug_skip")
+		"startMission":
+			# Browser verification helper: enter a solo mission with one hero,
+			# the same payload character select sends (skips the hero screen).
+			var hero_id := str(args.get("heroId", "archer"))
+			var mission_id := str(args.get("missionId", "mission_1_bandit_territory"))
+			_show_screen("mission", {
+				"mode": "solo",
+				"heroId": hero_id,
+				"heroName": str(args.get("heroName", "")),
+				"players": [],
+				"allowDuplicates": false,
+				"missionId": mission_id,
+			})
 		"openSettings":
 			_open_settings_overlay()
 		"closeSettings":

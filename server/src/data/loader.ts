@@ -588,9 +588,6 @@ function validateCrossReferences(data: GameData): string[] {
   if (!missionById.has(missions.startMissionId)) {
     issues.push(`missions.json: startMissionId "${missions.startMissionId}" does not exist.`);
   }
-  if (missionById.size !== 1) {
-    issues.push("missions.json: Phase 0 configures only Mission 1. Do not add unbuilt missions.");
-  }
   for (const mission of missions.missions) {
     const prefix = `missions.json: mission "${mission.id}"`;
     if (mission.nextMissionId !== null) {

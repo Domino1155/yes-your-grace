@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "0.3.0",
+  "dataVersion": "0.4.0",
   "factions": [
     {
       "id": "bandits",
@@ -12,6 +12,16 @@
         "bandit_brute",
         "bandit_commander",
         "rusk"
+      ]
+    },
+    {
+      "id": "mercenaries",
+      "name": "Mercenaries",
+      "description": "A paid professional army that holds Blackthorn Fortress for General Kael Vorn.",
+      "enemyIds": [
+        "merc_halberdier",
+        "merc_crossbowman",
+        "kael_vorn"
       ]
     }
   ],
@@ -500,7 +510,8 @@
             "rusk_reinforcements": 1
           },
           "enterVfx": "boss_enrage",
-          "enterSfx": "boss_enrage"
+          "enterSfx": "boss_enrage",
+          "enterToast": "RUSK IS ENRAGED!"
         }
       ],
       "boss": {
@@ -514,7 +525,8 @@
           "tauntSeconds": 1.7,
           "name": "RUSK, THE BANDIT CAPTAIN",
           "title": "WARLORD OF THE DREADMAW ROAD",
-          "cameraFocusSeconds": 1.5
+          "cameraFocusSeconds": 1.5,
+          "awaitToast": "THE BANDIT CAPTAIN AWAITS"
         },
         "death": {
           "durationSeconds": 3.8,
@@ -522,6 +534,334 @@
           "stopEnemySpawns": true,
           "clueTitle": "A CLUE IN THE ASHES",
           "clueLine": "\"The Ashen Crown pays in gold... Blackthorn Fortress holds your princess.\" - Rusk"
+        },
+        "arena": {
+          "lockCamera": true,
+          "halfWidth": 520
+        }
+      },
+      "behaviors": []
+    },
+    {
+      "id": "merc_halberdier",
+      "name": "Mercenary Halberdier",
+      "factionId": "mercenaries",
+      "tier": "regular",
+      "role": "Disciplined polearm infantry",
+      "description": "Holds the line with a long halberd thrust and a wide warning sweep. Heavier than a bandit, slower to fall.",
+      "sprite": {
+        "cellWidth": 96,
+        "cellHeight": 96,
+        "bodyWidth": 34,
+        "bodyHeight": 56,
+        "visualHeight": 74
+      },
+      "stats": {
+        "hp": 110,
+        "damage": 17,
+        "moveSpeed": 100,
+        "defense": 0.15,
+        "attackIntervalSeconds": 1.5,
+        "flinchResistance": 0.3
+      },
+      "ai": {
+        "profile": "heavy_melee",
+        "detectRange": 300,
+        "disengageRange": 560,
+        "preferredRange": 92,
+        "helpRadius": 380,
+        "provokedDisengageRange": 900,
+        "repositionCooldownSeconds": 1.0
+      },
+      "attacks": [
+        {
+          "id": "halberd_thrust",
+          "name": "Halberd Thrust",
+          "kind": "melee_arc",
+          "minPhase": 1,
+          "range": 112,
+          "arcDegrees": 70,
+          "baseDamage": 1,
+          "damageScale": 1.0,
+          "cooldownSeconds": 2.0,
+          "telegraphSeconds": 0.42,
+          "activeSeconds": 0.16,
+          "recoverySeconds": 0.45,
+          "knockback": 110,
+          "animation": "attack_slash",
+          "vfx": "enemy_slash"
+        },
+        {
+          "id": "halberd_sweep",
+          "name": "Halberd Sweep",
+          "kind": "aoe_self",
+          "minPhase": 1,
+          "triggerRange": 112,
+          "radius": 124,
+          "baseDamage": 4,
+          "damageScale": 1.0,
+          "cooldownSeconds": 6.5,
+          "telegraphSeconds": 0.7,
+          "activeSeconds": 0.2,
+          "recoverySeconds": 0.6,
+          "knockback": 150,
+          "animation": "attack_slash",
+          "vfx": "enemy_cleave"
+        }
+      ],
+      "behaviors": []
+    },
+    {
+      "id": "merc_crossbowman",
+      "name": "Mercenary Crossbowman",
+      "factionId": "mercenaries",
+      "tier": "regular",
+      "role": "Ranged heavy-bolt skirmisher",
+      "description": "Keeps his distance and fires a slow, heavy crossbow bolt that hits harder than a bandit arrow.",
+      "sprite": {
+        "cellWidth": 96,
+        "cellHeight": 96,
+        "bodyWidth": 26,
+        "bodyHeight": 52,
+        "visualHeight": 64
+      },
+      "stats": {
+        "hp": 60,
+        "damage": 12,
+        "moveSpeed": 100,
+        "defense": 0.0,
+        "attackIntervalSeconds": 2.6,
+        "flinchResistance": 0.0
+      },
+      "ai": {
+        "profile": "ranged_kiter",
+        "detectRange": 360,
+        "disengageRange": 580,
+        "preferredRange": 250,
+        "retreatRange": 150,
+        "retreatSpeedPercent": 10,
+        "helpRadius": 380,
+        "provokedDisengageRange": 900,
+        "repositionCooldownSeconds": 0.8
+      },
+      "attacks": [
+        {
+          "id": "crossbow_bolt",
+          "name": "Crossbow Bolt",
+          "kind": "projectile",
+          "minPhase": 1,
+          "range": 360.0,
+          "projectileSpeed": 560,
+          "projectileRadius": 5,
+          "originHeight": 44,
+          "baseDamage": 3,
+          "damageScale": 1.0,
+          "cooldownSeconds": 2.6,
+          "telegraphSeconds": 0.55,
+          "activeSeconds": 0.08,
+          "recoverySeconds": 0.4,
+          "knockback": 60,
+          "animation": "attack_bow",
+          "vfx": "enemy_arrow"
+        }
+      ],
+      "behaviors": []
+    },
+    {
+      "id": "kael_vorn",
+      "name": "General Kael Vorn, the Iron Warlord",
+      "factionId": "mercenaries",
+      "tier": "boss",
+      "role": "Mercenary general and Mission 2 boss",
+      "description": "A towering, disciplined commander in dark steel plate with a red cape and a horned helmet. He fights with an enormous executioner's sword: Executioner's Strike, Shield Breaker, Whirlwind, Commanding Shout for mercenary reinforcements and Iron Defence, which turns aside half of all damage for a short time. At half health he enters his Iron Warlord phase and attacks faster.",
+      "sprite": {
+        "cellWidth": 224,
+        "cellHeight": 192,
+        "bodyWidth": 92,
+        "bodyHeight": 122,
+        "visualHeight": 132,
+        "feetX": 112,
+        "feetY": 184
+      },
+      "stats": {
+        "hp": 2200,
+        "damage": 26,
+        "moveSpeed": 84,
+        "defense": 0.2,
+        "attackIntervalSeconds": 1.0,
+        "flinchResistance": 1.0
+      },
+      "poise": {
+        "maxPoise": 170,
+        "recoveryPerSecond": 9,
+        "poiseDamageScale": 1.0,
+        "breakSeconds": 2.2,
+        "breakImmunitySeconds": 9.0,
+        "hurtReactionDamage": 30
+      },
+      "ai": {
+        "profile": "boss",
+        "detectRange": 460,
+        "disengageRange": 900,
+        "preferredRange": 110,
+        "helpRadius": 0,
+        "provokedDisengageRange": 900,
+        "repositionCooldownSeconds": 0.8
+      },
+      "attacks": [
+        {
+          "id": "kael_executioners_strike",
+          "name": "Executioner's Strike",
+          "kind": "melee_arc",
+          "minPhase": 1,
+          "range": 150,
+          "arcDegrees": 90,
+          "baseDamage": 8,
+          "damageScale": 1.0,
+          "cooldownSeconds": 5.5,
+          "telegraphSeconds": 0.8,
+          "activeSeconds": 0.22,
+          "recoverySeconds": 0.65,
+          "knockback": 220,
+          "animation": "attack_cleave",
+          "vfx": "boss_cleave"
+        },
+        {
+          "id": "kael_shield_breaker",
+          "name": "Shield Breaker",
+          "kind": "aoe_self",
+          "minPhase": 1,
+          "triggerRange": 150,
+          "radius": 150,
+          "baseDamage": 4,
+          "damageScale": 1.0,
+          "cooldownSeconds": 8.0,
+          "telegraphSeconds": 0.55,
+          "activeSeconds": 0.2,
+          "recoverySeconds": 0.6,
+          "knockback": 260,
+          "animation": "attack_slam",
+          "vfx": "boss_ground_slam"
+        },
+        {
+          "id": "kael_whirlwind",
+          "name": "Whirlwind",
+          "kind": "aoe_self",
+          "minPhase": 1,
+          "triggerRange": 180,
+          "radius": 225,
+          "baseDamage": 2,
+          "damageScale": 1.0,
+          "cooldownSeconds": 12.0,
+          "telegraphSeconds": 0.7,
+          "activeSeconds": 0.3,
+          "recoverySeconds": 0.7,
+          "knockback": 240,
+          "animation": "attack_whirl",
+          "vfx": "boss_whirlwind"
+        },
+        {
+          "id": "kael_commanding_shout",
+          "name": "Commanding Shout",
+          "kind": "summon_allies",
+          "minPhase": 1,
+          "summons": [
+            {
+              "enemyId": "merc_halberdier",
+              "count": 1
+            },
+            {
+              "enemyId": "merc_crossbowman",
+              "count": 1
+            }
+          ],
+          "maxUses": 2,
+          "maxActiveAllies": 3,
+          "dealsDamage": false,
+          "baseDamage": 0,
+          "damageScale": 0.0,
+          "cooldownSeconds": 24.0,
+          "telegraphSeconds": 0.8,
+          "activeSeconds": 0.3,
+          "recoverySeconds": 0.5,
+          "knockback": 0,
+          "animation": "attack_summon",
+          "vfx": "boss_reinforcements"
+        },
+        {
+          "id": "kael_iron_defence",
+          "name": "Iron Defence",
+          "kind": "self_buff",
+          "minPhase": 1,
+          "durationSeconds": 6.0,
+          "buffModifiers": {
+            "damageReduction": 50
+          },
+          "dealsDamage": false,
+          "baseDamage": 0,
+          "damageScale": 0.0,
+          "cooldownSeconds": 18.0,
+          "telegraphSeconds": 0.6,
+          "activeSeconds": 0.25,
+          "recoverySeconds": 0.4,
+          "knockback": 0,
+          "animation": "attack_rage",
+          "vfx": "boss_berserker_rage"
+        }
+      ],
+      "phases": [
+        {
+          "id": "phase_1",
+          "name": "The Iron Warlord",
+          "hpAtOrBelowPercent": 100,
+          "attackGapSeconds": 0.95,
+          "moveSpeedPercent": 0,
+          "attackWeights": {
+            "kael_executioners_strike": 4,
+            "kael_shield_breaker": 3,
+            "kael_whirlwind": 2,
+            "kael_commanding_shout": 1,
+            "kael_iron_defence": 1
+          }
+        },
+        {
+          "id": "phase_2",
+          "name": "Iron Warlord",
+          "hpAtOrBelowPercent": 50,
+          "attackGapSeconds": 0.6,
+          "moveSpeedPercent": 12,
+          "attackWeights": {
+            "kael_executioners_strike": 4,
+            "kael_shield_breaker": 3,
+            "kael_whirlwind": 3,
+            "kael_commanding_shout": 1,
+            "kael_iron_defence": 3
+          },
+          "enterVfx": "boss_enrage",
+          "enterSfx": "boss_enrage",
+          "enterToast": "KAEL VORN: IRON WARLORD"
+        }
+      ],
+      "boss": {
+        "intro": {
+          "cinematicId": "kael_intro",
+          "durationSeconds": 5.4,
+          "invulnerable": true,
+          "bossBarDelaySeconds": 3.6,
+          "musicCue": "boss_kael",
+          "emergeSeconds": 1.7,
+          "tauntSeconds": 1.7,
+          "name": "GENERAL KAEL VORN",
+          "title": "THE IRON WARLORD",
+          "cameraFocusSeconds": 1.5,
+          "awaitToast": "GENERAL KAEL VORN AWAITS"
+        },
+        "death": {
+          "durationSeconds": 3.8,
+          "invulnerable": true,
+          "stopEnemySpawns": true,
+          "clueTitle": "A SEALED LETTER",
+          "clueLine": "\"The old man promised us a new world... Find the woman in the crypts. She commands the dead.\" - Kael Vorn"
         },
         "arena": {
           "lockCamera": true,

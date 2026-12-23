@@ -96,7 +96,7 @@ Data (`shared/data/enemies.json`, id `rusk`): HP 1,800, damage 24, move speed 88
 - **Phases:** `phase_1` (attack gap 0.9 s, weights Cleaver 4 / Slam 2 / Charge 3 / Flask 2 / Reinforcements 1) → `phase_2` at ≤ 50 % HP (gap 0.55 s, +15 % move speed, Berserker Rage and Whirlwind added, `boss_enrage` entry VFX/SFX hook).
 - **Damage reaction / stagger:** `hurt` animation on hits ≥ 26 damage; poise meter on the boss bar; poise break → `stagger` 2.4 s, then immunity 9 s.
 - **Intro:** `rusk_intro`, 5.4 s (camera focus 1.5 s, emerge 1.7 s, taunt 1.7 s), Rusk invulnerable during it, boss bar after 3.6 s, name "RUSK, THE BANDIT CAPTAIN", title "WARLORD OF THE DREADMAW ROAD"; any fresh key or click skips it and starts the fight.
-- **Death:** `die` animation 3.8 s, invulnerable, `stopEnemySpawns: true`, remaining adds cleared, `boss_defeated` event, `mission_1_victory` cue, clue "A CLUE IN THE ASHES" with Rusk's line pointing to Blackthorn Fortress (not playable), then Mission Success.
+- **Death:** `die` animation 3.8 s, invulnerable, `stopEnemySpawns: true`, remaining adds cleared, `boss_defeated` event, `mission_1_victory` cue, clue "A CLUE IN THE ASHES" with Rusk's line pointing to Blackthorn Fortress (now playable as Mission 2 — see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)), then Mission Success.
 
 ## 6. Mission Success and Next Mission Architecture
 
@@ -148,6 +148,8 @@ Note on `banditsDefeated` 77: 71 wave bandits + 6 adds from two Reinforcements (
 | Main menu | `tools/test_menu.gd` | 40 passed, 0 failed |
 | Real-client multiplayer (8 clients, 2 rooms, local server) | `tools/test_mp_client.gd` | 30 passed, 0 failed (one run failed the wave-1 spawn check under back-to-back load and passed on two repeats: 30 / 30) |
 | Full Mission 1 bot playthrough | `tools/playthrough_phase6.gd` | COMPLETE: YES (§7) |
+
+> **Updated by the Mission 2 content drop (2026-12-23, [PHASE_11_REPORT.md](PHASE_11_REPORT.md)):** Mission 1 `nextMissionId` is now `mission_2_blackthorn_fortress` (not `null`), so a finished Mission 1 shows NEXT MISSION and loads Mission 2; the coming-soon ending now belongs to Mission 2. `tools/test_phase6.gd` pinning was updated for two missions (309 passed, 101 failed — all in the known stale `mission_scene` group below). Mission 2 has its own suite, `tools/test_mission2.gd` (585 passed, 0 failed).
 
 `tools/test_phase6.gd` covers: data (12 sections, 18 waves, 72 spawns, 4 civilians, 14 containers, `nextMissionId` null, completion title, music cues, Rusk 7 attacks / phases / intro / death / poise, party scaling and boss damage 1.0), MissionProgression (next lookup, coming soon, vote: partial confirm, status echo, duplicate confirm, all confirm loads once, load guard, future mission path, reset), boss AI lab (each attack, telegraph → active → recover, phase 2, rage buff, whirlwind, summons and max uses, flask splash 105 px, charge wall-impact stagger, poise/stagger/immunity, hurt reaction), and the full mission scene: story card, waves 1–2, barrel break, civilian rescue + reward, camp, ambush, chest hold and pickups, cave/bridge/approach, terrain gates, boss intro timeline (5.4 s), fight, reinforcements, enrage, stagger, death, Mission Success overlay (text and buttons), NEXT MISSION → coming soon, coming-soon buttons, replay reset, cinematic skip path, future-mission navigation, duplicate NEXT ignored, PvP/party HP scaling.
 

@@ -330,10 +330,10 @@ func _all_weights() -> Dictionary:
 func _section_data() -> void:
 	section_name = "data"
 	var missions: Array = missions_data.get("missions", [])
-	_eq(missions.size(), 1, "missions.json: Mission 1 is the only configured mission (no fake missions)")
+	_eq(missions.size(), 2, "missions.json: Mission 1 + Mission 2 configured (no fake missions)")
 	var mission: Dictionary = missions[0] if missions.size() > 0 else {}
 	_eq(str(mission.get("id", "")), "mission_1_bandit_territory", "mission id")
-	_check(mission.get("nextMissionId") == null, "Mission 1 has no next mission (nextMissionId null)")
+	_eq(str(mission.get("nextMissionId", "")), "mission_2_blackthorn_fortress", "Mission 1 next mission is Mission 2 (nextMissionId)")
 	var est: Dictionary = mission.get("estimatedMinutes", {}) if mission.get("estimatedMinutes", {}) is Dictionary else {}
 	_eq(int(est.get("min", 0)), 15, "target duration min 15 minutes")
 	_eq(int(est.get("max", 0)), 20, "target duration max 20 minutes")
@@ -482,9 +482,11 @@ func _section_progression() -> void:
 	_check(MissionProgression.COMING_SOON_LINE.length() > 5, "coming-soon line text")
 	var mp := MissionProgression.new()
 	_check(mp.has_mission("mission_1_bandit_territory"), "manager loads missions from missions.json")
-	_eq(mp.order.size(), 1, "one configured mission")
-	_eq(mp.next_after("mission_1_bandit_territory"), "", "Mission 1 has no next mission")
-	_check(not mp.has_next_mission("mission_1_bandit_territory"), "has_next_mission false for Mission 1")
+	_eq(mp.order.size(), 2, "two configured missions")
+	_eq(mp.next_after("mission_1_bandit_territory"), "mission_2_blackthorn_fortress", "Mission 1 next mission is Mission 2")
+	_check(mp.has_next_mission("mission_1_bandit_territory"), "has_next_mission true for Mission 1")
+	_eq(mp.next_after("mission_2_blackthorn_fortress"), "", "Mission 2 has no next mission")
+	_check(not mp.has_next_mission("mission_2_blackthorn_fortress"), "has_next_mission false for Mission 2")
 	_eq(mp.next_after("mission_unknown"), "", "unknown mission has no next mission")
 	# completion records
 	MissionProgression.reset_completions()
@@ -540,10 +542,10 @@ func _section_progression() -> void:
 	_check(not bool(r1c.get("loadNext", false)), "earlier confirmer pressing again after the load does not load again")
 	_eq(mp.load_count, 1, "no duplicate next-mission load")
 
-	# --- Real Mission 1 data: no next mission -> coming soon, never loads ---
+	# --- Real Mission 2 data (last mission): no next mission -> coming soon, never loads ---
 	var mp2 := MissionProgression.new()
-	mp2.begin_confirm("mission_1_bandit_territory", [{"id": "p1", "name": "ANNA"}, {"id": "p2", "name": "BRAM"}])
-	_eq(mp2.next_mission_id, "", "Mission 1 vote: no next mission configured")
+	mp2.begin_confirm("mission_2_blackthorn_fortress", [{"id": "p1", "name": "ANNA"}, {"id": "p2", "name": "BRAM"}])
+	_eq(mp2.next_mission_id, "", "Mission 2 vote: no next mission configured")
 	var a1: Dictionary = mp2.confirm("p1", "ANNA")
 	_check(not bool(a1.get("allConfirmed", false)) and not bool(a1.get("comingSoon", false)), "1 of 2: not all confirmed yet, not coming soon yet")
 	_eq(mp2.confirmed_names(), ["ANNA"], "names list shows who confirmed")
@@ -559,6 +561,14 @@ func _section_progression() -> void:
 	var dbg2: Dictionary = mp2.to_debug()
 	_check(bool(dbg2.get("comingSoon", false)) and bool(dbg2.get("active", false)), "debug state: coming soon session active")
 	_eq(str(dbg2.get("comingSoonTitle", "")), "MORE MISSIONS COMING SOON", "debug state: coming-soon title")
+	# Mission 1 with real data: its next mission is Mission 2, so the vote loads it.
+	var mp4 := MissionProgression.new()
+	mp4.begin_confirm("mission_1_bandit_territory", [{"id": "p1", "name": "ANNA"}, {"id": "p2", "name": "BRAM"}])
+	_eq(mp4.next_mission_id, "mission_2_blackthorn_fortress", "Mission 1 vote: next mission id from data")
+	mp4.confirm("p1", "ANNA")
+	var m4: Dictionary = mp4.confirm("p2", "BRAM")
+	_check(bool(m4.get("loadNext", false)) and str(m4.get("loadMissionId", "")) == "mission_2_blackthorn_fortress", "Mission 1 vote: all confirmed loads Mission 2")
+	_eq(mp4.load_count, 1, "Mission 1 vote: one Mission 2 load")
 
 	# --- Server status applied on a client (multiplayer) ---
 	var mp3 := MissionProgression.new()

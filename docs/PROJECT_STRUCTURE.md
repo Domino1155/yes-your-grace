@@ -15,7 +15,7 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 ├── art_src/                          Editable art masters (Aseprite/LibreSprite). Never packed. (empty)
 ├── docs/
 │   ├── NARRATIVE_BIBLE.md            Authoritative story reference for the full campaign
-│   ├── GAME_DESIGN.md                Game rules, heroes, combat, enemies, Rusk boss, Mission 1
+│   ├── GAME_DESIGN.md                Game rules, heroes, combat, enemies, Rusk boss, Mission 1, Mission 2
 │   ├── NETWORK_PROTOCOL.md           Implemented protocol v1 (proof) and protocol v2 (multiplayer)
 │   ├── TECHNICAL_ARCHITECTURE.md     Client/server architecture, persistence, deployment, risks
 │   ├── ART_DIRECTION.md              Pixel-art style guide, boss scale, palette, asset pipeline
@@ -24,6 +24,7 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   ├── PHASE_0_REPORT.md             Phase 0 implemented, tested, outstanding, risks, decisions
 │   ├── PHASE_1_REPORT.md             Phase 1 implemented, tested, not tested, outstanding, decisions
 │   ├── PHASE_2_REPORT.md             Phase 2 combat framework: implemented, tested, not covered, decisions
+│   ├── PHASE_11_REPORT.md            Mission 2 Blackthorn Fortress: mission chain, enemies, hazards, boss, tests, limits
 │   ├── adr/                          Architecture decision records (reserved)
 │   └── evidence/                     Screenshots, browser results and automated check output
 │                                     (phase-0-*, phase-1-* and phase-2-*)
@@ -32,11 +33,11 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   ├── data/                         Implemented: canonical, validated game data
 │   │   ├── balance.json              Party, revive, caps, tick rates, interpolation
 │   │   ├── heroes.json               Five heroes and 10 abilities (dataVersion 0.2.0: Shield, Heal)
-│   │   ├── enemies.json              Bandit archetypes and Rusk boss configuration
+│   │   ├── enemies.json              Bandit and mercenary archetypes, Rusk and Kael Vorn boss configuration
 │   │   ├── buffs.json                Six temporary buffs
 │   │   ├── loot.json                 Containers and loot tables
 │   │   ├── civilians.json            Civilian rescue type and reward table
-│   │   ├── missions.json             Mission 1 configuration (only Mission 1)
+│   │   ├── missions.json             Mission 1 and Mission 2 configuration (Mission 1 → Mission 2 → null)
 │   │   └── training.json             Phase 2 combat arena: dummies, spawns and buff pedestals
 │   ├── protocol/                     Implemented: shared TypeScript network contracts
 │   │   ├── README.md
