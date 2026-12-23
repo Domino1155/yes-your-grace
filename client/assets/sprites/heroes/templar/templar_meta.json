@@ -1,0 +1,151 @@
+{
+  "hero": "templar",
+  "cell": 96,
+  "fps_default": 10,
+  "animations": [
+    {
+      "name": "idle",
+      "fps": 6,
+      "loop": true,
+      "frames": 4,
+      "strip_right": "strips/idle_right.png",
+      "strip_left": "strips/idle_left.png"
+    },
+    {
+      "name": "run",
+      "fps": 12,
+      "loop": true,
+      "frames": 8,
+      "strip_right": "strips/run_right.png",
+      "strip_left": "strips/run_left.png"
+    },
+    {
+      "name": "jump",
+      "fps": 12,
+      "loop": false,
+      "frames": 3,
+      "strip_right": "strips/jump_right.png",
+      "strip_left": "strips/jump_left.png"
+    },
+    {
+      "name": "fall",
+      "fps": 10,
+      "loop": true,
+      "frames": 3,
+      "strip_right": "strips/fall_right.png",
+      "strip_left": "strips/fall_left.png"
+    },
+    {
+      "name": "land",
+      "fps": 14,
+      "loop": false,
+      "frames": 2,
+      "strip_right": "strips/land_right.png",
+      "strip_left": "strips/land_left.png"
+    },
+    {
+      "name": "aim_up",
+      "fps": 6,
+      "loop": true,
+      "frames": 4,
+      "strip_right": "strips/aim_up_right.png",
+      "strip_left": "strips/aim_up_left.png"
+    },
+    {
+      "name": "attack_primary",
+      "fps": 14,
+      "loop": false,
+      "frames": 7,
+      "strip_right": "strips/attack_primary_right.png",
+      "strip_left": "strips/attack_primary_left.png"
+    },
+    {
+      "name": "attack_primary_up",
+      "fps": 14,
+      "loop": false,
+      "frames": 6,
+      "strip_right": "strips/attack_primary_up_right.png",
+      "strip_left": "strips/attack_primary_up_left.png"
+    },
+    {
+      "name": "ability_shield",
+      "fps": 16,
+      "loop": false,
+      "frames": 6,
+      "strip_right": "strips/ability_shield_right.png",
+      "strip_left": "strips/ability_shield_left.png"
+    },
+    {
+      "name": "hurt",
+      "fps": 12,
+      "loop": false,
+      "frames": 3,
+      "strip_right": "strips/hurt_right.png",
+      "strip_left": "strips/hurt_left.png"
+    },
+    {
+      "name": "knockdown",
+      "fps": 12,
+      "loop": false,
+      "frames": 3,
+      "strip_right": "strips/knockdown_right.png",
+      "strip_left": "strips/knockdown_left.png"
+    },
+    {
+      "name": "downed",
+      "fps": 4,
+      "loop": true,
+      "frames": 4,
+      "strip_right": "strips/downed_right.png",
+      "strip_left": "strips/downed_left.png"
+    },
+    {
+      "name": "revive",
+      "fps": 10,
+      "loop": false,
+      "frames": 6,
+      "strip_right": "strips/revive_right.png",
+      "strip_left": "strips/revive_left.png"
+    },
+    {
+      "name": "heal",
+      "fps": 8,
+      "loop": false,
+      "frames": 6,
+      "strip_right": "strips/heal_right.png",
+      "strip_left": "strips/heal_left.png"
+    },
+    {
+      "name": "victory",
+      "fps": 8,
+      "loop": true,
+      "frames": 4,
+      "strip_right": "strips/victory_right.png",
+      "strip_left": "strips/victory_left.png"
+    },
+    {
+      "name": "showcase",
+      "fps": 10,
+      "loop": true,
+      "frames": 19,
+      "strip_right": "strips/showcase_right.png",
+      "strip_left": "strips/showcase_left.png"
+    },
+    {
+      "name": "block",
+      "fps": 4,
+      "loop": true,
+      "frames": 2,
+      "strip_right": "strips/block_right.png",
+      "strip_left": "strips/block_left.png"
+    },
+    {
+      "name": "dash",
+      "fps": 20,
+      "loop": false,
+      "frames": 4,
+      "strip_right": "strips/dash_right.png",
+      "strip_left": "strips/dash_left.png"
+    }
+  ]
+}

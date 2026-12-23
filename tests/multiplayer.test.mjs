@@ -1,0 +1,557 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { loadGameData } from "../server/dist/server/src/data/loader.js";
+import { RoomManager } from "../server/dist/server/src/lobby/RoomManager.js";
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, parseServerMessageV2 } from "../server/dist/shared/protocol/v2.js";
+
+const repoRoot = fileURLToPath(new URL("..", import.meta.url));
+const data = loadGameData(path.join(repoRoot, "shared", "data"));
+
+function input(o = {}) {
+  return { type: "input", seq: 1, move: 0, aimX: 0, aimY: 300, jump: false, primary: false, ability: false, potion: false, interact: false, revive: false, ...o };
+}
+
+function setup() {
+  let now = 1_700_000_000_000;
+  const rm = new RoomManager(data, { now: () => now });
+  const connect = (name, resume) => {
+    const inbox = [];
+    const client = {
+      name,
+      inbox,
+      playerId: "",
+      resumeToken: "",
+      send(message) {
+        rm.handleMessage(client.playerId, message);
+      },
+      close() {
+        rm.handleDisconnect(client.playerId);
+      },
+      clear() {
+        inbox.length = 0;
+      },
+      of(type) {
+        return inbox.filter((m) => m.type === type);
+      },
+      events() {
+        return inbox.filter((m) => m.type === "snapshot").flatMap((m) => m.events);
+      },
+      last(type) {
+        const list = inbox.filter((m) => m.type === type);
+        return list[list.length - 1];
+      },
+    };
+    const helloMessage = { type: "hello", protocol: 2, name, client: "test" };
+    if (resume) helloMessage.resume = resume;
+    const result = rm.handleHello(`conn_${name}_${Math.random()}`, { send: (m) => inbox.push(m) }, helloMessage);
+    client.playerId = result.playerId;
+    client.resumeToken = result.resumeToken;
+    client.helloResult = result;
+    return client;
+  };
+  return {
+    rm,
+    connect,
+    advance(ms) {
+      // Like the real 10 ms server loop: the clock moves in small slices.
+      let left = ms;
+      while (left > 0) {
+        const step = Math.min(left, 100);
+        now += step;
+        left -= step;
+        rm.tick(now);
+      }
+    },
+    now: () => now,
+  };
+}
+
+function startParty(env, names = ["Ann", "Bob"]) {
+  const host = env.connect(names[0]);
+  host.send({ type: "room.create" });
+  const code = host.last("room.state").room.code;
+  const guests = names.slice(1).map((name) => {
+    const c = env.connect(name);
+    c.send({ type: "room.join", code });
+    return c;
+  });
+  return { host, guests, code, all: [host, ...guests] };
+}
+
+function readyAll(all) {
+  for (const c of all) c.send({ type: "lobby.ready", ready: true });
+}
+
+test("room creation issues a unique code, makes the creator host and sends room.state", () => {
+  const env = setup();
+  const a = env.connect("Ann");
+  a.clear();
+  a.send({ type: "room.create" });
+  const state = a.last("room.state");
+  assert.ok(state, "creator receives room.state");
+  assert.equal(parseServerMessageV2(state).ok, true);
+  assert.equal(state.room.state, "lobby");
+  assert.equal(state.room.code.length, ROOM_CODE_LENGTH);
+  for (const ch of state.room.code) assert.ok(ROOM_CODE_ALPHABET.includes(ch), `code char ${ch}`);
+  assert.equal(state.room.hostId, a.playerId);
+  assert.equal(state.room.maxPlayers, 4);
+  assert.equal(state.room.missionId, "mission_1_bandit_territory");
+  assert.deepEqual(state.room.players, [{ id: a.playerId, name: "Ann", heroId: "archer", ready: false, connected: true, isHost: true, slot: 0 }]);
+  // Creating a second room gives a different code; being in a room blocks creating another.
+  const b = env.connect("Bob");
+  b.send({ type: "room.create" });
+  assert.notEqual(b.last("room.state").room.code, state.room.code);
+  a.clear();
+  a.send({ type: "room.create" });
+  assert.equal(a.last("error").code, "already_in_room");
+});
+
+test("joining validates codes and capacity; heroes are unique; ready flags and hero changes work", () => {
+  const env = setup();
+  const host = env.connect("Ann");
+  host.send({ type: "room.create" });
+  const code = host.last("room.state").room.code;
+
+  const bad = env.connect("Bad");
+  bad.clear();
+  bad.send({ type: "room.join", code: "ZZZZZZ" });
+  assert.equal(bad.last("error").code, "room_not_found");
+
+  const guests = ["Bob", "Cid", "Dee"].map((name) => env.connect(name));
+  guests.forEach((g, i) => g.send({ type: "room.join", code }));
+  const full = host.last("room.state");
+  assert.equal(full.room.players.length, 4, "host sees three room.state updates after each join");
+  assert.deepEqual(full.room.players.map((p) => p.heroId), ["archer", "templar", "berserker", "healer"]);
+  assert.deepEqual(full.room.players.map((p) => p.slot), [0, 1, 2, 3]);
+  assert.deepEqual(full.room.players.map((p) => p.isHost), [true, false, false, false]);
+
+  // Fifth player: room full, graceful error.
+  const fifth = env.connect("Eve");
+  fifth.clear();
+  fifth.send({ type: "room.join", code });
+  assert.equal(fifth.last("error").code, "room_full");
+  assert.ok(fifth.last("error").message.includes("full"));
+
+  // Hero selection: taken hero is refused, invalid hero is refused, free hero works and resets ready.
+  const bob = guests[0];
+  bob.send({ type: "lobby.ready", ready: true });
+  bob.clear();
+  bob.send({ type: "lobby.selectHero", heroId: "archer" });
+  assert.equal(bob.last("error").code, "hero_taken");
+  bob.send({ type: "lobby.selectHero", heroId: "wizard" });
+  assert.equal(bob.last("error").code, "invalid_hero");
+  bob.clear();
+  bob.send({ type: "lobby.selectHero", heroId: "mage" });
+  assert.equal(bob.last("error"), undefined);
+  const afterPick = bob.last("room.state");
+  assert.equal(afterPick.room.players[1].heroId, "mage");
+  assert.equal(afterPick.room.players[1].ready, false, "changing hero clears the ready flag");
+  // Host can change hero too (templar was freed when Bob switched to mage).
+  host.clear();
+  host.send({ type: "lobby.selectHero", heroId: "healer" });
+  assert.equal(host.last("error").code, "hero_taken", "the host cannot take a hero another player holds");
+  host.clear();
+  host.send({ type: "lobby.selectHero", heroId: "templar" });
+  assert.equal(host.last("room.state").room.players[0].heroId, "templar");
+
+  // Ready flags broadcast to everyone.
+  const guest = guests[1];
+  guest.send({ type: "lobby.ready", ready: true });
+  host.clear();
+  guest.clear();
+  host.send({ type: "lobby.ready", ready: true });
+  assert.deepEqual(host.last("room.state").room.players.map((p) => p.ready), [true, false, true, false]);
+  assert.equal(guest.last("room.state").room.players[0].ready, true);
+
+  // Lobby actions from a player without a room fail cleanly.
+  fifth.clear();
+  fifth.send({ type: "lobby.ready", ready: true });
+  assert.equal(fifth.last("error").code, "not_in_room");
+  fifth.send({ type: "lobby.start" });
+  assert.equal(fifth.last("error").code, "not_in_room");
+  // Inputs outside a mission are ignored.
+  fifth.clear();
+  fifth.send(input());
+  assert.ok(!fifth.inbox.some((m) => m.type === "snapshot" || m.type === "error"));
+});
+
+test("only the host can start, only when everyone is ready; mission.start and 20 Hz snapshots reach all players", () => {
+  const env = setup();
+  const { host, guests, all } = startParty(env, ["Ann", "Bob", "Cid"]);
+  const [bob, cid] = guests;
+  bob.send({ type: "lobby.start" });
+  assert.equal(bob.last("error").code, "not_host");
+  host.send({ type: "lobby.start" });
+  assert.equal(host.last("error").code, "not_ready");
+  readyAll(all.slice(0, 2));
+  host.send({ type: "lobby.start" });
+  assert.equal(host.last("error").code, "not_ready", "all players must be ready, including the third");
+  readyAll(all);
+  for (const c of all) c.clear();
+  host.send({ type: "lobby.start" });
+  for (const c of all) {
+    const start = c.last("mission.start");
+    assert.ok(start, `${c.name} receives mission.start`);
+    assert.equal(parseServerMessageV2(start).ok, true);
+    assert.equal(start.encounterId, "m1_bandit_territory", "online rooms run the full default Mission 1 encounter");
+    assert.equal(start.missionId, "mission_1_bandit_territory");
+    assert.equal(start.width, 14800);
+    assert.equal(start.groundY, 320);
+    assert.equal(start.heroSpawnX, 96);
+    assert.equal(start.tickRate, 30);
+    assert.equal(start.snapshotRate, 20);
+    assert.equal(start.interpolationDelayMs, 100);
+    assert.equal(start.reviveHoldSeconds, 10);
+    assert.equal(start.reviveHpPercent, 35);
+    assert.equal(start.potionReviveHpPercent, 35);
+    assert.equal(start.potionHealPercent, 40);
+    assert.equal(start.maxPotions, 3);
+    assert.equal(start.reviveRange, 100);
+    assert.deepEqual(start.players.map((p) => [p.name, p.heroId]), [["Ann", "archer"], ["Bob", "templar"], ["Cid", "berserker"]]);
+    assert.deepEqual(start.players.map((p) => p.x), [96, 142, 188]);
+    assert.equal(start.seed, host.last("mission.start").seed);
+    assert.equal(c.of("room.state").pop().room.state, "active");
+  }
+  cid.send({ type: "lobby.ready", ready: true });
+  assert.equal(cid.last("error").code, "mission_running");
+  bob.send({ type: "lobby.selectHero", heroId: "mage" });
+  assert.equal(bob.last("error").code, "mission_running");
+
+  // Inputs from Ann move her hero; every player sees the same authoritative position.
+  for (const c of all) c.clear();
+  host.send(input({ seq: 1, move: 1, aimX: 400, aimY: 300 }));
+  env.advance(500);
+  for (const c of all) {
+    const snaps = c.of("snapshot");
+    assert.ok(snaps.length >= 8 && snaps.length <= 12, `${c.name} got ~10 snapshots in 0.5 s, got ${snaps.length}`);
+    const last = snaps[snaps.length - 1];
+    assert.equal(parseServerMessageV2(last).ok, true);
+    assert.equal(last.you.playerId, c.playerId);
+    assert.equal(last.you.ackSeq, c === host ? 1 : 0, "the server acknowledges the input sequence of each player");
+    const ann = last.players.find((p) => p.name === "Ann");
+    assert.ok(Math.abs(ann.x - (96 + 250 * 0.5)) < 3, `Ann moved ~125 px in 0.5 s, x=${ann.x}`);
+    assert.equal(ann.facing, 1);
+    assert.equal(ann.anim, "run");
+    assert.equal(last.players.length, 3);
+    assert.equal(last.snapshots === undefined, true);
+  }
+  // Bob moves too, in the opposite direction; both heroes are visible to everyone.
+  for (const c of all) c.clear();
+  bob.send(input({ seq: 1, move: -1, aimX: 0, aimY: 300 }));
+  env.advance(200);
+  const seenByCid = cid.of("snapshot").pop();
+  const bobSeen = seenByCid.players.find((p) => p.name === "Bob");
+  const annSeen = seenByCid.players.find((p) => p.name === "Ann");
+  assert.ok(bobSeen.x < 142);
+  assert.equal(bobSeen.facing, -1);
+  assert.ok(Math.abs(annSeen.x - (96 + 125 + 250 * 0.2)) < 4, "Ann kept walking with her held input");
+  // Snapshot sequence numbers are monotonic.
+  const seqs = cid.of("snapshot").map((s) => s.snapshotSeq);
+  assert.ok(seqs.every((v, i) => i === 0 || v > seqs[i - 1]));
+});
+
+test("disconnect in lobby: connection flag, host migration, grace expiry and session cleanup", () => {
+  const env = setup();
+  const { host, guests, code } = startParty(env, ["Ann", "Bob"]);
+  const bob = guests[0];
+  host.clear();
+  bob.clear();
+  host.close();
+  const state = bob.last("room.state");
+  assert.equal(state.room.players[0].connected, false);
+  assert.equal(state.room.players[1].isHost, true, "host migrated to the remaining connected player");
+  assert.equal(state.room.hostId, bob.playerId);
+  // Before grace expiry the room is kept and the session can resume with the same id.
+  env.advance(60_000);
+  assert.ok(env.rm.rooms.has(code));
+  host.clear();
+  const resumed = env.connect("Ann", host.resumeToken);
+  assert.equal(resumed.helloResult.resumed, true);
+  assert.equal(resumed.playerId, host.playerId);
+  const resumedState = resumed.last("room.state");
+  assert.equal(resumedState.room.players.find((p) => p.id === host.playerId).connected, true);
+  assert.equal(resumedState.room.hostId, bob.playerId, "host does not jump back after a reconnect");
+  // Resume with an unknown token creates a fresh session instead of failing.
+  const stranger = env.connect("Stray", "deadbeefdeadbeefdeadbeef");
+  assert.equal(stranger.helloResult.resumed, false);
+  assert.notEqual(stranger.playerId, host.playerId);
+
+  // Disconnect again and let the lobby grace (120 s) expire: player removed, session deleted.
+  resumed.close();
+  env.advance(119_000);
+  assert.equal(env.rm.rooms.get(code).players.length, 2);
+  env.advance(2_000);
+  assert.equal(env.rm.rooms.get(code).players.length, 1);
+  assert.equal(env.rm.sessions.has(host.playerId), false);
+  // A late resume after expiry starts a fresh session that is not in the room.
+  const late = env.connect("Ann", host.resumeToken);
+  assert.equal(late.helloResult.resumed, false);
+  assert.equal(late.helloResult.roomCode, null);
+  // Bob leaves: empty room is deleted.
+  bob.send({ type: "room.leave" });
+  assert.equal(bob.last("room.closed").reason, "left");
+  assert.equal(env.rm.rooms.has(code), false);
+  bob.close();
+  assert.equal(env.rm.sessions.has(bob.playerId), false);
+});
+
+test("disconnect during a mission: hero deactivates, reconnect resumes, grace expiry removes the player", () => {
+  const env = setup();
+  const { host, guests, code, all } = startParty(env, ["Ann", "Bob"]);
+  const bob = guests[0];
+  readyAll(all);
+  host.send({ type: "lobby.start" });
+  env.advance(200);
+  for (const c of all) c.clear();
+  bob.close();
+  env.advance(150);
+  const state = host.last("room.state");
+  assert.equal(state.room.players[1].connected, false);
+  const snap = host.of("snapshot").pop();
+  const bobSnap = snap.players.find((p) => p.name === "Bob");
+  assert.equal(bobSnap.connected, false, "snapshot flags the disconnected hero");
+  assert.ok(host.events().some((e) => e.type === "player_disconnected" && e.playerId === bob.playerId));
+  assert.equal(host.last("mission.result"), undefined, "the mission keeps running with the remaining player");
+
+  // Bob reconnects inside the 45 s mission grace: same player id, fresh mission.start and snapshots.
+  env.advance(5_000);
+  bob.clear();
+  const resumed = env.connect("Bob", bob.resumeToken);
+  assert.equal(resumed.helloResult.resumed, true);
+  assert.equal(resumed.playerId, bob.playerId);
+  const resumeInbox = env.rm.sessions.get(bob.playerId).transport;
+  void resumeInbox;
+  bob.inbox = resumed.inbox;
+  assert.equal(resumed.last("room.state").room.state, "active");
+  const restarted = resumed.last("mission.start");
+  assert.ok(restarted, "reconnecting player gets mission.start again");
+  assert.equal(restarted.players.length, 2);
+  env.advance(200);
+  const snapAfter = resumed.of("snapshot").pop();
+  assert.ok(snapAfter, "snapshots resume for the reconnected player");
+  assert.equal(snapAfter.you.playerId, bob.playerId);
+  assert.equal(snapAfter.players.find((p) => p.name === "Bob").connected, true);
+  assert.ok(snapAfter.events.length >= 0);
+
+  // Leave during the mission: hero removed, the other player keeps playing.
+  resumed.send(input({ seq: 1, move: 1, aimX: 300, aimY: 300 }));
+  env.advance(300);
+  resumed.send({ type: "room.leave" });
+  assert.equal(resumed.last("room.closed").reason, "left");
+  host.clear();
+  env.advance(150);
+  const after = host.of("snapshot").pop();
+  assert.deepEqual(after.players.map((p) => p.name), ["Ann"]);
+  assert.ok(host.events().some((e) => e.type === "player_left" && e.playerId === bob.playerId));
+  assert.equal(env.rm.rooms.get(code).players.length, 1);
+  resumed.close();
+  assert.equal(env.rm.sessions.has(bob.playerId), false, "a session is cleaned up when the player disconnects outside a room");
+});
+
+test("host disconnect during a mission migrates the host; grace expiry removes the hero", () => {
+  const env = setup();
+  const { host, guests, code, all } = startParty(env, ["Ann", "Bob", "Cid"]);
+  const [bob, cid] = guests;
+  readyAll(all);
+  host.send({ type: "lobby.start" });
+  env.advance(200);
+  bob.clear();
+  cid.clear();
+  host.close();
+  const state = cid.last("room.state");
+  assert.equal(state.room.hostId, bob.playerId, "earliest joined connected player becomes host");
+  env.advance(44_000);
+  assert.equal(env.rm.rooms.get(code).players.length, 3, "host hero is held for the reconnect grace");
+  env.advance(2_000);
+  assert.equal(env.rm.rooms.get(code).players.length, 2, "host removed after the 45 s mission grace");
+  env.advance(100);
+  const snap = bob.of("snapshot").pop();
+  assert.deepEqual(snap.players.map((p) => p.name), ["Bob", "Cid"]);
+  assert.ok(bob.events().some((e) => e.type === "player_left" && e.playerId === host.playerId));
+  assert.equal(env.rm.sessions.has(host.playerId), false);
+});
+
+test("mission failure broadcasts mission.result with stats; any connected player can retry", () => {
+  const env = setup();
+  const { host, guests, all } = startParty(env, ["Ann", "Bob"]);
+  const bob = guests[0];
+  readyAll(all);
+  for (const c of all) c.clear();
+  host.send({ type: "lobby.start" });
+  const room = env.rm.rooms.values().next().value;
+  // Knock both heroes down inside the authoritative simulation (an enemy wipe in real play).
+  for (const p of room.sim.players.values()) p.c.takeDamage(null, { baseDamage: 999, damageType: "true" }, { source_id: "test" });
+  env.advance(100);
+  for (const c of all) {
+    const result = c.last("mission.result");
+    assert.ok(result, `${c.name} receives mission.result`);
+    assert.equal(parseServerMessageV2(result).ok, true);
+    assert.equal(result.result, "failed");
+    assert.equal(result.reason, "all_players_downed");
+    assert.equal(result.stats.downs, 2);
+    assert.equal(typeof result.stats.durationSeconds, "number");
+    assert.equal(c.last("room.state").room.state, "results");
+  }
+  // Retry from a non-host player starts a fresh mission for everyone.
+  const oldSim = room.sim;
+  for (const c of all) c.clear();
+  bob.send({ type: "mission.retry" });
+  for (const c of all) {
+    const restart = c.last("mission.start");
+    assert.ok(restart, `${c.name} gets a new mission.start after retry`);
+    assert.equal(restart.players.length, 2);
+    assert.equal(c.last("room.state").room.state, "active");
+  }
+  const restartedRoom = env.rm.rooms.values().next().value;
+  assert.notEqual(restartedRoom.sim, oldSim, "retry builds a new simulation");
+  assert.equal(restartedRoom.sim.state, "active");
+  assert.equal(restartedRoom.sim.tick, 0);
+  // A stale input packet from the previous mission stream (high seq, sent just before the
+  // client processed mission.start) must not poison the new stream: the first input of the
+  // new stream (seq 1) is always accepted and restarts ackSeq.
+  const beforeX = restartedRoom.sim.players.get(host.playerId).c.position.x;
+  const bobX = restartedRoom.sim.players.get(bob.playerId).c.position.x;
+  host.send(input({ seq: 4541, move: 1, aimX: 500, aimY: 300 }));
+  bob.send(input({ seq: 4542, move: 1, aimX: 500, aimY: 300 }));
+  env.advance(100);
+  assert.equal(restartedRoom.sim.players.get(host.playerId).c.position.x, beforeX, "stale seq is ignored");
+  assert.equal(restartedRoom.sim.players.get(bob.playerId).c.position.x, bobX, "stale seq is ignored for Bob too");
+  host.send(input({ seq: 1, move: 1, aimX: 500, aimY: 300 }));
+  bob.send(input({ seq: 2, move: 1, aimX: 500, aimY: 300 }));
+  env.advance(300);
+  assert.ok(restartedRoom.sim.players.get(host.playerId).c.position.x > beforeX + 20, "the new input stream (seq 1) moves the hero");
+  assert.ok(restartedRoom.sim.players.get(bob.playerId).c.position.x > bobX + 20, "a new stream whose first packet is seq 2 is accepted too");
+  const hostSnap = host.of("snapshot").pop();
+  assert.ok(hostSnap.you.ackSeq >= 1 && hostSnap.you.ackSeq < 100, "ackSeq restarts with the new stream");
+  bob.clear();
+  bob.send({ type: "mission.retry" });
+  assert.equal(bob.last("error").code, "mission_running");
+});
+
+test("mission success needs all waves cleared and all civilians rescued", () => {
+  const env = setup();
+  const { host, guests, all } = startParty(env, ["Ann", "Bob"]);
+  readyAll(all);
+  for (const c of all) c.clear();
+  host.send({ type: "lobby.start" });
+  const room = env.rm.rooms.values().next().value;
+  const sim = room.sim;
+  // Clear the waves and rescue every civilian inside the authoritative state, then let the sim tick.
+  for (const w of sim.waves) {
+    w.spawned = true;
+    w.cleared = true;
+  }
+  for (const rec of sim.civilians.civilians) {
+    rec.state = "rescued";
+    rec.phase = "rewarded";
+  }
+  env.advance(100);
+  for (const c of all) {
+    const result = c.last("mission.result");
+    assert.ok(result, `${c.name} receives mission.result`);
+    assert.equal(result.result, "success");
+    assert.equal(result.reason, "all_waves_cleared_and_civilians_rescued");
+    assert.equal(result.stats.civiliansRescued, 4);
+    assert.equal(c.last("room.state").room.state, "results");
+  }
+  assert.equal(guests[0].last("mission.result").result, "success");
+  // Leaving the results screen returns to nothing; the room closes when the last player leaves.
+  host.send({ type: "mission.leave" });
+  guests[0].send({ type: "mission.leave" });
+  assert.equal(env.rm.rooms.size, 0);
+  assert.equal(guests[0].last("room.closed").reason, "left");
+});
+
+test("boss arrival cutscene: the fight waits for every connected player, then resumes", () => {
+  const env = setup();
+  const { host, guests, all } = startParty(env, ["Ann", "Bob"]);
+  readyAll(all);
+  for (const c of all) c.clear();
+  host.send({ type: "lobby.start" });
+  env.advance(120);
+  const room = env.rm.rooms.values().next().value;
+  const sim = room.sim;
+  assert.equal(sim.bossIntroHold, null, "no hold before the boss arrives");
+  // Walk both heroes to the boss trigger and let the boss wave spawn.
+  for (const id of sim.playerOrder) sim.players.get(id).c.position.x = 13700;
+  env.advance(200);
+  const rusk = sim.enemies.find((st) => st.enemyId === "rusk");
+  assert.ok(rusk, "Rusk spawns at the boss trigger");
+  assert.ok(sim.bossIntroHold, "the arrival cutscene holds the fight");
+  const held = host.last("snapshot");
+  assert.equal(parseServerMessageV2(held).ok, true, "snapshot with bossIntro still validates");
+  assert.equal(held.mission.bossIntro.active, true);
+  assert.equal(held.mission.bossIntro.enemyId, rusk.id);
+  assert.ok(held.mission.bossIntro.secondsLeft > 0, "the hold counts down");
+  assert.equal(host.events().some((ev) => ev.type === "boss_intro_started" && ev.enemyId === rusk.id), true, "clients see boss_intro_started");
+  // During the hold the whole fight is frozen: the boss and the other bandits stay put
+  // and the hold clock counts down while mission time keeps moving.
+  const before = sim.enemies.map((st) => ({ id: st.id, x: st.c.position.x, state: st.state, casts: st.casts }));
+  const t0 = sim.time;
+  env.advance(1000);
+  assert.equal(sim.bossIntroHold !== null, true, "still held while nobody confirmed");
+  assert.ok(sim.time > t0, "mission time advances during the hold");
+  const after = sim.enemies.map((st) => ({ id: st.id, x: st.c.position.x, state: st.state, casts: st.casts }));
+  assert.deepEqual(after, before, "no enemy moves or attacks during the hold");
+  assert.ok(host.last("snapshot").mission.bossIntro.secondsLeft < held.mission.bossIntro.secondsLeft);
+  // One confirm is not enough: the fight waits for the second player.
+  host.send({ type: "mission.boss_cutscene" });
+  env.advance(150);
+  assert.ok(sim.bossIntroHold, "one confirm keeps the hold for the other player");
+  assert.equal(guests[0].last("snapshot").mission.bossIntro.active, true);
+  guests[0].send({ type: "mission.boss_cutscene" });
+  env.advance(150);
+  assert.equal(sim.bossIntroHold, null, "every player confirmed: the hold ends");
+  for (const c of all) {
+    assert.equal(c.last("snapshot").mission.bossIntro.active, false);
+    assert.equal(c.events().some((ev) => ev.type === "boss_intro_finished" && ev.reason === "confirmed"), true, `${c.name} sees the hold end`);
+  }
+  // The fight is live again: the bandits start to move.
+  env.advance(800);
+  const moved = sim.enemies.some((st) => Math.abs(st.c.position.x - before.find((b) => b.id === st.id).x) > 0.5);
+  assert.equal(moved, true, "enemies act again after the hold");
+  // A repeated confirm without a hold is harmless.
+  host.send({ type: "mission.boss_cutscene" });
+  env.advance(50);
+  assert.equal(sim.bossIntroHold, null);
+});
+
+test("boss arrival cutscene: the hold ends on its own after boss.cutscene.holdSeconds", () => {
+  const env = setup();
+  const { host, guests, all } = startParty(env, ["Ann", "Bob"]);
+  readyAll(all);
+  for (const c of all) c.clear();
+  host.send({ type: "lobby.start" });
+  env.advance(120);
+  const room = env.rm.rooms.values().next().value;
+  const sim = room.sim;
+  for (const id of sim.playerOrder) sim.players.get(id).c.position.x = 13700;
+  env.advance(200);
+  assert.ok(sim.bossIntroHold, "the boss arrival holds the fight");
+  assert.equal(sim.bossIntroHold.total, 45, "hold time comes from encounters.json boss.cutscene.holdSeconds");
+  // Only one player confirms; the other never answers (for example a stalled client).
+  host.send({ type: "mission.boss_cutscene" });
+  env.advance(43000);
+  assert.ok(sim.bossIntroHold, "still held before holdSeconds runs out");
+  env.advance(3000);
+  assert.equal(sim.bossIntroHold, null, "the hold ends by itself at holdSeconds");
+  assert.equal(guests[0].events().some((ev) => ev.type === "boss_intro_finished" && ev.reason === "timeout"), true);
+});
+
+test("room codes are unique and the server stats reflect rooms and missions", () => {
+  const env = setup();
+  const codes = new Set();
+  for (let i = 0; i < 12; i += 1) {
+    const c = env.connect(`P${i}`);
+    c.send({ type: "room.create" });
+    codes.add(c.last("room.state").room.code);
+  }
+  assert.equal(codes.size, 12);
+  const stats = env.rm.stats();
+  assert.equal(stats.rooms, 12);
+  assert.equal(stats.lobbyRooms, 12);
+  assert.equal(stats.playersInRooms, 12);
+  assert.equal(stats.sessions, 12);
+});

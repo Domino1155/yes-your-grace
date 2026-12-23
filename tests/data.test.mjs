@@ -1,0 +1,251 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { dataSummary, loadGameData } from "../server/dist/server/src/data/loader.js";
+
+const repoRoot = fileURLToPath(new URL("..", import.meta.url));
+const data = loadGameData(path.join(repoRoot, "shared", "data"));
+const summary = dataSummary(data);
+
+test("canonical data loads and matches the baseline counts", () => {
+  assert.equal(summary.heroes, 5);
+  assert.equal(summary.abilities, 10);
+  assert.equal(summary.enemyArchetypes, 5);
+  assert.equal(summary.buffs, 6);
+  assert.equal(summary.lootContainers, 4);
+  assert.equal(summary.lootTables, 4);
+  assert.equal(summary.civilianTypes, 1);
+  assert.equal(summary.missions, 1);
+  assert.equal(summary.missionEnemySpawns, 72);
+  assert.equal(summary.missionCivilians, 4);
+  assert.ok(Math.abs(summary.missionTargetMinutes - 1075 / 60) < 1e-9);
+  assert.equal(summary.trainingDummies, 2);
+  assert.equal(summary.trainingSpawns, 4);
+  assert.equal(summary.buffPedestals, 6);
+});
+
+test("boss arrival cutscene: Rusk's intro video is configured and shipped", () => {
+  const enc = data.encounters.encounters.find((e) => e.id === "m1_bandit_territory");
+  const cut = enc?.boss?.cutscene;
+  assert.ok(cut, "encounters.json boss.cutscene exists");
+  assert.equal(cut.id, "mission_1_boss_rusk");
+  assert.equal(cut.video, "res://assets/video/mission_1_boss_rusk.ogv");
+  assert.equal(cut.skippable, true);
+  assert.ok(cut.durationSeconds > 0, "the cutscene has a length");
+  assert.ok(cut.holdSeconds >= cut.durationSeconds, "the online hold outlasts the video");
+  const bossVideo = readFileSync(path.join(repoRoot, "client", "assets", "video", "mission_1_boss_rusk.ogv"));
+  assert.equal(bossVideo.subarray(0, 4).toString("ascii"), "OggS", "boss cutscene is an Ogg Theora file");
+  assert.ok(bossVideo.length > 500 * 1024, "boss cutscene video is not a stub");
+  // The boss arrival video is separate from the mission intro video.
+  const missions = JSON.parse(readFileSync(path.join(repoRoot, "shared", "data", "missions.json"), "utf8"));
+  const intro = missions.missions[0].cutscene;
+  assert.equal(intro.video, "res://assets/video/mission_1_intro.ogv");
+  assert.notEqual(intro.video, cut.video);
+});
+
+test("boss defeat cutscene: Rusk's last words video is configured and shipped", () => {
+  const enc = data.encounters.encounters.find((e) => e.id === "m1_bandit_territory");
+  const defeat = enc?.boss?.defeatCutscene;
+  assert.ok(defeat, "encounters.json boss.defeatCutscene exists");
+  assert.equal(defeat.id, "mission_1_boss_defeat");
+  assert.equal(defeat.video, "res://assets/video/mission_1_boss_defeat.ogv");
+  assert.equal(defeat.skippable, true);
+  assert.ok(defeat.durationSeconds > 0, "the defeat cutscene has a length");
+  // The defeat video is separate from the arrival and mission intro videos.
+  assert.notEqual(defeat.video, enc.boss.cutscene.video);
+  const video = readFileSync(path.join(repoRoot, "client", "assets", "video", "mission_1_boss_defeat.ogv"));
+  assert.equal(video.subarray(0, 4).toString("ascii"), "OggS", "defeat cutscene is an Ogg Theora file");
+  assert.ok(video.length > 500 * 1024, "defeat cutscene video is not a stub");
+});
+
+test("only Mission 1 is configured and it follows the Narrative Bible", () => {
+  assert.equal(data.missions.missions.length, 1);
+  const mission = data.missions.missions[0];
+  assert.ok(mission);
+  assert.equal(mission.id, "mission_1_bandit_territory");
+  assert.equal(mission.nextMissionId, null);
+  assert.equal(mission.sections.length, 12);
+  assert.equal(mission.sections[0]?.id, "mission_intro");
+  assert.equal(mission.sections[0]?.kind, "intro");
+  assert.deepEqual(
+    mission.sections.map((s) => s.id),
+    [
+      "mission_intro", "forest_trail", "forest_paths", "first_captive", "outer_camp", "mixed_groups",
+      "loot_cache", "cave_hidden_path", "wooden_bridge", "fortress_approach", "bandit_captain", "rusk_hall",
+    ],
+  );
+  assert.equal(mission.boss.enemyId, "rusk");
+  assert.equal(mission.boss.sectionId, "rusk_hall");
+  assert.equal(mission.boss.introCinematicId, "rusk_intro");
+  assert.equal(mission.boss.stopEnemySpawnsOnDeath, true);
+  assert.equal(mission.sections.reduce((sum, section) => sum + section.targetSeconds, 0), 1075);
+  assert.equal(mission.completion.title, "Mission Success");
+});
+
+test("Rusk is the 128 px bandit captain with the Phase 6 boss kit", () => {
+  const rusk = data.enemies.enemies.find((enemy) => enemy.id === "rusk");
+  assert.ok(rusk);
+  assert.equal(rusk.name, "Rusk, the Bandit Captain");
+  assert.equal(rusk.tier, "boss");
+  assert.equal(rusk.sprite.visualHeight, 128);
+  assert.equal(rusk.sprite.cellWidth, 224);
+  assert.equal(rusk.sprite.cellHeight, 192);
+  assert.equal(rusk.poise?.maxPoise, 140);
+  assert.equal(rusk.poise?.breakSeconds, 2.4);
+  assert.deepEqual(
+    rusk.attacks.map((attack) => attack.name),
+    ["Cleaver Smash", "Ground Slam", "Shoulder Charge", "Blazing Flask", "Berserker Rage", "Whirlwind Cleave", "Reinforcements"],
+  );
+  const flask = rusk.attacks.find((attack) => attack.id === "rusk_blazing_flask");
+  assert.ok(flask);
+  assert.equal(flask.kind, "projectile");
+  assert.ok(flask.splashRadius > 0 && flask.splashDamageScale > 0, "Blazing Flask explodes in an area");
+  const whirlwind = rusk.attacks.find((attack) => attack.id === "rusk_whirlwind");
+  assert.ok(whirlwind);
+  assert.equal(whirlwind.kind, "aoe_self");
+  assert.equal(whirlwind.minPhase, 2);
+  const charge = rusk.attacks.find((attack) => attack.id === "rusk_shoulder_charge");
+  assert.ok(charge);
+  assert.equal(charge.kind, "charge");
+  assert.ok(charge.wallImpactStaggerSeconds > 0);
+  assert.equal(rusk.sprite.visualHeight, 128);
+  assert.equal(rusk.sprite.feetX, 112);
+  assert.equal(rusk.sprite.feetY, 184);
+
+  const rage = rusk.attacks.find((attack) => attack.id === "rusk_berserker_rage");
+  assert.ok(rage);
+  assert.equal(rage.kind, "self_buff");
+  assert.equal(rage.minPhase, 2);
+  assert.equal(rage.dealsDamage, false);
+  assert.equal(rage.durationSeconds, 7);
+  assert.deepEqual(rage.buffModifiers, { attackSpeedPercent: 35, moveSpeedPercent: 25 });
+
+  const reinforcements = rusk.attacks.find((attack) => attack.id === "rusk_reinforcements");
+  assert.ok(reinforcements);
+  assert.equal(reinforcements.kind, "summon_allies");
+  assert.equal(reinforcements.minPhase, 1);
+  assert.equal(reinforcements.maxUses, 2);
+  assert.equal(reinforcements.dealsDamage, false);
+  assert.deepEqual(reinforcements.summons, [
+    { enemyId: "bandit_swordsman", count: 2 },
+    { enemyId: "bandit_archer", count: 1 },
+  ]);
+
+  assert.equal(rusk.phases?.length, 2);
+  assert.equal(rusk.phases?.[0]?.hpAtOrBelowPercent, 100);
+  assert.equal(rusk.phases?.[1]?.hpAtOrBelowPercent, 50);
+  assert.ok(!("rusk_berserker_rage" in (rusk.phases?.[0]?.attackWeights ?? {})));
+  assert.equal(rusk.phases?.[1]?.attackWeights.rusk_berserker_rage, 3);
+  assert.equal(rusk.boss?.intro.cinematicId, "rusk_intro");
+  assert.equal(rusk.boss?.intro.musicCue, "boss_rusk");
+  assert.equal(rusk.boss?.death.stopEnemySpawns, true);
+  assert.ok(!("rusk_whirlwind" in (rusk.phases?.[0]?.attackWeights ?? {})), "Whirlwind Cleave is locked to the enraged phase");
+  assert.equal(rusk.phases?.[1]?.attackWeights.rusk_whirlwind, 3);
+  assert.ok(rusk.phases?.[1]?.attackGapSeconds < rusk.phases?.[0]?.attackGapSeconds, "enraged phase attacks faster");
+});
+
+test("full Mission 1 encounter layout is data-driven and wired to the boss", () => {
+  const enc = data.encounters.encounters.find((e) => e.id === "m1_bandit_territory");
+  assert.ok(enc, "full Mission 1 layout exists");
+  assert.equal(enc.layout, "full");
+  assert.equal(enc.default, true);
+  assert.equal(enc.width, 14800);
+  assert.equal(enc.sections.length, 12);
+  assert.equal(enc.waves.length, 18);
+  assert.equal(enc.waves.reduce((n, w) => n + w.spawns.length, 0), 72);
+  assert.equal(enc.enemyHpScale, 2);
+  assert.equal(enc.civilians.length, 4);
+  assert.equal(enc.loot.length, 14);
+  assert.equal(enc.boss.enemyId, "rusk");
+  assert.equal(enc.boss.arenaX0, 13680);
+  assert.equal(enc.boss.arenaX1, 14720);
+  const bossWave = enc.waves.find((w) => w.id === "boss_spawn");
+  assert.equal(bossWave?.trigger, "boss_intro");
+  assert.equal(bossWave?.spawns[0]?.enemyId, "rusk");
+  const kinds = new Set(enc.waves.flatMap((w) => w.spawns.map((s) => s.enemyId)));
+  for (const id of ["bandit_swordsman", "bandit_archer", "bandit_brute", "bandit_commander", "rusk"]) {
+    assert.ok(kinds.has(id), `full Mission 1 uses ${id}`);
+  }
+  // A spawn with its own height must stand on the top of a solid block (for
+  // example a camp guard on the raised watch deck), never in the air or in a base.
+  for (const w of enc.waves) {
+    for (const sp of w.spawns) {
+      if (sp.y === undefined) continue;
+      const on = enc.terrain.solids.find((s) => sp.x >= s.x0 && sp.x <= s.x1 && Math.abs(sp.y - s.top) < 0.01);
+      assert.ok(on, `wave ${w.id} spawn at x ${sp.x} stands on a solid top at y ${sp.y}`);
+    }
+  }
+  for (const s of enc.terrain.solids) {
+    for (const w of enc.waves) {
+      for (const sp of w.spawns) {
+        if (sp.patrolFromX === undefined) continue;
+        // Ground patrols must not overlap a solid block. A spawn placed on top of
+        // a solid (spawn y = its top, for example a guard on a raised deck) may
+        // patrol across it.
+        if (sp.y !== undefined && Math.abs(sp.y - s.top) < 0.01) continue;
+        assert.ok(!(sp.patrolFromX < s.x1 && sp.patrolToX > s.x0), `wave ${w.id} patrol overlaps solid ${s.id}`);
+      }
+    }
+  }
+  const slice = data.encounters.encounters.find((e) => e.id === "m1_forest_road_slice");
+  assert.ok(slice, "Phase 4 slice layout is kept for the multiplayer server");
+  assert.equal(data.encounters.encounters[0].id, "m1_forest_road_slice");
+});
+
+test("Phase 2 hero abilities follow the 2026-12-21 design update", () => {
+  const templar = data.heroes.heroes.find((hero) => hero.id === "templar");
+  assert.ok(templar);
+  assert.deepEqual(templar.abilities.map((a) => a.id), ["sword_slash", "shield"]);
+  const shield = templar.abilities[1];
+  assert.equal(shield.kind, "shield");
+  assert.equal(shield.targeting, "cursor_ally_or_self");
+  assert.equal(shield.manaCost, 40);
+  assert.equal(shield.cooldownSeconds, 11);
+  assert.equal(shield.shield, 60);
+  assert.equal(shield.durationSeconds, 6);
+  assert.equal(shield.range, 480);
+
+  const healer = data.heroes.heroes.find((hero) => hero.id === "healer");
+  assert.ok(healer);
+  assert.deepEqual(healer.abilities.map((a) => a.id), ["radiant_bolt", "heal"]);
+  const heal = healer.abilities[1];
+  assert.equal(heal.kind, "area_heal");
+  assert.equal(heal.targeting, "aimed_point");
+  assert.equal(heal.manaCost, 40);
+  assert.equal(heal.cooldownSeconds, 10);
+  assert.equal(heal.healing, 30);
+  assert.equal(heal.radius, 100);
+  assert.equal(heal.range, 480);
+  const bolt = healer.abilities[0];
+  assert.equal(bolt.kind, "projectile");
+  assert.equal(bolt.baseDamage, 0);
+  assert.equal(bolt.damageScale, 1);
+  assert.equal(bolt.healing, undefined);
+
+  for (const hero of data.heroes.heroes) {
+    assert.equal(hero.abilities.length, 2);
+    assert.equal(hero.abilities[0].inputSlot, "primary");
+    assert.equal(hero.abilities[1].inputSlot, "ability1");
+    for (const ability of hero.abilities) {
+      assert.ok(ability.cooldownSeconds > 0, `${ability.id} needs a cooldown`);
+      assert.ok(ability.animation && ability.vfx, `${ability.id} needs animation and vfx`);
+    }
+  }
+});
+
+test("training arena data is configurable and wired to buffs", () => {
+  const { arena, dummies, spawns, pedestals } = data.training;
+  assert.equal(arena.width, 1280);
+  assert.equal(arena.groundY, 320);
+  const sparring = dummies.find((d) => d.id === "sparring_dummy");
+  assert.ok(sparring);
+  assert.equal(sparring.attacks.length, 1);
+  assert.equal(sparring.attacks[0].kind, "melee_arc");
+  assert.ok(spawns.some((s) => s.dummyId === "sparring_dummy"));
+  const buffIds = new Set(data.buffs.buffs.map((b) => b.id));
+  for (const pedestal of pedestals) {
+    assert.ok(buffIds.has(pedestal.buffId));
+  }
+});

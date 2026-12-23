@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "0.1.0",
+  "worldPickup": {
+    "potionPickupRadius": 34,
+    "buffPickupRadius": 34,
+    "manaPickupRadius": 34,
+    "defaultPickupRadius": 34,
+    "potionAtCapacity": "leave_in_world",
+    "manaRestoreAmount": 40,
+    "manaAtFull": "leave_in_world",
+    "dropLifetimeSeconds": 30.0,
+    "claimLockSeconds": 0.25
+  },
+  "containers": [
+    {
+      "id": "barrel",
+      "name": "Barrel",
+      "description": "A bandit supply barrel. Break it to release its contents.",
+      "openMethod": "attack",
+      "hitPoints": 1,
+      "sprite": "props/containers/barrel",
+      "lootTableId": "common_barrel",
+      "collision": { "width": 28, "height": 36 }
+    },
+    {
+      "id": "wooden_crate",
+      "name": "Wooden Crate",
+      "description": "A rough wooden crate. Break it to release its contents.",
+      "openMethod": "attack",
+      "hitPoints": 1,
+      "sprite": "props/containers/wooden_crate",
+      "lootTableId": "wooden_crate",
+      "collision": { "width": 38, "height": 36 }
+    },
+    {
+      "id": "treasure_chest",
+      "name": "Treasure Chest",
+      "description": "A locked chest left behind by the bandits. Open it with the Interact input.",
+      "openMethod": "interact",
+      "hitPoints": 1,
+      "interactHoldSeconds": 0.6,
+      "sprite": "props/containers/treasure_chest",
+      "lootTableId": "treasure_chest",
+      "collision": { "width": 44, "height": 32 }
+    },
+    {
+      "id": "supply_box",
+      "name": "Supply Box",
+      "description": "A marked bandit supply box. Open it with the Interact input.",
+      "openMethod": "interact",
+      "hitPoints": 1,
+      "interactHoldSeconds": 0.4,
+      "sprite": "props/containers/supply_box",
+      "lootTableId": "supply_box",
+      "collision": { "width": 42, "height": 32 }
+    }
+  ],
+  "lootTables": [
+    {
+      "id": "common_barrel",
+      "rolls": 1,
+      "entries": [
+        { "reward": "nothing", "weight": 38 },
+        { "reward": "potion", "weight": 22 },
+        { "reward": "mana", "weight": 8 },
+        { "reward": "future:relic_shard", "weight": 2 },
+        { "reward": "buff:damage_up", "weight": 5 },
+        { "reward": "buff:attack_speed_up", "weight": 5 },
+        { "reward": "buff:move_speed_up", "weight": 5 },
+        { "reward": "buff:bonus_health", "weight": 5 },
+        { "reward": "buff:damage_reduction", "weight": 5 },
+        { "reward": "buff:mana_regen", "weight": 5 }
+      ]
+    },
+    {
+      "id": "wooden_crate",
+      "rolls": 1,
+      "entries": [
+        { "reward": "nothing", "weight": 25 },
+        { "reward": "potion", "weight": 22 },
+        { "reward": "mana", "weight": 8 },
+        { "reward": "future:relic_shard", "weight": 3 },
+        { "reward": "buff:damage_up", "weight": 8 },
+        { "reward": "buff:attack_speed_up", "weight": 7 },
+        { "reward": "buff:move_speed_up", "weight": 7 },
+        { "reward": "buff:bonus_health", "weight": 7 },
+        { "reward": "buff:damage_reduction", "weight": 7 },
+        { "reward": "buff:mana_regen", "weight": 6 }
+      ]
+    },
+    {
+      "id": "treasure_chest",
+      "rolls": 1,
+      "entries": [
+        { "reward": "potion", "weight": 42 },
+        { "reward": "mana", "weight": 8 },
+        { "reward": "future:relic_shard", "weight": 6 },
+        { "reward": "buff:damage_up", "weight": 9 },
+        { "reward": "buff:attack_speed_up", "weight": 9 },
+        { "reward": "buff:move_speed_up", "weight": 8 },
+        { "reward": "buff:bonus_health", "weight": 6 },
+        { "reward": "buff:damage_reduction", "weight": 6 },
+        { "reward": "buff:mana_regen", "weight": 6 }
+      ]
+    },
+    {
+      "id": "supply_box",
+      "rolls": 1,
+      "entries": [
+        { "reward": "nothing", "weight": 8 },
+        { "reward": "potion", "weight": 44 },
+        { "reward": "mana", "weight": 8 },
+        { "reward": "future:relic_shard", "weight": 4 },
+        { "reward": "buff:damage_up", "weight": 8 },
+        { "reward": "buff:attack_speed_up", "weight": 7 },
+        { "reward": "buff:move_speed_up", "weight": 7 },
+        { "reward": "buff:bonus_health", "weight": 5 },
+        { "reward": "buff:damage_reduction", "weight": 5 },
+        { "reward": "buff:mana_regen", "weight": 4 }
+      ]
+    }
+  ]
+}

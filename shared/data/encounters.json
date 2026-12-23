@@ -1,0 +1,1255 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "0.2.0",
+  "note": "Encounter layouts. Enemy archetypes, AI profiles, attacks and behaviors come from enemies.json; civilian types, rope rules and reward tables come from civilians.json; loot containers and tables from loot.json. m1_forest_road_slice is the Phase 4 playable slice (also used by the multiplayer server). m1_bandit_territory is the Phase 6 full Mission 1 layout: ordered sections, waves, terrain, 4 civilians, 14 loot containers and the Rusk boss arena, with baked pixel-art strips in assets/sprites/world/m1/.",
+  "encounters": [
+    {
+      "id": "m1_forest_road_slice",
+      "missionId": "mission_1_bandit_territory",
+      "sectionId": "forest_trail",
+      "name": "Bandit camp on the forest road",
+      "width": 2600,
+      "groundY": 320,
+      "heroSpawnX": 96,
+      "practiceTargets": [
+        {
+          "dummyId": "training_dummy",
+          "x": 430.0
+        },
+        {
+          "dummyId": "training_dummy",
+          "x": 700.0
+        },
+        {
+          "dummyId": "training_dummy",
+          "x": 760.0
+        },
+        {
+          "dummyId": "sparring_dummy",
+          "x": 1040.0
+        },
+        {
+          "dummyId": "training_dummy",
+          "x": 1260.0
+        },
+        {
+          "dummyId": "training_dummy",
+          "x": 1320.0
+        }
+      ],
+      "terrain": {
+        "note": "Traversal: obstacles to jump over (solids), stairs up to a raised terrace and one-way decks (platforms) that drop to the floor below with Crouch + Jump.",
+        "solids": [
+          {
+            "id": "trail_log_a",
+            "kind": "log",
+            "x0": 816.0,
+            "x1": 852.0,
+            "top": 292.0
+          },
+          {
+            "id": "trail_barricade_b",
+            "kind": "barricade",
+            "x0": 884.0,
+            "x1": 916.0,
+            "top": 294.0
+          },
+          {
+            "id": "terrace_mid",
+            "kind": "terrace",
+            "x0": 1118.0,
+            "x1": 1176.0,
+            "top": 244.0
+          }
+        ],
+        "platforms": [
+          {
+            "id": "trail_deck",
+            "x0": 940.0,
+            "x1": 1030.0,
+            "y": 284.0
+          },
+          {
+            "id": "terrace_plank",
+            "x0": 1124.0,
+            "x1": 1170.0,
+            "y": 208.0
+          },
+          {
+            "id": "watch_deck",
+            "x0": 1396.0,
+            "x1": 1490.0,
+            "y": 284.0
+          }
+        ],
+        "stairs": [
+          {
+            "id": "terrace_stairs_left",
+            "x0": 1062.0,
+            "y0": 320.0,
+            "x1": 1118.0,
+            "y1": 244.0
+          },
+          {
+            "id": "terrace_stairs_right",
+            "x0": 1176.0,
+            "y0": 244.0,
+            "x1": 1232.0,
+            "y1": 320.0
+          }
+        ]
+      },
+      "waves": [
+        {
+          "id": "trail_guard",
+          "trigger": "enter",
+          "triggerX": 1260.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 1840.0,
+              "patrolFromX": 1770.0,
+              "patrolToX": 1910.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 1910.0,
+              "patrolFromX": 1840.0,
+              "patrolToX": 1970.0
+            }
+          ]
+        },
+        {
+          "id": "camp_defenders",
+          "trigger": "enter",
+          "triggerX": 1430.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 2010.0,
+              "patrolFromX": 1960.0,
+              "patrolToX": 2070.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 2130.0,
+              "patrolFromX": 2060.0,
+              "patrolToX": 2180.0
+            }
+          ]
+        },
+        {
+          "id": "brute_guard",
+          "trigger": "enter",
+          "triggerX": 1590.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_brute",
+              "x": 2170.0,
+              "patrolFromX": 2100.0,
+              "patrolToX": 2230.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 2280.0,
+              "patrolFromX": 2220.0,
+              "patrolToX": 2340.0
+            }
+          ]
+        },
+        {
+          "id": "command_post",
+          "trigger": "enter",
+          "triggerX": 1750.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 2330.0,
+              "patrolFromX": 2290.0,
+              "patrolToX": 2400.0
+            },
+            {
+              "enemyId": "bandit_commander",
+              "x": 2390.0,
+              "patrolFromX": 2330.0,
+              "patrolToX": 2450.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 2480.0,
+              "patrolFromX": 2420.0,
+              "patrolToX": 2520.0
+            }
+          ]
+        }
+      ],
+      "civilians": [
+        {
+          "id": "civ_forest_1",
+          "name": "Captured Woodcutter",
+          "civilianTypeId": "captured_villager",
+          "role": "woodcutter",
+          "x": 1735.0,
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_camp_2",
+          "name": "Captured Cook",
+          "civilianTypeId": "captured_villager",
+          "role": "cook",
+          "x": 1985.0,
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_cave_3",
+          "name": "Captured Scout",
+          "civilianTypeId": "captured_villager",
+          "role": "scout",
+          "x": 2245.0,
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_gate_4",
+          "name": "Captured Merchant",
+          "civilianTypeId": "captured_villager",
+          "role": "merchant",
+          "x": 2455.0,
+          "rewardTableId": "standard_civilian"
+        }
+      ],
+      "loot": [
+        {
+          "id": "loot_crate_1",
+          "containerId": "wooden_crate",
+          "x": 1875.0
+        },
+        {
+          "id": "loot_barrel_2",
+          "containerId": "barrel",
+          "x": 2055.0
+        },
+        {
+          "id": "loot_box_3",
+          "containerId": "supply_box",
+          "x": 2310.0
+        }
+      ]
+    },
+    {
+      "id": "m1_bandit_territory",
+      "missionId": "mission_1_bandit_territory",
+      "sectionId": "forest_trail",
+      "layout": "full",
+      "default": true,
+      "enemyHpScale": 2.0,
+      "name": "Mission 1 - Bandit Territory (full mission)",
+      "width": 14800.0,
+      "groundY": 320.0,
+      "heroSpawnX": 96.0,
+      "practiceTargets": [],
+      "sections": [
+        {
+          "id": "mission_intro",
+          "name": "Into the Bandit Territory",
+          "kind": "intro",
+          "x0": 0,
+          "x1": 760,
+          "targetSeconds": 20
+        },
+        {
+          "id": "forest_trail",
+          "name": "Forest Trail",
+          "kind": "combat",
+          "x0": 760,
+          "x1": 2500,
+          "targetSeconds": 90
+        },
+        {
+          "id": "forest_paths",
+          "name": "The Old Forest Path",
+          "kind": "explore",
+          "x0": 2500,
+          "x1": 3800,
+          "targetSeconds": 60
+        },
+        {
+          "id": "first_captive",
+          "name": "The First Captive",
+          "kind": "rescue",
+          "x0": 3800,
+          "x1": 5000,
+          "targetSeconds": 80
+        },
+        {
+          "id": "outer_camp",
+          "name": "The Outer Camp",
+          "kind": "combat",
+          "x0": 5000,
+          "x1": 7100,
+          "targetSeconds": 130
+        },
+        {
+          "id": "mixed_groups",
+          "name": "Ambush at the Barricade",
+          "kind": "elite_combat",
+          "x0": 7100,
+          "x1": 8500,
+          "targetSeconds": 100
+        },
+        {
+          "id": "loot_cache",
+          "name": "The Smuggler's Cache",
+          "kind": "explore",
+          "x0": 8500,
+          "x1": 9400,
+          "targetSeconds": 45
+        },
+        {
+          "id": "cave_hidden_path",
+          "name": "The Hidden Cave",
+          "kind": "elite_combat",
+          "x0": 9400,
+          "x1": 10700,
+          "targetSeconds": 120
+        },
+        {
+          "id": "wooden_bridge",
+          "name": "The Broken Bridge",
+          "kind": "traversal",
+          "x0": 10700,
+          "x1": 12000,
+          "targetSeconds": 110
+        },
+        {
+          "id": "fortress_approach",
+          "name": "The Ruined Keep",
+          "kind": "elite_combat",
+          "x0": 12000,
+          "x1": 13300,
+          "targetSeconds": 90
+        },
+        {
+          "id": "bandit_captain",
+          "name": "The Bandit Captain",
+          "kind": "intro",
+          "x0": 13300,
+          "x1": 13680,
+          "targetSeconds": 20
+        },
+        {
+          "id": "rusk_hall",
+          "name": "Rusk, the Bandit Captain",
+          "kind": "boss",
+          "x0": 13680,
+          "x1": 14720,
+          "targetSeconds": 210
+        }
+      ],
+      "terrain": {
+        "note": "Phase 6 full mission terrain: solids to jump over or land on, stairs (ramps) and one-way decks (Crouch + Jump to drop). The camp watch deck and the cave deck are solid raised decks: the space under them is filled, so no player can walk under them or get stuck between their stair ramps.",
+        "solids": [
+          {
+            "id": "trail_log_a",
+            "kind": "log",
+            "x0": 900.0,
+            "x1": 934.0,
+            "top": 298.0
+          },
+          {
+            "id": "path_barricade_a",
+            "kind": "barricade",
+            "x0": 2660.0,
+            "x1": 2698.0,
+            "top": 292.0
+          },
+          {
+            "id": "path_terrace",
+            "kind": "terrace",
+            "x0": 3110.0,
+            "x1": 3330.0,
+            "top": 248.0
+          },
+          {
+            "id": "path_barricade_b",
+            "kind": "barricade",
+            "x0": 3470.0,
+            "x1": 3506.0,
+            "top": 294.0
+          },
+          {
+            "id": "captive_cart",
+            "kind": "cart",
+            "x0": 4200.0,
+            "x1": 4246.0,
+            "top": 288.0
+          },
+          {
+            "id": "camp_post_l",
+            "kind": "post",
+            "x0": 5180.0,
+            "x1": 5196.0,
+            "top": 280.0
+          },
+          {
+            "id": "camp_cart",
+            "kind": "cart",
+            "x0": 6280.0,
+            "x1": 6330.0,
+            "top": 290.0
+          },
+          {
+            "id": "barricade_a",
+            "kind": "barricade",
+            "x0": 7600.0,
+            "x1": 7638.0,
+            "top": 290.0
+          },
+          {
+            "id": "barricade_c",
+            "kind": "barricade",
+            "x0": 8230.0,
+            "x1": 8266.0,
+            "top": 292.0
+          },
+          {
+            "id": "cache_wagon",
+            "kind": "cart",
+            "x0": 8860.0,
+            "x1": 8910.0,
+            "top": 286.0
+          },
+          {
+            "id": "cave_rock_a",
+            "kind": "rock",
+            "x0": 9880.0,
+            "x1": 9916.0,
+            "top": 298.0
+          },
+          {
+            "id": "bridge_barricade_a",
+            "kind": "barricade",
+            "x0": 10900.0,
+            "x1": 10936.0,
+            "top": 296.0
+          },
+          {
+            "id": "approach_rock",
+            "kind": "rock",
+            "x0": 12890.0,
+            "x1": 12926.0,
+            "top": 296.0
+          },
+          {
+            "id": "camp_watch_deck",
+            "kind": "deck",
+            "note": "Solid raised wooden deck: the space under it is filled, so nobody can get stuck between the two stair ramps.",
+            "x0": 5650.0,
+            "x1": 5800.0,
+            "top": 250.0
+          },
+          {
+            "id": "cave_deck",
+            "kind": "deck",
+            "note": "Solid raised wooden deck: the space under it is filled, so nobody can get stuck between the two stair ramps.",
+            "x0": 10120.0,
+            "x1": 10200.0,
+            "top": 272.0
+          }
+        ],
+        "platforms": [
+          {
+            "id": "path_deck_a",
+            "x0": 3560.0,
+            "x1": 3650.0,
+            "y": 276.0
+          }
+        ],
+        "stairs": [
+          {
+            "id": "path_stairs_up",
+            "x0": 3050.0,
+            "y0": 320.0,
+            "x1": 3110.0,
+            "y1": 248.0
+          },
+          {
+            "id": "path_stairs_down",
+            "x0": 3330.0,
+            "y0": 248.0,
+            "x1": 3390.0,
+            "y1": 320.0
+          },
+          {
+            "id": "camp_stairs",
+            "x0": 5580.0,
+            "y0": 320.0,
+            "x1": 5650.0,
+            "y1": 250.0
+          },
+          {
+            "id": "camp_stairs_down",
+            "note": "Phase 10: return stairs on the right side of the camp watch deck, so players can go back for missed objectives",
+            "x0": 5800.0,
+            "y0": 250.0,
+            "x1": 5870.0,
+            "y1": 320.0
+          },
+          {
+            "id": "cave_stairs",
+            "x0": 10060.0,
+            "y0": 320.0,
+            "x1": 10120.0,
+            "y1": 272.0
+          },
+          {
+            "id": "cave_stairs_down",
+            "note": "Phase 10: return stairs on the right side of the cave deck, so players can go back for missed objectives",
+            "x0": 10200.0,
+            "y0": 272.0,
+            "x1": 10260.0,
+            "y1": 320.0
+          }
+        ]
+      },
+      "waves": [
+        {
+          "id": "forest_trail_1",
+          "sectionId": "forest_trail",
+          "trigger": "enter",
+          "triggerX": 780.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 1360.0,
+              "patrolFromX": 1290.0,
+              "patrolToX": 1430.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 1480.0,
+              "patrolFromX": 1410.0,
+              "patrolToX": 1540.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 1540.0,
+              "patrolFromX": 1552.0,
+              "patrolToX": 1640.0
+            }
+          ]
+        },
+        {
+          "id": "forest_trail_2",
+          "sectionId": "forest_trail",
+          "trigger": "enter",
+          "triggerX": 1180.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 1760.0,
+              "patrolFromX": 1710.0,
+              "patrolToX": 1830.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 1960.0,
+              "patrolFromX": 1880.0,
+              "patrolToX": 2040.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 2080.0,
+              "patrolFromX": 2000.0,
+              "patrolToX": 2140.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 1850.0,
+              "patrolFromX": 1790.0,
+              "patrolToX": 1870.0
+            }
+          ]
+        },
+        {
+          "id": "first_captive_1",
+          "sectionId": "first_captive",
+          "trigger": "enter",
+          "triggerX": 3760.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 4340.0,
+              "patrolFromX": 4260.0,
+              "patrolToX": 4400.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 4580.0,
+              "patrolFromX": 4480.0,
+              "patrolToX": 4660.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 4440.0,
+              "patrolFromX": 4380.0,
+              "patrolToX": 4470.0
+            }
+          ]
+        },
+        {
+          "id": "first_captive_2",
+          "sectionId": "first_captive",
+          "trigger": "enter",
+          "triggerX": 4100.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 4680.0,
+              "patrolFromX": 4600.0,
+              "patrolToX": 4740.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 4790.0,
+              "patrolFromX": 4710.0,
+              "patrolToX": 4870.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 4900.0,
+              "patrolFromX": 4840.0,
+              "patrolToX": 4960.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 4990.0,
+              "patrolFromX": 4880.0,
+              "patrolToX": 5020.0
+            }
+          ]
+        },
+        {
+          "id": "outer_camp_1",
+          "sectionId": "outer_camp",
+          "trigger": "enter",
+          "triggerX": 4870.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 5450.0,
+              "patrolFromX": 5380.0,
+              "patrolToX": 5510.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 5720.0,
+              "y": 250.0,
+              "patrolFromX": 5666.0,
+              "patrolToX": 5790.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 5790.0,
+              "y": 250.0,
+              "patrolFromX": 5710.0,
+              "patrolToX": 5800.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 5560.0,
+              "patrolFromX": 5500.0,
+              "patrolToX": 5580.0
+            }
+          ]
+        },
+        {
+          "id": "outer_camp_2",
+          "sectionId": "outer_camp",
+          "trigger": "enter",
+          "triggerX": 5360.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_brute",
+              "x": 5940.0,
+              "patrolFromX": 5860.0,
+              "patrolToX": 6020.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 6060.0,
+              "patrolFromX": 5980.0,
+              "patrolToX": 6120.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 6180.0,
+              "patrolFromX": 6080.0,
+              "patrolToX": 6240.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 6010.0,
+              "patrolFromX": 5960.0,
+              "patrolToX": 6050.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 6100.0,
+              "patrolFromX": 6040.0,
+              "patrolToX": 6140.0
+            }
+          ]
+        },
+        {
+          "id": "outer_camp_3",
+          "sectionId": "outer_camp",
+          "trigger": "enter",
+          "triggerX": 5840.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_commander",
+              "x": 6420.0,
+              "patrolFromX": 6340.0,
+              "patrolToX": 6500.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 6540.0,
+              "patrolFromX": 6460.0,
+              "patrolToX": 6600.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 6620.0,
+              "patrolFromX": 6540.0,
+              "patrolToX": 6700.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 6740.0,
+              "patrolFromX": 6660.0,
+              "patrolToX": 6820.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 6680.0,
+              "patrolFromX": 6620.0,
+              "patrolToX": 6740.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 6800.0,
+              "patrolFromX": 6760.0,
+              "patrolToX": 6850.0
+            }
+          ]
+        },
+        {
+          "id": "ambush_1",
+          "sectionId": "mixed_groups",
+          "trigger": "enter",
+          "triggerX": 7120.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 7700.0,
+              "patrolFromX": 7650.0,
+              "patrolToX": 7790.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 7830.0,
+              "patrolFromX": 7795.0,
+              "patrolToX": 7932.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 7880.0,
+              "patrolFromX": 7800.0,
+              "patrolToX": 7930.0
+            },
+            {
+              "enemyId": "bandit_brute",
+              "x": 7915.0,
+              "patrolFromX": 7880.0,
+              "patrolToX": 7925.0
+            }
+          ]
+        },
+        {
+          "id": "ambush_2",
+          "sectionId": "mixed_groups",
+          "trigger": "enter",
+          "triggerX": 7430.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_commander",
+              "x": 8050.0,
+              "patrolFromX": 7990.0,
+              "patrolToX": 8160.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 8130.0,
+              "patrolFromX": 8060.0,
+              "patrolToX": 8210.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 8190.0,
+              "patrolFromX": 8110.0,
+              "patrolToX": 8215.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 8010.0,
+              "patrolFromX": 7995.0,
+              "patrolToX": 8090.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 8165.0,
+              "patrolFromX": 8097.5,
+              "patrolToX": 8197.5
+            }
+          ]
+        },
+        {
+          "id": "ambush_3",
+          "sectionId": "mixed_groups",
+          "trigger": "enter",
+          "triggerX": 7740.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_brute",
+              "x": 8350.0,
+              "patrolFromX": 8290.0,
+              "patrolToX": 8420.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 8400.0,
+              "patrolFromX": 8300.0,
+              "patrolToX": 8420.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 8320.0,
+              "patrolFromX": 8290.0,
+              "patrolToX": 8370.0
+            }
+          ]
+        },
+        {
+          "id": "loot_cache_guard",
+          "sectionId": "loot_cache",
+          "trigger": "enter",
+          "triggerX": 8380.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 8990.0,
+              "patrolFromX": 8938.0,
+              "patrolToX": 9040.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 8960.0,
+              "patrolFromX": 8938.0,
+              "patrolToX": 9030.0
+            }
+          ]
+        },
+        {
+          "id": "cave_1",
+          "sectionId": "cave_hidden_path",
+          "trigger": "enter",
+          "triggerX": 9390.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 9970.0,
+              "patrolFromX": 9930.0,
+              "patrolToX": 10045.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 10020.0,
+              "patrolFromX": 9960.0,
+              "patrolToX": 10050.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 10300.0,
+              "patrolFromX": 10270.0,
+              "patrolToX": 10340.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 9995.0,
+              "patrolFromX": 9960.0,
+              "patrolToX": 10040.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 10200.0,
+              "y": 272.0,
+              "patrolFromX": 10160.0,
+              "patrolToX": 10300.0
+            }
+          ]
+        },
+        {
+          "id": "cave_2",
+          "sectionId": "cave_hidden_path",
+          "trigger": "enter",
+          "triggerX": 9740.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_brute",
+              "x": 10320.0,
+              "patrolFromX": 10260.0,
+              "patrolToX": 10420.0
+            },
+            {
+              "enemyId": "bandit_commander",
+              "x": 10380.0,
+              "patrolFromX": 10300.0,
+              "patrolToX": 10460.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 10440.0,
+              "patrolFromX": 10360.0,
+              "patrolToX": 10520.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 10490.0,
+              "patrolFromX": 10420.0,
+              "patrolToX": 10540.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 10345.0,
+              "patrolFromX": 10267.5,
+              "patrolToX": 10407.5
+            }
+          ]
+        },
+        {
+          "id": "wooden_bridge_1",
+          "sectionId": "wooden_bridge",
+          "trigger": "enter",
+          "triggerX": 11100.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_archer",
+              "x": 11680.0,
+              "patrolFromX": 11610.0,
+              "patrolToX": 11750.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 11730.0,
+              "patrolFromX": 11650.0,
+              "patrolToX": 11800.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 11800.0,
+              "patrolFromX": 11720.0,
+              "patrolToX": 11860.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 11860.0,
+              "patrolFromX": 11720.0,
+              "patrolToX": 11920.0
+            }
+          ]
+        },
+        {
+          "id": "wooden_bridge_2",
+          "sectionId": "wooden_bridge",
+          "trigger": "enter",
+          "triggerX": 11180.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_commander",
+              "x": 11760.0,
+              "patrolFromX": 11660.0,
+              "patrolToX": 11850.0
+            },
+            {
+              "enemyId": "bandit_brute",
+              "x": 11820.0,
+              "patrolFromX": 11700.0,
+              "patrolToX": 11880.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 11870.0,
+              "patrolFromX": 11800.0,
+              "patrolToX": 11930.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 11845.0,
+              "patrolFromX": 11795.0,
+              "patrolToX": 11915.0
+            }
+          ]
+        },
+        {
+          "id": "approach_1",
+          "sectionId": "fortress_approach",
+          "trigger": "enter",
+          "triggerX": 11980.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_commander",
+              "x": 12560.0,
+              "patrolFromX": 12500.0,
+              "patrolToX": 12700.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 12660.0,
+              "patrolFromX": 12560.0,
+              "patrolToX": 12740.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 12730.0,
+              "patrolFromX": 12640.0,
+              "patrolToX": 12760.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 12780.0,
+              "patrolFromX": 12660.0,
+              "patrolToX": 12850.0
+            },
+            {
+              "enemyId": "bandit_brute",
+              "x": 12820.0,
+              "patrolFromX": 12750.0,
+              "patrolToX": 12880.0
+            }
+          ]
+        },
+        {
+          "id": "approach_2",
+          "sectionId": "fortress_approach",
+          "trigger": "enter",
+          "triggerX": 12380.0,
+          "delaySeconds": 0.2,
+          "spawns": [
+            {
+              "enemyId": "bandit_commander",
+              "x": 12960.0,
+              "patrolFromX": 12940.0,
+              "patrolToX": 13080.0
+            },
+            {
+              "enemyId": "bandit_brute",
+              "x": 13040.0,
+              "patrolFromX": 12990.0,
+              "patrolToX": 13110.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 13100.0,
+              "patrolFromX": 13020.0,
+              "patrolToX": 13160.0
+            },
+            {
+              "enemyId": "bandit_archer",
+              "x": 13140.0,
+              "patrolFromX": 13040.0,
+              "patrolToX": 13230.0
+            },
+            {
+              "enemyId": "bandit_swordsman",
+              "x": 13180.0,
+              "patrolFromX": 13120.0,
+              "patrolToX": 13230.0
+            }
+          ]
+        },
+        {
+          "id": "boss_spawn",
+          "sectionId": "rusk_hall",
+          "trigger": "boss_intro",
+          "triggerX": 13680.0,
+          "delaySeconds": 0.0,
+          "spawns": [
+            {
+              "enemyId": "rusk",
+              "x": 14260.0
+            }
+          ]
+        }
+      ],
+      "civilians": [
+        {
+          "id": "civ_forest_1",
+          "name": "Captured Woodcutter",
+          "civilianTypeId": "captured_villager",
+          "role": "woodcutter",
+          "x": 4300.0,
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_camp_2",
+          "name": "Captured Cook",
+          "civilianTypeId": "captured_villager",
+          "role": "cook",
+          "x": 6160.0,
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_bridge_3",
+          "name": "Captured Scout",
+          "civilianTypeId": "captured_villager",
+          "role": "scout",
+          "x": 11420.0,
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_bridge_4",
+          "name": "Captured Merchant",
+          "civilianTypeId": "captured_villager",
+          "role": "merchant",
+          "x": 11060.0,
+          "rewardTableId": "standard_civilian"
+        }
+      ],
+      "loot": [
+        {
+          "id": "forest_paths_barrel",
+          "containerId": "barrel",
+          "x": 3430.0
+        },
+        {
+          "id": "first_captive_crate",
+          "containerId": "wooden_crate",
+          "x": 4420.0
+        },
+        {
+          "id": "outer_camp_barrel_1",
+          "containerId": "barrel",
+          "x": 5320.0
+        },
+        {
+          "id": "outer_camp_crate_2",
+          "containerId": "wooden_crate",
+          "x": 5860.0
+        },
+        {
+          "id": "outer_camp_barrel_3",
+          "containerId": "barrel",
+          "x": 6760.0
+        },
+        {
+          "id": "mixed_groups_crate",
+          "containerId": "wooden_crate",
+          "x": 7440.0
+        },
+        {
+          "id": "loot_cache_crate_1",
+          "containerId": "wooden_crate",
+          "x": 8760.0
+        },
+        {
+          "id": "loot_cache_barrel_2",
+          "containerId": "barrel",
+          "x": 8960.0
+        },
+        {
+          "id": "loot_cache_chest_3",
+          "containerId": "treasure_chest",
+          "x": 9160.0
+        },
+        {
+          "id": "loot_cache_supply_4",
+          "containerId": "supply_box",
+          "x": 9280.0
+        },
+        {
+          "id": "cave_hidden_path_barrel",
+          "containerId": "barrel",
+          "x": 9690.0
+        },
+        {
+          "id": "wooden_bridge_crate_1",
+          "containerId": "wooden_crate",
+          "x": 11940.0
+        },
+        {
+          "id": "wooden_bridge_barrel_2",
+          "containerId": "barrel",
+          "x": 11980.0
+        },
+        {
+          "id": "fortress_approach_supply",
+          "containerId": "supply_box",
+          "x": 12340.0
+        }
+      ],
+      "boss": {
+        "enemyId": "rusk",
+        "sectionId": "rusk_hall",
+        "introCinematicId": "rusk_intro",
+        "triggerX": 13720.0,
+        "arenaX0": 13680.0,
+        "arenaX1": 14720.0,
+        "throneX": 14260.0,
+        "spawnX": 14260.0,
+        "cameraX": 14260.0,
+        "cameraY": 180.0,
+        "gateX": 13692.0,
+        "introCameraSeconds": 1.5,
+        "emergeSeconds": 1.7,
+        "tauntSeconds": 1.7,
+        "bossBarDelaySeconds": 3.6,
+        "deathSeconds": 3.8,
+        "musicCue": "boss_rusk",
+        "cutscene": {
+          "id": "mission_1_boss_rusk",
+          "video": "res://assets/video/mission_1_boss_rusk.ogv",
+          "durationSeconds": 30.5,
+          "skippable": true,
+          "holdSeconds": 45.0
+        },
+        "defeatCutscene": {
+          "id": "mission_1_boss_defeat",
+          "video": "res://assets/video/mission_1_boss_defeat.ogv",
+          "durationSeconds": 32.5,
+          "skippable": true
+        }
+      }
+    }
+  ]
+}

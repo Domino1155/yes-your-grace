@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Realmbreakers — Bandit Swordsman sprite preview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0e1626; color: #e8e2d0; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  header { padding: 14px 20px 8px; }
+  h1 { font-size: 18px; margin: 0 0 4px; color: #a8d873; letter-spacing: .5px; }
+  .sub { color: #8fa3b8; font-size: 12px; }
+  main { display: flex; flex-wrap: wrap; gap: 18px; padding: 10px 20px 24px; align-items: flex-start; }
+  .viewer { background: #101b30; border: 1px solid #2a3d5c; border-radius: 8px; padding: 12px; }
+  #stage { width: 384px; height: 384px; image-rendering: pixelated; display: block;
+           background: linear-gradient(#16233c, #0d1526); border-radius: 4px; }
+  .label { margin-top: 8px; font-size: 13px; color: #cfd8e3; }
+  .label b { color: #ffe38f; }
+  .controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  button { background: #1d2c47; color: #dfe7ef; border: 1px solid #35507a; border-radius: 4px;
+           padding: 5px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+  button:hover { background: #263b60; }
+  button.active { background: #3f7f45; border-color: #a8d873; color: #ffffff; }
+  .anims { display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 6px; min-width: 330px; }
+  .anims button { text-align: left; }
+  .anims small { color: #8fa3b8; }
+  #strip { image-rendering: pixelated; display: block; margin-top: 10px; background: #0b1220; border-radius: 4px; max-width: 100%; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; padding: 0 20px 30px; }
+  .card { background: #101b30; border: 1px solid #24365a; border-radius: 6px; padding: 6px; cursor: pointer; }
+  .card canvas { width: 192px; height: 192px; image-rendering: pixelated; display: block;
+                 background: linear-gradient(#16233c, #0d1526); border-radius: 3px; }
+  .card div { font-size: 11px; color: #9fb2c8; padding: 4px 2px 0; }
+  .card b { color: #a8d873; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Realmbreakers — Bandit Swordsman (Bandit faction)</h1>
+  <div class="sub">96×96 px frames · 1 texture px = 1 logical px · 64 px enemy height · ragged leather, crimson bandana and sash, ochre wraps, rusty short sword · pixels drawn at 4× / 2× nearest</div>
+</header>
+<main>
+  <div class="viewer">
+    <canvas id="stage" width="96" height="96"></canvas>
+    <div class="label" id="label">loading…</div>
+    <div class="controls">
+      <button id="dirR" class="active">Facing right</button>
+      <button id="dirL">Facing left</button>
+      <button id="pause">Pause</button>
+      <span id="speeds"></span>
+    </div>
+    <canvas id="strip" width="96" height="96"></canvas>
+  </div>
+  <div class="anims" id="anims"></div>
+</main>
+<div class="gallery" id="gallery"></div>
+
+<script>
+(async function () {
+  const meta = await (await fetch('bandit_swordsman_meta.json')).json();
+  const anims = meta.animations;
+  const strips = {};
+  await Promise.all(anims.flatMap(a => ['right', 'left'].map(async d => {
+    const img = new Image();
+    img.src = a['strip_' + d];
+    await img.decode();
+    strips[a.name + '_' + d] = img;
+  })));
+
+  const stage = document.getElementById('stage');
+  const sctx = stage.getContext('2d');
+  sctx.imageSmoothingEnabled = false;
+  const stripCv = document.getElementById('strip');
+  const pctx = stripCv.getContext('2d');
+  pctx.imageSmoothingEnabled = false;
+  const label = document.getElementById('label');
+
+  const state = { anim: anims[0], dir: 'right', playing: true, speed: 1, t: 0, last: performance.now() };
+
+  // animation buttons
+  const list = document.getElementById('anims');
+  const buttons = {};
+  for (const a of anims) {
+    const b = document.createElement('button');
+    b.innerHTML = `${a.name} <small>${a.frames}f · ${a.fps}fps${a.loop ? ' · loop' : ''}</small>`;
+    b.onclick = () => select(a.name);
+    list.appendChild(b);
+    buttons[a.name] = b;
+  }
+  function select(name) {
+    state.anim = anims.find(a => a.name === name);
+    state.t = 0;
+    for (const k in buttons) buttons[k].classList.toggle('active', k === name);
+    const n = state.anim.frames;
+    stripCv.width = 96 * n; stripCv.height = 96;
+    stripCv.style.width = Math.min(96 * n * 2, 720) + 'px';
+    stripCv.style.height = (Math.min(96 * n * 2, 720) / n) + 'px';
+    drawStrip();
+  }
+  document.getElementById('dirR').onclick = () => setDir('right');
+  document.getElementById('dirL').onclick = () => setDir('left');
+  function setDir(d) {
+    state.dir = d; state.t = 0;
+    document.getElementById('dirR').classList.toggle('active', d === 'right');
+    document.getElementById('dirL').classList.toggle('active', d === 'left');
+    drawStrip();
+  }
+  const pauseBtn = document.getElementById('pause');
+  pauseBtn.onclick = () => { state.playing = !state.playing; pauseBtn.textContent = state.playing ? 'Pause' : 'Play'; pauseBtn.classList.toggle('active', !state.playing); };
+  const speeds = document.getElementById('speeds');
+  for (const s of [0.5, 1, 2]) {
+    const b = document.createElement('button');
+    b.textContent = s + '×';
+    b.classList.toggle('active', s === 1);
+    b.onclick = () => { state.speed = s; [...speeds.children].forEach(c => c.classList.toggle('active', c === b)); };
+    speeds.appendChild(b);
+  }
+
+  const cards = [];
+  const gal = document.getElementById('gallery');
+  for (const a of anims) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const cv = document.createElement('canvas');
+    cv.width = 96; cv.height = 96;
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    card.appendChild(cv);
+    const cap = document.createElement('div');
+    cap.innerHTML = `<b>${a.name}</b> · ${a.frames}f · ${a.fps}fps${a.loop ? ' · loop' : ''}`;
+    card.appendChild(cap);
+    card.onclick = () => { select(a.name); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    gal.appendChild(card);
+    cards.push({ a, ctx, t: 0 });
+  }
+
+  function currentFrame(a, t) {
+    return Math.floor(t * a.fps) % a.frames;
+  }
+  function drawStrip() {
+    const a = state.anim, n = a.frames;
+    pctx.clearRect(0, 0, stripCv.width, stripCv.height);
+    pctx.drawImage(strips[a.name + '_' + state.dir], 0, 0);
+    const f = currentFrame(a, state.t);
+    pctx.strokeStyle = '#ffe38f'; pctx.lineWidth = 2;
+    pctx.strokeRect(f * 96 + 1, 1, 94, 94);
+  }
+  let acc = 0;
+  function tick(now) {
+    const dt = Math.min(0.1, (now - state.last) / 1000);
+    state.last = now;
+    if (state.playing) state.t += dt * state.speed;
+    const a = state.anim;
+    const f = currentFrame(a, state.t);
+    sctx.clearRect(0, 0, 96, 96);
+    sctx.drawImage(strips[a.name + '_' + state.dir], f * 96, 0, 96, 96, 0, 0, 96, 96);
+    label.innerHTML = `<b>${a.name}</b> (${state.dir}) — frame ${f + 1}/${a.frames} · ${a.fps} fps · ${a.loop ? 'loops' : 'one-shot'}`;
+    acc += dt;
+    if (acc > 1 / 30) { acc = 0; drawStrip(); }
+    for (const c of cards) {
+      if (state.playing) c.t += dt * state.speed;
+      const cf = currentFrame(c.a, c.t);
+      c.ctx.clearRect(0, 0, 96, 96);
+      c.ctx.drawImage(strips[c.a.name + '_right'], cf * 96, 0, 96, 96, 0, 0, 96, 96);
+    }
+    requestAnimationFrame(tick);
+  }
+  select('idle');
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

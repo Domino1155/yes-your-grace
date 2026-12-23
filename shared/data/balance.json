@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "0.1.0",
+  "status": "phase-0-baseline",
+  "rules": {
+    "minPartySize": 1,
+    "maxPartySize": 4,
+    "allowDuplicateHeroes": false,
+    "maxPotions": 3,
+    "potionHealPercent": 0.4,
+    "potionReviveHpPercent": 0.35,
+    "reviveHoldSeconds": 10.0,
+    "reviveHpPercent": 0.35,
+    "reviveRange": 100,
+    "interactRange": 80,
+    "ropeHitInvulnerability": true,
+    "critMultiplier": 1.5,
+    "minDamage": 1,
+    "maxDefenseReduction": 0.75,
+    "maxDamageReduction": 0.8,
+    "freezeImmunitySeconds": 6.0,
+    "bossFreezeSlowPercent": 0.3,
+    "bossFreezeSlowSeconds": 1.5,
+    "reconnectGraceSeconds": 45,
+    "lobbyDisconnectGraceSeconds": 120,
+    "interpolationDelayMs": 100,
+    "serverSimulationRate": 30,
+    "snapshotRate": 20,
+    "inputSendRate": 30,
+    "staminaRegenPerSecond": 20,
+    "staminaRegenDelaySeconds": 0.6,
+    "blockStaminaPerSecond": 15,
+    "blockMinStamina": 10,
+    "blockDamageReduction": 1.0,
+    "dashStaminaCost": 20,
+    "dashDistance": 110,
+    "dashDurationSeconds": 0.14,
+    "dashCooldownSeconds": 0.5,
+    "maxMessageBytes": 16384
+  },
+  "partySizeScaling": [
+    {
+      "partySize": 1,
+      "enemyHp": 1.0,
+      "enemyDamage": 1.0,
+      "bossHp": 1.0,
+      "bossDamage": 1.0
+    },
+    {
+      "partySize": 2,
+      "enemyHp": 1.6,
+      "enemyDamage": 1.0,
+      "bossHp": 1.6,
+      "bossDamage": 1.0
+    },
+    {
+      "partySize": 3,
+      "enemyHp": 2.2,
+      "enemyDamage": 1.0,
+      "bossHp": 2.2,
+      "bossDamage": 1.0
+    },
+    {
+      "partySize": 4,
+      "enemyHp": 2.8,
+      "enemyDamage": 1.0,
+      "bossHp": 2.8,
+      "bossDamage": 1.0
+    }
+  ],
+  "notes": [
+    "All numeric values are initial tuning baselines, not final balance.",
+    "Party size scales enemy and boss HP only. Damage stays at the designed baseline.",
+    "Boss HP is multiplied by bossHp; boss damage is multiplied by bossDamage.",
+    "allowDuplicateHeroes is false by default to satisfy the final Phase 10 rule. It can be set to true for tests or alternate modes."
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "siteId": "68dbe137-9fc3-48c8-8a1c-5dc42afd8221",
+  "name": "yes-your-grace",
+  "previewUrl": "https://yes-your-grace-4k28nh-preview.freebuff.site",
+  "productionUrl": "https://yes-your-grace-4k28nh.freebuff.site",
+  "manifest": "deploy.json",
+  "assets": "site/public"
+}

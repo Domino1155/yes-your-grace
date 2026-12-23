@@ -1,0 +1,497 @@
+{
+ "version": 1,
+ "pixelUnit": 1,
+ "dirOrder": [
+  "E",
+  "SE",
+  "S",
+  "SW",
+  "W",
+  "NW",
+  "N",
+  "NE"
+ ],
+ "effects": {
+  "arrow_player": {
+   "file": "vfx_arrow_player.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 2,
+   "fps": 18,
+   "loop": true,
+   "dirs": 8,
+   "anchor": "center",
+   "desc": "Archer arrow, steel head, pale fletching"
+  },
+  "arrow_enemy": {
+   "file": "vfx_arrow_enemy.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 2,
+   "fps": 14,
+   "loop": true,
+   "dirs": 8,
+   "anchor": "center",
+   "desc": "Bandit Archer arrow, warm head, crimson fletching"
+  },
+  "knife_enemy": {
+   "file": "vfx_knife_enemy.png",
+   "cell": [
+    24,
+    24
+   ],
+   "frames": 4,
+   "fps": 18,
+   "loop": true,
+   "dirs": 8,
+   "anchor": "center",
+   "desc": "Bandit Commander throwing knife"
+  },
+  "fireball": {
+   "file": "vfx_fireball.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 4,
+   "fps": 14,
+   "loop": true,
+   "dirs": 8,
+   "anchor": "center",
+   "desc": "Mage fireball with ember tail"
+  },
+  "radiant_bolt": {
+   "file": "vfx_radiant_bolt.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 4,
+   "fps": 14,
+   "loop": true,
+   "dirs": 8,
+   "anchor": "center",
+   "desc": "Templar radiant bolt"
+  },
+  "ice_shard": {
+   "file": "vfx_ice_shard.png",
+   "cell": [
+    24,
+    24
+   ],
+   "frames": 2,
+   "fps": 14,
+   "loop": true,
+   "dirs": 8,
+   "anchor": "center",
+   "desc": "Ice shard projectile"
+  },
+  "slash_sword": {
+   "file": "vfx_slash_sword.png",
+   "cell": [
+    64,
+    64
+   ],
+   "frames": 4,
+   "fps": 20,
+   "loop": false,
+   "dirs": 2,
+   "anchor": "center",
+   "desc": "Hero sword slash crescent"
+  },
+  "slash_axe": {
+   "file": "vfx_slash_axe.png",
+   "cell": [
+    64,
+    64
+   ],
+   "frames": 4,
+   "fps": 20,
+   "loop": false,
+   "dirs": 2,
+   "anchor": "center",
+   "desc": "Berserker axe slash crescent"
+  },
+  "slash_bandit": {
+   "file": "vfx_slash_bandit.png",
+   "cell": [
+    56,
+    56
+   ],
+   "frames": 4,
+   "fps": 16,
+   "loop": false,
+   "dirs": 2,
+   "anchor": "center",
+   "desc": "Bandit dull red-grey slash"
+  },
+  "slash_boss": {
+   "file": "vfx_slash_boss.png",
+   "cell": [
+    128,
+    128
+   ],
+   "frames": 5,
+   "fps": 12,
+   "loop": false,
+   "dirs": 2,
+   "anchor": "center",
+   "desc": "Rusk cleaver arc"
+  },
+  "slash_whirl": {
+   "file": "vfx_slash_whirl.png",
+   "cell": [
+    144,
+    144
+   ],
+   "frames": 4,
+   "fps": 12,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Rusk whirlwind spin arc"
+  },
+  "impact_sword": {
+   "file": "vfx_impact_sword.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 4,
+   "fps": 18,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Weapon impact star and metal flecks"
+  },
+  "impact_block": {
+   "file": "vfx_impact_block.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 3,
+   "fps": 16,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Blocked hit white-gold star"
+  },
+  "impact_arrow": {
+   "file": "vfx_impact_arrow.png",
+   "cell": [
+    24,
+    24
+   ],
+   "frames": 3,
+   "fps": 18,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Arrow hit splinters"
+  },
+  "impact_arcane": {
+   "file": "vfx_impact_arcane.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 4,
+   "fps": 18,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Magic hit violet star"
+  },
+  "impact_ice": {
+   "file": "vfx_impact_ice.png",
+   "cell": [
+    24,
+    24
+   ],
+   "frames": 3,
+   "fps": 18,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Frost hit shards"
+  },
+  "explosion_small": {
+   "file": "vfx_explosion_small.png",
+   "cell": [
+    48,
+    48
+   ],
+   "frames": 6,
+   "fps": 16,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Small fire burst (fireball splash, flask)"
+  },
+  "explosion": {
+   "file": "vfx_explosion.png",
+   "cell": [
+    112,
+    112
+   ],
+   "frames": 7,
+   "fps": 14,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Large fire explosion (boss flask, area damage)"
+  },
+  "ice_burst": {
+   "file": "vfx_ice_burst.png",
+   "cell": [
+    112,
+    112
+   ],
+   "frames": 7,
+   "fps": 12,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Ice Blast ring, crystal shards, frost mist"
+  },
+  "heal_ring": {
+   "file": "vfx_heal_ring.png",
+   "cell": [
+    112,
+    112
+   ],
+   "frames": 7,
+   "fps": 12,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Healer AOE ring with rising leaves"
+  },
+  "shield_cast": {
+   "file": "vfx_shield_cast.png",
+   "cell": [
+    96,
+    96
+   ],
+   "frames": 5,
+   "fps": 16,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Shield cast pulse"
+  },
+  "shield_pop": {
+   "file": "vfx_shield_pop.png",
+   "cell": [
+    88,
+    88
+   ],
+   "frames": 5,
+   "fps": 18,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Shield break shatter"
+  },
+  "shield_bubble": {
+   "file": "vfx_shield_bubble.png",
+   "cell": [
+    72,
+    72
+   ],
+   "frames": 4,
+   "fps": 8,
+   "loop": true,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Shield bubble loop"
+  },
+  "rescue_burst": {
+   "file": "vfx_rescue_burst.png",
+   "cell": [
+    88,
+    88
+   ],
+   "frames": 6,
+   "fps": 14,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Rope cut fibers and friendly pulse"
+  },
+  "boss_slam": {
+   "file": "vfx_boss_slam.png",
+   "cell": [
+    192,
+    96
+   ],
+   "frames": 7,
+   "fps": 14,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Rusk Ground Slam shockwave"
+  },
+  "boss_charge_dust": {
+   "file": "vfx_boss_charge_dust.png",
+   "cell": [
+    64,
+    40
+   ],
+   "frames": 4,
+   "fps": 12,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Rusk shoulder charge dust trail"
+  },
+  "enrage_embers": {
+   "file": "vfx_enrage_embers.png",
+   "cell": [
+    80,
+    104
+   ],
+   "frames": 6,
+   "fps": 12,
+   "loop": true,
+   "dirs": 1,
+   "anchor": "feet",
+   "desc": "Berserker enrage ember aura loop"
+  },
+  "boss_enrage": {
+   "file": "vfx_boss_enrage.png",
+   "cell": [
+    168,
+    172
+   ],
+   "frames": 6,
+   "fps": 10,
+   "loop": true,
+   "dirs": 1,
+   "anchor": "feet",
+   "desc": "Rusk enraged phase ember aura loop"
+  },
+  "loot_glint": {
+   "file": "vfx_loot_glint.png",
+   "cell": [
+    32,
+    32
+   ],
+   "frames": 5,
+   "fps": 16,
+   "loop": false,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Loot / buff pickup gold glint"
+  },
+  "pickup_potion": {
+   "file": "vfx_pickup_potion.png",
+   "cell": [
+    24,
+    28
+   ],
+   "frames": 2,
+   "fps": 3,
+   "loop": true,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Health potion flask"
+  },
+  "pickup_buff": {
+   "file": "vfx_pickup_buff.png",
+   "cell": [
+    24,
+    28
+   ],
+   "frames": 2,
+   "fps": 3,
+   "loop": true,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Buff crystal (tinted per buff at runtime)"
+  },
+  "pickup_mana": {
+   "file": "vfx_pickup_mana.png",
+   "cell": [
+    24,
+    28
+   ],
+   "frames": 2,
+   "fps": 3,
+   "loop": true,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Mana draught"
+  },
+  "pickup_future": {
+   "file": "vfx_pickup_future.png",
+   "cell": [
+    24,
+    28
+   ],
+   "frames": 2,
+   "fps": 3,
+   "loop": true,
+   "dirs": 1,
+   "anchor": "center",
+   "desc": "Future reward: Relic Shard"
+  },
+  "flame_campfire": {
+   "file": "vfx_flame_campfire.png",
+   "cell": [
+    40,
+    48
+   ],
+   "frames": 8,
+   "fps": 12,
+   "loop": true,
+   "dirs": 1,
+   "anchor": "feet",
+   "desc": "Campfire flame loop with logs"
+  },
+  "flame_brazier": {
+   "file": "vfx_flame_brazier.png",
+   "cell": [
+    28,
+    34
+   ],
+   "frames": 8,
+   "fps": 12,
+   "loop": true,
+   "dirs": 1,
+   "anchor": "feet",
+   "desc": "Brazier flame loop"
+  },
+  "flame_torch": {
+   "file": "vfx_flame_torch.png",
+   "cell": [
+    20,
+    28
+   ],
+   "frames": 8,
+   "fps": 12,
+   "loop": true,
+   "dirs": 1,
+   "anchor": "feet",
+   "desc": "Torch flame loop"
+  },
+  "flame_small": {
+   "file": "vfx_flame_small.png",
+   "cell": [
+    16,
+    20
+   ],
+   "frames": 8,
+   "fps": 12,
+   "loop": true,
+   "dirs": 1,
+   "anchor": "feet",
+   "desc": "Lantern flame loop"
+  }
+ }
+}

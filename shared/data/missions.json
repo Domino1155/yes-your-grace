@@ -1,0 +1,650 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "0.3.0",
+  "startMissionId": "mission_1_bandit_territory",
+  "progressionNotes": [
+    "Missions run in order. After a win, the progression manager reads nextMissionId from the completed mission.",
+    "When nextMissionId is null, the client shows More Missions Coming Soon with Replay Mission and Return to Main Menu.",
+    "A next mission loads only after every connected player confirms. Only configured missions can load."
+  ],
+  "missions": [
+    {
+      "id": "mission_1_bandit_territory",
+      "order": 1,
+      "chapter": "Mission 1",
+      "name": "Bandit Territory",
+      "description": "Answer King Aldric III's summons, fight through the bandit-held forest road and camps, free captured villagers, and defeat Rusk, the Bandit Captain, in his fortress. His defeat reveals the first clue about the Ashen Crown.",
+      "briefing": "Princess Elara is gone. King Aldric III blames Drakmor and sends the heroes toward Dreadmaw. Bandits block the road. Break their hold on the forest and learn who paid them.",
+      "cutscene": {
+        "id": "mission_1_intro",
+        "video": "res://assets/video/mission_1_intro.ogv",
+        "durationSeconds": 51.5,
+        "skippable": true
+      },
+      "environmentTheme": "forest_bandit_fortress",
+      "music": {
+        "exploration": "mission_1_explore",
+        "combat": "mission_1_combat",
+        "boss": "boss_rusk",
+        "victory": "mission_1_victory"
+      },
+      "estimatedMinutes": {
+        "min": 15,
+        "target": 18,
+        "max": 20
+      },
+      "nextMissionId": null,
+      "sections": [
+        {
+          "id": "mission_intro",
+          "name": "Into the Bandit Territory",
+          "kind": "intro",
+          "targetSeconds": 20,
+          "arenaLock": false,
+          "introText": "The road to Dreadmaw. King Aldric III: \"Drakmor has taken my daughter. Bring Elara home.\" Bandit banners block the forest road.",
+          "waves": [],
+          "loot": []
+        },
+        {
+          "id": "forest_trail",
+          "name": "Forest Trail",
+          "kind": "combat",
+          "targetSeconds": 90,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "forest_trail_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 2,
+                  "spawnPoint": "forest_trail.west_brush"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 1,
+                  "spawnPoint": "forest_trail.west_brush"
+                }
+              ]
+            },
+            {
+              "id": "forest_trail_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 1.8,
+              "spawns": [
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 3,
+                  "spawnPoint": "forest_trail.east_path"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 1,
+                  "spawnPoint": "forest_trail.east_path"
+                }
+              ]
+            }
+          ],
+          "loot": []
+        },
+        {
+          "id": "forest_paths",
+          "name": "The Old Forest Path",
+          "kind": "explore",
+          "targetSeconds": 60,
+          "arenaLock": false,
+          "waves": [],
+          "loot": [
+            {
+              "placementId": "forest_paths_barrel",
+              "containerId": "barrel",
+              "spawnPoint": "forest_paths.hollow_log"
+            }
+          ]
+        },
+        {
+          "id": "first_captive",
+          "name": "The First Captive",
+          "kind": "rescue",
+          "targetSeconds": 80,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "first_captive_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 2,
+                  "spawnPoint": "first_captive.path_west"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 1,
+                  "spawnPoint": "first_captive.east_bank"
+                }
+              ]
+            },
+            {
+              "id": "first_captive_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 1.4,
+              "spawns": [
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 2,
+                  "spawnPoint": "first_captive.camp_post"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 2,
+                  "spawnPoint": "first_captive.camp_post"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "first_captive_crate",
+              "containerId": "wooden_crate",
+              "spawnPoint": "first_captive.wrecked_cart"
+            }
+          ]
+        },
+        {
+          "id": "outer_camp",
+          "name": "The Outer Camp",
+          "kind": "combat",
+          "targetSeconds": 130,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "outer_camp_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 3,
+                  "spawnPoint": "outer_camp.camp_west"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 1,
+                  "spawnPoint": "outer_camp.watchtower"
+                }
+              ]
+            },
+            {
+              "id": "outer_camp_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.2,
+              "spawns": [
+                {
+                  "enemyId": "bandit_brute",
+                  "count": 1,
+                  "spawnPoint": "outer_camp.camp_center"
+                },
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 2,
+                  "spawnPoint": "outer_camp.camp_center"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 2,
+                  "spawnPoint": "outer_camp.camp_east"
+                }
+              ]
+            },
+            {
+              "id": "outer_camp_3",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.4,
+              "spawns": [
+                {
+                  "enemyId": "bandit_commander",
+                  "count": 1,
+                  "spawnPoint": "outer_camp.command_tent"
+                },
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 3,
+                  "spawnPoint": "outer_camp.command_tent"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 2,
+                  "spawnPoint": "outer_camp.camp_east"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "outer_camp_barrel_1",
+              "containerId": "barrel",
+              "spawnPoint": "outer_camp.supply_tent_left"
+            },
+            {
+              "placementId": "outer_camp_crate_2",
+              "containerId": "wooden_crate",
+              "spawnPoint": "outer_camp.supply_cart"
+            },
+            {
+              "placementId": "outer_camp_barrel_3",
+              "containerId": "barrel",
+              "spawnPoint": "outer_camp.supply_tent_right"
+            }
+          ]
+        },
+        {
+          "id": "mixed_groups",
+          "name": "Ambush at the Barricade",
+          "kind": "elite_combat",
+          "targetSeconds": 100,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "ambush_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 2,
+                  "spawnPoint": "mixed_groups.barricade_line"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 1,
+                  "spawnPoint": "mixed_groups.barricade_line"
+                },
+                {
+                  "enemyId": "bandit_brute",
+                  "count": 1,
+                  "spawnPoint": "mixed_groups.barricade_line"
+                }
+              ]
+            },
+            {
+              "id": "ambush_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.2,
+              "spawns": [
+                {
+                  "enemyId": "bandit_commander",
+                  "count": 1,
+                  "spawnPoint": "mixed_groups.behind_barricade"
+                },
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 2,
+                  "spawnPoint": "mixed_groups.behind_barricade"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 2,
+                  "spawnPoint": "mixed_groups.behind_barricade"
+                }
+              ]
+            },
+            {
+              "id": "ambush_3",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.4,
+              "spawns": [
+                {
+                  "enemyId": "bandit_brute",
+                  "count": 1,
+                  "spawnPoint": "mixed_groups.east_brush"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 1,
+                  "spawnPoint": "mixed_groups.east_brush"
+                },
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 1,
+                  "spawnPoint": "mixed_groups.east_brush"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "mixed_groups_crate",
+              "containerId": "wooden_crate",
+              "spawnPoint": "mixed_groups.barricade_cover"
+            }
+          ]
+        },
+        {
+          "id": "loot_cache",
+          "name": "The Smuggler's Cache",
+          "kind": "explore",
+          "targetSeconds": 45,
+          "arenaLock": false,
+          "waves": [
+            {
+              "id": "loot_cache_guard",
+              "trigger": "enter",
+              "delaySeconds": 0.4,
+              "spawns": [
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 1,
+                  "spawnPoint": "loot_cache.cache_path"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 1,
+                  "spawnPoint": "loot_cache.cache_path"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "loot_cache_crate_1",
+              "containerId": "wooden_crate",
+              "spawnPoint": "loot_cache.wagon"
+            },
+            {
+              "placementId": "loot_cache_barrel_2",
+              "containerId": "barrel",
+              "spawnPoint": "loot_cache.wagon"
+            },
+            {
+              "placementId": "loot_cache_chest_3",
+              "containerId": "treasure_chest",
+              "spawnPoint": "loot_cache.ruined_hut"
+            },
+            {
+              "placementId": "loot_cache_supply_4",
+              "containerId": "supply_box",
+              "spawnPoint": "loot_cache.ruined_hut"
+            }
+          ]
+        },
+        {
+          "id": "cave_hidden_path",
+          "name": "The Hidden Cave",
+          "kind": "elite_combat",
+          "targetSeconds": 120,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "cave_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 3,
+                  "spawnPoint": "cave_hidden_path.mouth_guard"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 2,
+                  "spawnPoint": "cave_hidden_path.ledge"
+                }
+              ]
+            },
+            {
+              "id": "cave_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "bandit_brute",
+                  "count": 1,
+                  "spawnPoint": "cave_hidden_path.deep_guard"
+                },
+                {
+                  "enemyId": "bandit_commander",
+                  "count": 1,
+                  "spawnPoint": "cave_hidden_path.deep_guard"
+                },
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 2,
+                  "spawnPoint": "cave_hidden_path.deep_guard"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 1,
+                  "spawnPoint": "cave_hidden_path.deep_ledge"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "cave_hidden_path_barrel",
+              "containerId": "barrel",
+              "spawnPoint": "cave_hidden_path.camp_nook"
+            }
+          ]
+        },
+        {
+          "id": "wooden_bridge",
+          "name": "The Broken Bridge",
+          "kind": "traversal",
+          "targetSeconds": 110,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "wooden_bridge_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 2,
+                  "spawnPoint": "wooden_bridge.far_bank"
+                },
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 2,
+                  "spawnPoint": "wooden_bridge.far_bank"
+                }
+              ]
+            },
+            {
+              "id": "wooden_bridge_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.2,
+              "spawns": [
+                {
+                  "enemyId": "bandit_commander",
+                  "count": 1,
+                  "spawnPoint": "wooden_bridge.far_path"
+                },
+                {
+                  "enemyId": "bandit_brute",
+                  "count": 1,
+                  "spawnPoint": "wooden_bridge.far_path"
+                },
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 1,
+                  "spawnPoint": "wooden_bridge.far_path"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 1,
+                  "spawnPoint": "wooden_bridge.far_path"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "wooden_bridge_crate_1",
+              "containerId": "wooden_crate",
+              "spawnPoint": "wooden_bridge.far_camp"
+            },
+            {
+              "placementId": "wooden_bridge_barrel_2",
+              "containerId": "barrel",
+              "spawnPoint": "wooden_bridge.far_camp"
+            }
+          ]
+        },
+        {
+          "id": "fortress_approach",
+          "name": "The Ruined Keep",
+          "kind": "elite_combat",
+          "targetSeconds": 90,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "approach_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "bandit_commander",
+                  "count": 1,
+                  "spawnPoint": "fortress_approach.keep_gate"
+                },
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 2,
+                  "spawnPoint": "fortress_approach.keep_gate"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 1,
+                  "spawnPoint": "fortress_approach.keep_gate"
+                },
+                {
+                  "enemyId": "bandit_brute",
+                  "count": 1,
+                  "spawnPoint": "fortress_approach.keep_gate"
+                }
+              ]
+            },
+            {
+              "id": "approach_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.4,
+              "spawns": [
+                {
+                  "enemyId": "bandit_commander",
+                  "count": 1,
+                  "spawnPoint": "fortress_approach.keep_steps"
+                },
+                {
+                  "enemyId": "bandit_brute",
+                  "count": 1,
+                  "spawnPoint": "fortress_approach.keep_steps"
+                },
+                {
+                  "enemyId": "bandit_swordsman",
+                  "count": 2,
+                  "spawnPoint": "fortress_approach.keep_steps"
+                },
+                {
+                  "enemyId": "bandit_archer",
+                  "count": 1,
+                  "spawnPoint": "fortress_approach.keep_steps"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "fortress_approach_supply",
+              "containerId": "supply_box",
+              "spawnPoint": "fortress_approach.ruined_armoury"
+            }
+          ]
+        },
+        {
+          "id": "bandit_captain",
+          "name": "The Bandit Captain",
+          "kind": "intro",
+          "targetSeconds": 20,
+          "arenaLock": false,
+          "introText": "The bandit fortress looms above the road. Inside, a huge figure sits on a throne of stolen swords and gold.",
+          "waves": [],
+          "loot": []
+        },
+        {
+          "id": "rusk_hall",
+          "name": "Rusk, the Bandit Captain",
+          "kind": "boss",
+          "targetSeconds": 210,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "boss_spawn",
+              "trigger": "boss_intro",
+              "delaySeconds": 0.0,
+              "spawns": [
+                {
+                  "enemyId": "rusk",
+                  "count": 1,
+                  "spawnPoint": "rusk_hall.throne"
+                }
+              ]
+            }
+          ],
+          "loot": []
+        }
+      ],
+      "civilians": [
+        {
+          "id": "civ_forest_1",
+          "name": "Captured Woodcutter",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "first_captive",
+          "spawnPoint": "first_captive.camp_post",
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_camp_2",
+          "name": "Captured Cook",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "outer_camp",
+          "spawnPoint": "outer_camp.cookfire_post",
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_bridge_3",
+          "name": "Captured Scout",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "wooden_bridge",
+          "spawnPoint": "wooden_bridge.mid_span_post",
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_bridge_4",
+          "name": "Captured Merchant",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "wooden_bridge",
+          "spawnPoint": "wooden_bridge.west_span_post",
+          "rewardTableId": "standard_civilian"
+        }
+      ],
+      "boss": {
+        "enemyId": "rusk",
+        "sectionId": "rusk_hall",
+        "introCinematicId": "rusk_intro",
+        "arenaCameraLock": true,
+        "stopEnemySpawnsOnDeath": true
+      },
+      "completion": {
+        "title": "Mission Success",
+        "summary": "Rusk has fallen. His map, the Ashen Crown insignia and the payment documents point to Blackthorn Fortress.",
+        "bossDefeated": "Rusk, the Bandit Captain"
+      }
+    }
+  ]
+}

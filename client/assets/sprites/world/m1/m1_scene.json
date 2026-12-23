@@ -1,0 +1,263 @@
+{
+  "layers": {
+    "sky": "m1_sky.png",
+    "far": "m1_far.png",
+    "mid": "m1_mid.png",
+    "fg": "m1_fg.png"
+  },
+  "skyTile": 640,
+  "farTile": 1024,
+  "midTile": 1024,
+  "fgTile": 640,
+  "parallax": {
+    "sky": 0.06,
+    "far": 0.22,
+    "mid": 0.45,
+    "fg": 1.25
+  },
+  "sections": [
+    {
+      "id": "mission_intro",
+      "index": 0,
+      "x0": 0,
+      "x1": 760,
+      "kind": "intro",
+      "texture": "res://assets/sprites/world/m1/m1_sec_00_mission_intro.png"
+    },
+    {
+      "id": "forest_trail",
+      "index": 1,
+      "x0": 760,
+      "x1": 2500,
+      "kind": "combat",
+      "texture": "res://assets/sprites/world/m1/m1_sec_01_forest_trail.png"
+    },
+    {
+      "id": "forest_paths",
+      "index": 2,
+      "x0": 2500,
+      "x1": 3800,
+      "kind": "explore",
+      "texture": "res://assets/sprites/world/m1/m1_sec_02_forest_paths.png"
+    },
+    {
+      "id": "first_captive",
+      "index": 3,
+      "x0": 3800,
+      "x1": 5000,
+      "kind": "rescue",
+      "texture": "res://assets/sprites/world/m1/m1_sec_03_first_captive.png"
+    },
+    {
+      "id": "outer_camp",
+      "index": 4,
+      "x0": 5000,
+      "x1": 7100,
+      "kind": "combat",
+      "texture": "res://assets/sprites/world/m1/m1_sec_04_outer_camp.png"
+    },
+    {
+      "id": "mixed_groups",
+      "index": 5,
+      "x0": 7100,
+      "x1": 8500,
+      "kind": "elite_combat",
+      "texture": "res://assets/sprites/world/m1/m1_sec_05_mixed_groups.png"
+    },
+    {
+      "id": "loot_cache",
+      "index": 6,
+      "x0": 8500,
+      "x1": 9400,
+      "kind": "explore",
+      "texture": "res://assets/sprites/world/m1/m1_sec_06_loot_cache.png"
+    },
+    {
+      "id": "cave_hidden_path",
+      "index": 7,
+      "x0": 9400,
+      "x1": 10700,
+      "kind": "elite_combat",
+      "texture": "res://assets/sprites/world/m1/m1_sec_07_cave_hidden_path.png"
+    },
+    {
+      "id": "wooden_bridge",
+      "index": 8,
+      "x0": 10700,
+      "x1": 12000,
+      "kind": "traversal",
+      "texture": "res://assets/sprites/world/m1/m1_sec_08_wooden_bridge.png"
+    },
+    {
+      "id": "fortress_approach",
+      "index": 9,
+      "x0": 12000,
+      "x1": 13300,
+      "kind": "elite_combat",
+      "texture": "res://assets/sprites/world/m1/m1_sec_09_fortress_approach.png"
+    },
+    {
+      "id": "bandit_captain",
+      "index": 10,
+      "x0": 13300,
+      "x1": 13680,
+      "kind": "intro",
+      "texture": "res://assets/sprites/world/m1/m1_sec_10_bandit_captain.png"
+    },
+    {
+      "id": "rusk_hall",
+      "index": 11,
+      "x0": 13680,
+      "x1": 14720,
+      "kind": "boss",
+      "texture": "res://assets/sprites/world/m1/m1_sec_11_rusk_hall.png"
+    }
+  ],
+  "fires": [
+    {
+      "x": 3324.0,
+      "y": 216,
+      "size": 0.5,
+      "kind": "lantern",
+      "section": "forest_paths"
+    },
+    {
+      "x": 4480.0,
+      "y": 314,
+      "size": 1.0,
+      "kind": "campfire",
+      "section": "first_captive"
+    },
+    {
+      "x": 6180.0,
+      "y": 164,
+      "size": 0.7,
+      "kind": "brazier",
+      "section": "outer_camp"
+    },
+    {
+      "x": 5600.0,
+      "y": 314,
+      "size": 1.0,
+      "kind": "campfire",
+      "section": "outer_camp"
+    },
+    {
+      "x": 6110.0,
+      "y": 314,
+      "size": 1.0,
+      "kind": "campfire",
+      "section": "outer_camp"
+    },
+    {
+      "x": 5206.0,
+      "y": 300.0,
+      "size": 0.5,
+      "kind": "lantern",
+      "section": "outer_camp"
+    },
+    {
+      "x": 5290.0,
+      "y": 300.0,
+      "size": 0.5,
+      "kind": "lantern",
+      "section": "outer_camp"
+    },
+    {
+      "x": 9140.0,
+      "y": 254,
+      "size": 0.6,
+      "kind": "lantern",
+      "section": "loot_cache"
+    },
+    {
+      "x": 9810.0,
+      "y": 142,
+      "size": 0.7,
+      "kind": "torch",
+      "section": "cave_hidden_path"
+    },
+    {
+      "x": 10230.0,
+      "y": 142,
+      "size": 0.7,
+      "kind": "torch",
+      "section": "cave_hidden_path"
+    },
+    {
+      "x": 10530.0,
+      "y": 142,
+      "size": 0.7,
+      "kind": "torch",
+      "section": "cave_hidden_path"
+    },
+    {
+      "x": 13420.0,
+      "y": 174,
+      "size": 0.7,
+      "kind": "torch",
+      "section": "bandit_captain"
+    },
+    {
+      "x": 13560.0,
+      "y": 174,
+      "size": 0.7,
+      "kind": "torch",
+      "section": "bandit_captain"
+    },
+    {
+      "x": 13630.0,
+      "y": 174,
+      "size": 0.7,
+      "kind": "torch",
+      "section": "bandit_captain"
+    },
+    {
+      "x": 13520.0,
+      "y": 278,
+      "size": 0.8,
+      "kind": "brazier",
+      "section": "bandit_captain"
+    },
+    {
+      "x": 13600.0,
+      "y": 278,
+      "size": 0.8,
+      "kind": "brazier",
+      "section": "bandit_captain"
+    },
+    {
+      "x": 13730.0,
+      "y": 150,
+      "size": 0.9,
+      "kind": "brazier",
+      "section": "rusk_hall"
+    },
+    {
+      "x": 13940.0,
+      "y": 150,
+      "size": 0.9,
+      "kind": "brazier",
+      "section": "rusk_hall"
+    },
+    {
+      "x": 14420.0,
+      "y": 150,
+      "size": 0.9,
+      "kind": "brazier",
+      "section": "rusk_hall"
+    },
+    {
+      "x": 14630.0,
+      "y": 150,
+      "size": 0.9,
+      "kind": "brazier",
+      "section": "rusk_hall"
+    }
+  ],
+  "gateX": 13692.0,
+  "throneX": 14260.0,
+  "arenaX0": 13680.0,
+  "arenaX1": 14720.0,
+  "carpetX0": 13800.0
+}

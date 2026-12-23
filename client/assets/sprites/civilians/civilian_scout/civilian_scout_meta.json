@@ -1,0 +1,91 @@
+{
+  "enemy": "civilian_scout",
+  "type": "captured_villager",
+  "role": "scout",
+  "spriteSet": "npcs/civilians/scout",
+  "cell": 96,
+  "cellW": 96,
+  "cellH": 96,
+  "fps_default": 8,
+  "anchor": {
+    "x": 48,
+    "y": 88
+  },
+  "ropeHurtbox": {
+    "w": 30,
+    "h": 52
+  },
+  "gameRefs": {
+    "ropeState.idleAnimation": "tied_idle",
+    "ropeState.hitAnimation": "rope_hit",
+    "ropeState.breakAnimation": "rope_break",
+    "freedState.animation": "rescue_stand",
+    "freedState.indicatorAnimation": "freed_idle",
+    "rewardState.animation": "thank_you"
+  },
+  "animations": [
+    {
+      "name": "tied_idle",
+      "state": "Captured",
+      "fps": 6,
+      "loop": true,
+      "frames": 6,
+      "strip_right": "strips/tied_idle_right.png",
+      "strip_left": "strips/tied_idle_left.png"
+    },
+    {
+      "name": "rope_hit",
+      "state": "Rope damaged",
+      "fps": 12,
+      "loop": false,
+      "frames": 3,
+      "strip_right": "strips/rope_hit_right.png",
+      "strip_left": "strips/rope_hit_left.png"
+    },
+    {
+      "name": "rope_break",
+      "state": "Freed",
+      "fps": 10,
+      "loop": false,
+      "frames": 5,
+      "strip_right": "strips/rope_break_right.png",
+      "strip_left": "strips/rope_break_left.png"
+    },
+    {
+      "name": "rescue_stand",
+      "state": "Freed",
+      "fps": 9,
+      "loop": false,
+      "frames": 8,
+      "strip_right": "strips/rescue_stand_right.png",
+      "strip_left": "strips/rescue_stand_left.png"
+    },
+    {
+      "name": "freed_idle",
+      "state": "Waiting for interaction",
+      "fps": 5,
+      "loop": true,
+      "frames": 4,
+      "strip_right": "strips/freed_idle_right.png",
+      "strip_left": "strips/freed_idle_left.png"
+    },
+    {
+      "name": "thank_you",
+      "state": "Rewarded",
+      "fps": 8,
+      "loop": false,
+      "frames": 8,
+      "strip_right": "strips/thank_you_right.png",
+      "strip_left": "strips/thank_you_left.png"
+    },
+    {
+      "name": "rescued_idle",
+      "state": "Rewarded",
+      "fps": 5,
+      "loop": true,
+      "frames": 4,
+      "strip_right": "strips/rescued_idle_right.png",
+      "strip_left": "strips/rescued_idle_left.png"
+    }
+  ]
+}

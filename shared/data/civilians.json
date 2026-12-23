@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "0.1.0",
+  "types": [
+    {
+      "id": "captured_villager",
+      "name": "Captured Villager",
+      "description": "A villager tied up by the bandits. Cut the ropes to free them, then interact to receive a reward.",
+      "spriteSet": "npcs/civilians/villager",
+      "ropeHitPoints": 24,
+      "ropeHurtbox": { "width": 30, "height": 52, "offsetX": 0, "offsetY": 0 },
+      "civilianInvulnerable": true,
+      "states": ["tied", "freed", "rescued"],
+      "ropeState": {
+        "idleAnimation": "tied_idle",
+        "hitAnimation": "rope_hit",
+        "breakAnimation": "rope_break",
+        "breakVfx": "rope_cut"
+      },
+      "freedState": {
+        "animation": "rescue_stand",
+        "interactionIndicator": true,
+        "durationSeconds": 0.9
+      },
+      "rewardState": {
+        "animation": "thank_you",
+        "vfx": "civilian_reward",
+        "sfx": "civilian_thanks"
+      },
+      "rewardTableId": "standard_civilian",
+      "allowMultipleClaims": false
+    }
+  ],
+  "rewardTables": [
+    {
+      "id": "standard_civilian",
+      "rolls": 1,
+      "potionAtCapacity": "reroll_among_buffs",
+      "entries": [
+        { "reward": "potion", "weight": 40 },
+        { "reward": "buff:damage_up", "weight": 12 },
+        { "reward": "buff:attack_speed_up", "weight": 12 },
+        { "reward": "buff:move_speed_up", "weight": 12 },
+        { "reward": "buff:damage_reduction", "weight": 12 },
+        { "reward": "buff:bonus_health", "weight": 6 },
+        { "reward": "buff:mana_regen", "weight": 6 }
+      ]
+    }
+  ],
+  "rescueFlow": [
+    "Server spawns the civilian in the tied state. The civilian has no damageable hitbox.",
+    "Player attacks hit the separate rope hurtbox only. The rope takes damage; the civilian never does.",
+    "When rope HP reaches zero, the server sets the civilian to freed and plays the rope break and stand-up animations.",
+    "A freed civilian shows an interaction indicator. A nearby player presses Interact.",
+    "The server verifies range, freed state and claim state, selects one reward, marks the civilian rescued, and grants the reward to that player only.",
+    "A rescued civilian can never be claimed again. Other players see the rescued state and the reward event."
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "0.2.0",
+  "status": "phase-2-combat-arena",
+  "arena": {
+    "width": 1280,
+    "height": 360,
+    "groundY": 320,
+    "spawnX": 96,
+    "spawnY": 320,
+    "heroRespawnSeconds": 2.5,
+    "potionsStart": 3,
+    "pedestalRange": 36,
+    "pedestalCooldownSeconds": 4.0
+  },
+  "dummies": [
+    {
+      "id": "training_dummy",
+      "name": "Training Dummy",
+      "role": "passive",
+      "description": "A harmless target that shows damage, hit reactions and death, then respawns.",
+      "respawnSeconds": 4.0,
+      "body": {
+        "width": 20,
+        "height": 42,
+        "flinchResistance": 0.0
+      },
+      "stats": {
+        "maxHp": 300,
+        "damage": 0,
+        "maxMana": 0,
+        "manaRegenPerSecond": 0,
+        "moveSpeed": 0,
+        "attackIntervalSeconds": 1.0,
+        "defense": 0.0,
+        "critChance": 0.0
+      },
+      "attacks": []
+    },
+    {
+      "id": "sparring_dummy",
+      "name": "Sparring Dummy",
+      "role": "sparring",
+      "description": "A padded post that swings back when the hero stands close. Used to test damage taken, shields and damage reduction.",
+      "respawnSeconds": 4.0,
+      "body": {
+        "width": 22,
+        "height": 42,
+        "flinchResistance": 0.0
+      },
+      "stats": {
+        "maxHp": 420,
+        "damage": 8,
+        "maxMana": 0,
+        "manaRegenPerSecond": 0,
+        "moveSpeed": 0,
+        "attackIntervalSeconds": 2.2,
+        "defense": 0.1,
+        "critChance": 0.0
+      },
+      "attacks": [
+        {
+          "id": "dummy_swing",
+          "name": "Pad Swing",
+          "description": "A telegraphed swing with a padded stick.",
+          "kind": "melee_arc",
+          "targeting": "aimed_direction",
+          "manaCost": 0,
+          "cooldownSeconds": 2.2,
+          "windupSeconds": 0.55,
+          "triggerRange": 96,
+          "damageType": "physical",
+          "baseDamage": 2,
+          "damageScale": 1.0,
+          "range": 76,
+          "arcDegrees": 120,
+          "knockback": 70,
+          "animation": "attack_primary",
+          "vfx": "sword_slash"
+        }
+      ]
+    }
+  ],
+  "spawns": [
+    {
+      "dummyId": "sparring_dummy",
+      "x": 470,
+      "y": 320
+    },
+    {
+      "dummyId": "training_dummy",
+      "x": 700,
+      "y": 320
+    },
+    {
+      "dummyId": "training_dummy",
+      "x": 900,
+      "y": 320
+    },
+    {
+      "dummyId": "training_dummy",
+      "x": 1100,
+      "y": 320
+    }
+  ],
+  "pedestals": [
+    {
+      "buffId": "damage_up",
+      "x": 130,
+      "y": 320
+    },
+    {
+      "buffId": "attack_speed_up",
+      "x": 175,
+      "y": 320
+    },
+    {
+      "buffId": "move_speed_up",
+      "x": 220,
+      "y": 320
+    },
+    {
+      "buffId": "bonus_health",
+      "x": 270,
+      "y": 320
+    },
+    {
+      "buffId": "damage_reduction",
+      "x": 320,
+      "y": 320
+    },
+    {
+      "buffId": "mana_regen",
+      "x": 370,
+      "y": 320
+    }
+  ]
+}
