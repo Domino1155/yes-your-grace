@@ -242,6 +242,24 @@ export interface MissionStartPlayer {
   x: number;
 }
 
+/**
+ * Checkpoint summary for the co-op safety nets.
+ * - `mission.start`: present only when the mission restarted from a checkpoint.
+ * - snapshot `mission.checkpoint`: the checkpoint of the current section and the
+ *   help active in this attempt (`soften` 1 = -20% enemy HP and +1 potion).
+ * - failed `mission.result`: the next retry. `wipes` includes the wipe that just
+ *   happened; `soften`/`enemyHpPercent`/`bonusPotions` are what the next retry gets.
+ */
+export interface CheckpointInfoV2 {
+  sectionIndex: number;
+  sectionId: string;
+  sectionName: string;
+  wipes: number;
+  soften: number;
+  enemyHpPercent: number;
+  bonusPotions: number;
+}
+
 export interface MissionStartV2 {
   type: "mission.start";
   missionId: string;
@@ -264,6 +282,8 @@ export interface MissionStartV2 {
   reviveHpPercent: number;
   interactRange: number;
   players: MissionStartPlayer[];
+  /** Present when this mission restart came from a checkpoint after a wipe. */
+  checkpoint?: CheckpointInfoV2;
 }
 
 export interface SnapshotPlayer {
@@ -426,6 +446,8 @@ export interface SnapshotV2 {
     totalCivilians: number;
     /** Boss arrival cutscene hold: while active the boss waits and the fight is frozen. */
     bossIntro: { active: boolean; secondsLeft: number; enemyId: string };
+    /** Co-op checkpoint of the current section (null before the first step or when the encounter has no sections). */
+    checkpoint?: CheckpointInfoV2 | null;
   };
   players: SnapshotPlayer[];
   enemies: SnapshotEnemy[];
@@ -495,6 +517,8 @@ export interface MissionResultV2 {
   };
   /** Phase 7: server-recorded profile progress per player (present when the server tracks profiles). */
   progress?: MissionProgressV2[];
+  /** Failed missions: the checkpoint and help the next retry gets. */
+  checkpoint?: CheckpointInfoV2;
 }
 
 export type ServerMessageV2 =
@@ -540,6 +564,20 @@ function isIntegerInRange(value: unknown, min: number, max: number): value is nu
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
+}
+
+/** Validates the optional checkpoint summary (co-op safety nets) on server messages. */
+function checkpointIssues(value: unknown, label: string): string[] {
+  if (!isRecord(value)) return [`${label}: Expected an object.`];
+  const issues: string[] = [];
+  if (!isIntegerInRange(value.sectionIndex, 0, 1000)) issues.push(`${label}.sectionIndex: Expected an integer.`);
+  if (typeof value.sectionId !== "string") issues.push(`${label}.sectionId: Expected a string.`);
+  if (typeof value.sectionName !== "string") issues.push(`${label}.sectionName: Expected a string.`);
+  if (!isIntegerInRange(value.wipes, 0, MAX_SEQUENCE)) issues.push(`${label}.wipes: Expected an integer.`);
+  if (!isIntegerInRange(value.soften, 0, 1)) issues.push(`${label}.soften: Expected 0 or 1.`);
+  if (!isFiniteNumber(value.enemyHpPercent) || value.enemyHpPercent <= 0) issues.push(`${label}.enemyHpPercent: Expected a number.`);
+  if (!isIntegerInRange(value.bonusPotions, 0, MAX_POTIONS)) issues.push(`${label}.bonusPotions: Expected 0-${MAX_POTIONS}.`);
+  return issues;
 }
 
 const HELLO_KEYS = new Set(["type", "protocol", "name", "client", "resume", "profileKey"]);
@@ -802,6 +840,7 @@ export function parseServerMessageV2(raw: unknown): ParseResult<ServerMessageV2>
       if (!isFiniteNumber(raw.width) || !isFiniteNumber(raw.groundY)) issues.push("width/groundY: Expected numbers.");
       if (!Array.isArray(raw.players)) issues.push("players: Expected an array.");
       if (!isFiniteNumber(raw.reviveHoldSeconds)) issues.push("reviveHoldSeconds: Expected a number.");
+      if (raw.checkpoint !== undefined) issues.push(...checkpointIssues(raw.checkpoint, "checkpoint"));
       break;
     case "snapshot":
       if (!isIntegerInRange(raw.tick, 0, MAX_SEQUENCE)) issues.push("tick: Expected an integer.");
@@ -811,10 +850,14 @@ export function parseServerMessageV2(raw: unknown): ParseResult<ServerMessageV2>
         if (!Array.isArray(raw[key])) issues.push(`${key}: Expected an array.`);
       }
       if (!isRecord(raw.you) || !isRecord(raw.mission)) issues.push("you/mission: Expected objects.");
+      else if (isRecord(raw.mission) && raw.mission.checkpoint !== undefined && raw.mission.checkpoint !== null) {
+        issues.push(...checkpointIssues(raw.mission.checkpoint, "mission.checkpoint"));
+      }
       break;
     case "mission.result":
       if (raw.result !== "success" && raw.result !== "failed") issues.push("result: Expected success or failed.");
       if (!isRecord(raw.stats)) issues.push("stats: Expected an object.");
+      if (raw.checkpoint !== undefined) issues.push(...checkpointIssues(raw.checkpoint, "checkpoint"));
       if (raw.progress !== undefined) {
         if (!Array.isArray(raw.progress)) {
           issues.push("progress: Expected an array.");

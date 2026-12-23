@@ -158,6 +158,7 @@ var boss_id := ""
 var _boss_active := false
 var _boss_dead := false
 var _boss_death_left := 0.0
+var _boss_civilians_hint_shown := false
 var _spawns_stopped := false
 var arena_locked := false
 var _cine: Dictionary = {}           # boss intro cinematic
@@ -1162,6 +1163,7 @@ func _reset_boss_state() -> void:
 	_boss_active = false
 	_boss_dead = false
 	_boss_death_left = 0.0
+	_boss_civilians_hint_shown = false
 	_spawns_stopped = false
 	arena_locked = false
 
@@ -1351,14 +1353,15 @@ func _on_boss_cutscene_finished(state: String) -> void:
 	_finish_boss_intro()
 
 
-## The boss defeat video ended or was skipped: show MISSION SUCCESS now.
+## The boss defeat video ended or was skipped: show MISSION SUCCESS now when
+## the win rule is met (boss dead and all civilians rescued).
 func _finish_boss_defeat_cutscene() -> void:
 	if not _boss_defeat_cutscene_playing:
 		return
 	_boss_defeat_cutscene_playing = false
 	_free_boss_cutscene()
 	_boss_death_left = 0.0
-	if not _paused and not _briefing and not _story_active and overlay == "none":
+	if not _paused and not _briefing and not _story_active and overlay == "none" and _win_condition_met():
 		_show_mission_success()
 
 
@@ -1515,7 +1518,13 @@ func _update_boss(dt: float) -> void:
 		if _boss_death_left > 0.0:
 			_boss_death_left = maxf(0.0, _boss_death_left - dt)
 		if _boss_death_left <= 0.0 and overlay == "none":
-			_show_mission_success()
+			# Same win rule as online co-op: the boss is dead AND every civilian is rescued.
+			if _win_condition_met():
+				_show_mission_success()
+			elif not _boss_civilians_hint_shown:
+				_boss_civilians_hint_shown = true
+				if hud != null:
+					hud.show_toast("RESCUE THE REMAINING CIVILIANS TO WIN", UiKit.COLOR_GOLD_LIGHT, 2.6)
 		return
 	# Phase transition (enraged phase at low HP).
 	if int(boss_state["phase_changed"]) > int(boss.get("phaseChanges", 0)):
@@ -1641,6 +1650,18 @@ func _set_overlay(state: String) -> void:
 
 
 ## Every spawn and the encounter are finished: show MISSION SUCCESS.
+## One win rule for solo and online co-op (server/src/sim/mission.ts):
+## every wave cleared (the boss is defeated) and all four civilians rescued.
+## In solo the boss death stops spawns and clears the remaining bandits, so
+## after the boss falls only the civilians can still be missing.
+func _win_condition_met() -> bool:
+	if not _boss_dead:
+		return false
+	if civilian_mgr != null and not civilian_mgr.civilians.is_empty() and not civilian_mgr.all_rescued():
+		return false
+	return true
+
+
 func _show_mission_success() -> void:
 	if overlay == "success" or overlay == "coming_soon":
 		return
@@ -1772,7 +1793,7 @@ func _draw_story_card(ci: CanvasItem) -> void:
 	y += 10.0
 	UiKit.draw_text(ci, "THE ROAD AHEAD:", Vector2(92, y), 8, UiKit.COLOR_GOLD, true, false)
 	y += 12.0
-	for line in ["FOREST TRAIL AND OLD PATHS  -  BANDITS, A CAPTIVE AND A WATCHED CAMP.", "OUTER CAMP AND BARRICADES  -  MIXED BANDIT GROUPS AND A SMUGGLER'S CACHE.", "HIDDEN CAVE, BROKEN BRIDGE AND RUINED KEEP  -  HARDER BANDITS.", "RUSK'S HALL  -  DEFEAT THE BANDIT CAPTAIN."]:
+	for line in ["FOREST TRAIL AND OLD PATHS  -  BANDITS, A CAPTIVE AND A WATCHED CAMP.", "OUTER CAMP AND BARRICADES  -  MIXED BANDIT GROUPS AND A SMUGGLER'S CACHE.", "HIDDEN CAVE, BROKEN BRIDGE AND RUINED KEEP  -  HARDER BANDITS.", "RUSK'S HALL  -  DEFEAT THE CAPTAIN AND RESCUE ALL 4 CIVILIANS."]:
 		UiKit.draw_text(ci, line, Vector2(92, y), 8, UiKit.COLOR_MUTED, false, false)
 		y += 11.0
 	UiKit.draw_text_centered(ci, "12 SECTIONS  -  ABOUT 18 MINUTES  -  UP TO 3 PLAYERS ON THE WEB LOBBY", 320, 274, 8, UiKit.COLOR_GOLD_LIGHT, false, true)
@@ -2038,7 +2059,7 @@ func _draw_briefing(ci: CanvasItem) -> void:
 	var note := Rect2(72, 198, 496, 60)
 	UiKit.draw_panel(ci, note, Color(0.035, 0.06, 0.11, 0.9), Color("2b4264"), false, false, true)
 	if _full:
-		UiKit.draw_text(ci, "FULL MISSION: 12 SECTIONS, ABOUT 18 MINUTES, BOSS: RUSK, THE BANDIT CAPTAIN.", Vector2(82, 205), 8, UiKit.COLOR_GOLD_LIGHT, true, false)
+		UiKit.draw_text(ci, "FULL MISSION: 12 SECTIONS, ABOUT 18 MINUTES. WIN: CLEAR ALL WAVES AND RESCUE ALL 4 CIVILIANS.", Vector2(82, 205), 8, UiKit.COLOR_GOLD_LIGHT, true, false)
 		UiKit.draw_text(ci, "FIGHT THROUGH FOREST, CAMPS, A CAVE AND A BRIDGE. FREE CAPTURED VILLAGERS,", Vector2(82, 218), 8, UiKit.COLOR_TEXT, false, false)
 		UiKit.draw_text(ci, "BREAK SUPPLY CRATES AND PRESS %s TO OPEN CHESTS AND RESCUE VILLAGERS." % Settings.binding_label("interact"), Vector2(82, 229), 8, UiKit.COLOR_TEXT, false, false)
 	else:
@@ -2723,6 +2744,11 @@ func hud_objective_state() -> Dictionary:
 			if _cine_active:
 				return {"visible": true, "title": "OBJECTIVE", "goal": "FACE RUSK, THE BANDIT CAPTAIN", "counters": counters}
 			return {"visible": true, "title": "OBJECTIVE", "goal": "DEFEAT RUSK, THE BANDIT CAPTAIN", "counters": counters}
+		if _boss_dead:
+			# Win rule: the boss is dead, but the mission ends only when all civilians are rescued.
+			if not _win_condition_met():
+				return {"visible": true, "title": "OBJECTIVE", "goal": "RESCUE THE REMAINING CIVILIANS", "counters": counters}
+			return {"visible": true, "title": "OBJECTIVE", "goal": "MISSION COMPLETE", "counters": counters}
 		if bandits > 0:
 			counters = "%sBANDITS %d  -  CIVILIANS %d/%d" % [sec_txt, bandits, rescued, total_civ]
 			return {"visible": true, "title": "OBJECTIVE", "goal": "CLEAR THE BANDITS IN THIS AREA", "counters": counters}

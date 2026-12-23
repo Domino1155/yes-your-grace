@@ -182,5 +182,15 @@ test("server message parser accepts every v2 message type and rejects malformed 
   assert.equal(parseServerMessageV2({ ...snapshot, players: {} }).ok, false);
   assert.equal(parseServerMessageV2({ type: "mission.result", result: "success", reason: "done", stats: {} }).ok, true);
   assert.equal(parseServerMessageV2({ type: "mission.result", result: "draw", reason: "x", stats: {} }).ok, false);
+  // Co-op safety nets: optional checkpoint summary on start, snapshot and failed result.
+  const checkpoint = { sectionIndex: 4, sectionId: "outer_camp", sectionName: "The Outer Camp", wipes: 2, soften: 1, enemyHpPercent: 80, bonusPotions: 1 };
+  assert.equal(parseServerMessageV2({ type: "mission.result", result: "failed", reason: "all_players_downed", stats: {}, checkpoint }).ok, true);
+  assert.equal(parseServerMessageV2({ type: "mission.result", result: "failed", reason: "all_players_downed", stats: {}, checkpoint: { ...checkpoint, soften: 2 } }).ok, false);
+  assert.equal(parseServerMessageV2({ type: "mission.result", result: "failed", reason: "all_players_downed", stats: {}, checkpoint: { ...checkpoint, sectionName: 7 } }).ok, false);
+  assert.equal(parseServerMessageV2({ type: "mission.start", missionId: "m", encounterId: "e", width: 2600, groundY: 320, reviveHoldSeconds: 10, players: [], checkpoint }).ok, true);
+  assert.equal(parseServerMessageV2({ type: "mission.start", missionId: "m", encounterId: "e", width: 2600, groundY: 320, reviveHoldSeconds: 10, players: [], checkpoint: { ...checkpoint, bonusPotions: 9 } }).ok, false);
+  assert.equal(parseServerMessageV2({ ...snapshot, mission: { checkpoint } }).ok, true);
+  assert.equal(parseServerMessageV2({ ...snapshot, mission: { checkpoint: null } }).ok, true);
+  assert.equal(parseServerMessageV2({ ...snapshot, mission: { checkpoint: "outer_camp" } }).ok, false);
   assert.equal(parseServerMessageV2({ type: "unknown" }).ok, false);
 });

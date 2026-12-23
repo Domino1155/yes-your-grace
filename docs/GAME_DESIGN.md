@@ -404,7 +404,8 @@ Pacing rules:
 - Exploration and rest sections have no forced combat.
 - Loot is never guaranteed from every container. Barrels and crates have an empty-result weight.
 - Difficulty rises across the mission: swordsmen → mixed archers → brutes → commanders → boss.
-- Checkpoints are not a separate mechanic in v1. Mission failure offers Retry Mission and Return to Main Menu.
+- Co-op checkpoints (2026-12-23): the party checkpoint is saved at the start of each section. Retry after a wipe restarts the party at the current section (section 0 restarts at the start of the mission). After 2 wipes at the same checkpoint the next retry gives soft help: enemy HP ×0.8 and +1 potion per hero (up to 3). A new section saves a fresh checkpoint and resets the wipe count. Mission failure offers Retry Mission and Return to Main Menu.
+- Win rule (solo and co-op, 2026-12-23): a mission is won when every wave is cleared (the boss is defeated) and all 4 civilians are rescued.
 
 ### 8.3 Environment beats
 

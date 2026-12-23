@@ -193,6 +193,27 @@ func _kill_enemy(m: Node, st: Dictionary) -> void:
 	c.take_damage(m.hero.stats.snapshot(), {"id": "test_kill", "name": "Test Kill", "baseDamage": 99999.0, "damageScale": 1.0}, {"source_id": m.hero.id, "allow_crit": false})
 
 
+## Test shortcut: marks a civilian as rescued (rope cut, reward claimed) without
+## walking the hero there. Used to set up the unified win rule (boss dead AND
+## all 4 civilians rescued).
+func _force_rescue(m: Node, cid: String) -> void:
+	var rec: Variant = m.civilian_mgr.get_civilian(cid)
+	if rec == null:
+		return
+	var r: Dictionary = rec
+	if str(r.get("state", "")) == "rescued":
+		return
+	var rope: Combatant = r["rope"]
+	rope.stats.hp = 0.0
+	rope.alive = false
+	r["claimed_by"] = m.hero.id if m.hero != null else "p1"
+	r["state"] = "rescued"
+	r["phase"] = "rewarded"
+	r["indicator"] = false
+	r["anim_time"] = 0.0
+	m.civilian_mgr._set_anim(r, "rescued_idle")
+
+
 func _music_logged(dbg: Dictionary, cue: String) -> bool:
 	for entry in dbg.get("musicLog", []):
 		if entry is Dictionary and str((entry as Dictionary).get("cue", "")) == cue:
@@ -1389,9 +1410,20 @@ func _section_mission_scene() -> void:
 	boss_c.take_damage(mission_node.hero.stats.snapshot(), {"id": "test_kill2", "name": "Test Kill", "baseDamage": 500.0, "damageScale": 1.0}, {"source_id": mission_node.hero.id, "allow_crit": false})
 	await _wait_physics(2)
 	_eq(_events_of(mission_node.get_debug_state().get("bossEvents", []), "boss_defeated").size(), 1, "death: death is not triggered twice")
-	# death sequence length ~3.8 s -> Mission Success screen
-	var success: bool = await _wait_until(func() -> bool: return str(mission_node.get_debug_state().get("overlay", "")) == "success", 270)
-	_check(success, "victory: Mission Success screen appears after the death sequence (~3.8 s)")
+	# death sequence length ~3.8 s -> win check. One win rule (same as online co-op):
+	# the boss is dead AND all 4 civilians are rescued. Only 2/4 are rescued here.
+	await _wait_physics(150)
+	_keep_hero_alive(mission_node)
+	dbg = mission_node.get_debug_state()
+	_eq(mission_node.civilian_mgr.rescued_count(), 2, "win rule: 2/4 civilians rescued when the boss dies")
+	_eq(str(dbg.get("overlay", "")), "none", "win rule: boss dead with 2/4 civilians does not end the mission")
+	_eq(str(mission_node.hud_objective_state().get("goal", "")), "RESCUE THE REMAINING CIVILIANS", "win rule: objective asks for the missing civilians")
+	_force_rescue(mission_node, "civ_camp_2")
+	_force_rescue(mission_node, "civ_bridge_4")
+	await _wait_physics(3)
+	_eq(mission_node.civilian_mgr.rescued_count(), 4, "win rule: all 4 civilians rescued")
+	var success: bool = await _wait_until(func() -> bool: return str(mission_node.get_debug_state().get("overlay", "")) == "success", 180)
+	_check(success, "victory: Mission Success screen appears once the boss is dead and all 4 civilians are rescued")
 	dbg = mission_node.get_debug_state()
 	var ob: Dictionary = dbg.get("overlayButtons", {})
 	_check(ob.has("next"), "success: Next Mission button shown")
@@ -1481,6 +1513,9 @@ func _section_mission_scene() -> void:
 	await _wait_frames(2)
 	mission_node.hero.stats.base_max_hp = 5000.0
 	mission_node.hero.stats.hp = 5000.0
+	for cid in ["civ_forest_1", "civ_camp_2", "civ_bridge_3", "civ_bridge_4"]:
+		_force_rescue(mission_node, cid)
+	_eq(mission_node.civilian_mgr.rescued_count(), 4, "second run: all 4 civilians rescued for the win rule")
 	_tp(mission_node, 13740.0)
 	var cine2: bool = await _wait_until(func() -> bool: return mission_node._cine_active, 40)
 	_check(cine2, "skip: cinematic restarts on the second run")

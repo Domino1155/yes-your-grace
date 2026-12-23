@@ -382,6 +382,26 @@ export class CivilianManager {
     return this.byId.get(id) ?? null;
   }
 
+  /**
+   * Co-op checkpoint restore: marks a civilian as already rescued without
+   * rolling a reward or emitting events. The rope is removed from the fight.
+   */
+  restoreRescued(id: string, claimedBy = ""): boolean {
+    const rec = this.byId.get(id);
+    if (!rec) return false;
+    rec.claimedBy = claimedBy;
+    rec.state = STATE_RESCUED;
+    rec.phase = PHASE_REWARDED;
+    rec.indicator = false;
+    rec.hitTime = 0;
+    rec.waitingForStand = false;
+    rec.animTime = 0;
+    rec.rope.stats.hp = 0;
+    rec.rope.alive = false;
+    this.setAnim(rec, typeAnim(rec.type, "rewardState", "restAnimation", DEFAULT_REST_ANIM));
+    return true;
+  }
+
   rescuedCount(): number {
     return this.civilians.filter((c) => c.state === STATE_RESCUED).length;
   }

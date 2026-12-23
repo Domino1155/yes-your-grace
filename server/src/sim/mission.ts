@@ -27,11 +27,55 @@ import {
   type EngineEvent,
 } from "./combat.js";
 import { makeAIState, updateAI, notifyAIEvent, callForHelpAI, currentAnim, telegraphProgress, pendingAttack, STATE_DEAD, type AIState } from "./ai.js";
-import { CivilianManager, STATE_TIED, PHASE_WAITING, PHASE_FREED, PHASE_CAPTURED, PHASE_REWARDED } from "./civilians.js";
+import { CivilianManager, STATE_TIED, STATE_RESCUED, PHASE_WAITING, PHASE_FREED, PHASE_CAPTURED, PHASE_REWARDED } from "./civilians.js";
 import { Terrain, type TerrainLayout } from "./terrain.js";
-import type { MissionResultV2, SnapshotArea, SnapshotCivilian, SnapshotContainer, SnapshotEnemy, SnapshotEvent, SnapshotPickup, SnapshotPlayer, SnapshotProjectile, SnapshotV2 } from "../../../shared/protocol/v2.js";
+import type { CheckpointInfoV2, MissionResultV2, SnapshotArea, SnapshotCivilian, SnapshotContainer, SnapshotEnemy, SnapshotEvent, SnapshotPickup, SnapshotPlayer, SnapshotProjectile, SnapshotV2 } from "../../../shared/protocol/v2.js";
 
 export type MissionOutcome = "active" | "success" | "failed";
+
+/** Co-op safety nets: wipes at the same checkpoint before a retry gets soft help. */
+export const SOFTEN_AFTER_WIPES = 2;
+/** Enemy HP multiplier on a soft retry (-20%), bosses included. */
+export const SOFTEN_ENEMY_HP_SCALE = 0.8;
+/** Extra potions each hero starts with on a soft retry. */
+export const SOFTEN_BONUS_POTIONS = 1;
+/** Distance from a section start x where the party respawns after a checkpoint retry. */
+export const CHECKPOINT_SPAWN_OFFSET = 48;
+
+/** Per-player state carried across a checkpoint retry (keyed by player id). */
+export interface CheckpointPlayerState {
+  potions: number;
+  pickupsCollected: number;
+  futureUnlocks: Record<string, number>;
+}
+
+/**
+ * Co-op checkpoint kept for one section start. The simulation saves it when the
+ * party first enters a new section; RoomManager stores the updated record
+ * (`checkpointForRetry()`) across the wipe retry and hands it to the new sim.
+ */
+export interface MissionCheckpoint {
+  sectionIndex: number;
+  sectionId: string;
+  sectionName: string;
+  /** Respawn x for the first hero (the other heroes follow at +46 steps). */
+  spawnX: number;
+  /** Waves that start before this section: restored as spawned and cleared. */
+  clearedWaveIds: string[];
+  /** Civilians already rescued when the checkpoint was saved. */
+  rescuedCivilians: string[];
+  /** Loot containers already opened when the checkpoint was saved. */
+  openedContainers: string[];
+  players: Record<string, CheckpointPlayerState>;
+  /** Mission stats carried into the retry (cumulative run totals). */
+  stats: { banditsDefeated: number; downs: number; revives: number; potionRevives: number; lootCollected: number; containersOpened: number };
+  /** Mission seconds played before the attempt that starts from this checkpoint. */
+  elapsed: number;
+  /** Wipes at this checkpoint since the party last reached a new section. */
+  wipes: number;
+  /** 1 when this checkpoint attempt has soft help (-20% enemy HP, +1 potion), else 0. */
+  soften: number;
+}
 
 export interface MissionInput {
   seq: number;
@@ -189,6 +233,41 @@ function sign(v: number): number {
   return v > 0 ? 1 : v < 0 ? -1 : 0;
 }
 
+function cloneCheckpoint(cp: MissionCheckpoint): MissionCheckpoint {
+  const players: Record<string, CheckpointPlayerState> = {};
+  for (const [id, p] of Object.entries(cp.players ?? {})) {
+    players[id] = { potions: p.potions, pickupsCollected: p.pickupsCollected, futureUnlocks: { ...p.futureUnlocks } };
+  }
+  return {
+    sectionIndex: cp.sectionIndex,
+    sectionId: cp.sectionId,
+    sectionName: cp.sectionName,
+    spawnX: cp.spawnX,
+    clearedWaveIds: [...cp.clearedWaveIds],
+    rescuedCivilians: [...cp.rescuedCivilians],
+    openedContainers: [...cp.openedContainers],
+    players,
+    stats: { ...cp.stats },
+    elapsed: cp.elapsed,
+    wipes: cp.wipes,
+    soften: cp.soften,
+  };
+}
+
+/** Wire summary of a checkpoint record (what the retry gets). */
+export function checkpointInfoFrom(cp: MissionCheckpoint): CheckpointInfoV2 {
+  const soft = cp.soften > 0;
+  return {
+    sectionIndex: cp.sectionIndex,
+    sectionId: cp.sectionId,
+    sectionName: cp.sectionName,
+    wipes: cp.wipes,
+    soften: soft ? 1 : 0,
+    enemyHpPercent: soft ? Math.round(SOFTEN_ENEMY_HP_SCALE * 100) : 100,
+    bonusPotions: soft ? SOFTEN_BONUS_POTIONS : 0,
+  };
+}
+
 export class MissionSim {
   readonly data: GameData;
   readonly rules: CombatRules;
@@ -225,6 +304,18 @@ export class MissionSim {
   /** Active boss arrival cutscene hold, or null when the fight is running. */
   bossIntroHold: BossIntroHold | null = null;
 
+  /** Checkpoint saved when the party entered its current section (null before the first step). */
+  checkpoint: MissionCheckpoint | null = null;
+  /** True when this simulation was built by restarting from a checkpoint after a wipe. */
+  restoredFromCheckpoint = false;
+  /** Encounter sections in order: id, display name and start x. */
+  readonly sections: Array<{ id: string; name: string; x0: number }> = [];
+  private readonly sectionOrder = new Map<string, number>();
+  private currentSectionIndex = -1;
+  private baseElapsed = 0;
+  private softenEnemyScale = 1;
+  private softenBonusPotions = 0;
+
   state: MissionOutcome = "active";
   failReason = "";
   tick = 0;
@@ -235,7 +326,7 @@ export class MissionSim {
   nextId = 1;
   result: MissionResultV2["stats"] | null = null;
 
-  constructor(data: GameData, options: { encounterId?: string; missionId?: string; seed: number; players: Array<{ id: string; name: string; heroId: string; potions?: number }>; tickRate?: number; snapshotRate?: number }) {
+  constructor(data: GameData, options: { encounterId?: string; missionId?: string; seed: number; players: Array<{ id: string; name: string; heroId: string; potions?: number }>; tickRate?: number; snapshotRate?: number; checkpoint?: MissionCheckpoint | null }) {
     this.data = data;
     this.rules = CombatRules.fromBalance(data.balance as unknown as Dict);
     this.rng = new Rng((options.seed ^ 0x51f15e) >>> 0);
@@ -256,6 +347,26 @@ export class MissionSim {
     const terrainLayout = (encounter as unknown as { terrain?: TerrainLayout }).terrain;
     const terrain = terrainLayout ? new Terrain(this.groundY, terrainLayout) : null;
     this.terrain = terrain && !terrain.isEmpty() ? terrain : null;
+
+    // Co-op safety nets: sections are the checkpoint boundaries; a retry after a
+    // wipe rebuilds the sim from the checkpoint saved at the current section.
+    const rawSections = (encounter as unknown as { sections?: Array<{ id?: unknown; name?: unknown; x0?: unknown }> }).sections;
+    if (Array.isArray(rawSections)) {
+      for (const s of rawSections) {
+        if (!s || typeof s !== "object") continue;
+        const x0 = Number(s.x0 ?? 0);
+        const id = String(s.id ?? "");
+        if (id) this.sectionOrder.set(id, this.sections.length);
+        this.sections.push({ id, name: String(s.name ?? ""), x0: Number.isFinite(x0) ? x0 : 0 });
+      }
+    }
+    const restored = options.checkpoint ?? null;
+    this.restoredFromCheckpoint = restored !== null;
+    this.checkpoint = restored ? cloneCheckpoint(restored) : null;
+    this.currentSectionIndex = restored ? Math.max(0, Math.min(Math.max(0, this.sections.length - 1), restored.sectionIndex)) : -1;
+    this.baseElapsed = restored ? Math.max(0, restored.elapsed) : 0;
+    this.softenEnemyScale = restored && restored.soften > 0 ? SOFTEN_ENEMY_HP_SCALE : 1;
+    this.softenBonusPotions = restored && restored.soften > 0 ? SOFTEN_BONUS_POTIONS : 0;
 
     for (const hero of data.heroes.heroes) this.heroDefs.set(hero.id, hero as unknown as Dict);
     for (const enemy of data.enemies.enemies) this.enemyDefs.set(enemy.id, enemy as unknown as Dict);
@@ -279,9 +390,13 @@ export class MissionSim {
       c.displayName = p.name;
       // Phase 7: a stored profile sets the potions carried into the mission;
       // players without a profile (or older clients) start with the full belt.
+      // A checkpoint restore uses the potions saved at the section start; a soft
+      // retry adds one extra potion per hero.
+      const saved = restored?.players[p.id];
       const carried = typeof p.potions === "number" && Number.isFinite(p.potions) ? Math.trunc(p.potions) : this.rules.maxPotions;
-      c.potions = Math.max(0, Math.min(this.rules.maxPotions, carried));
-      const x = this.heroSpawnX + index * 46;
+      const basePotions = saved ? saved.potions : carried;
+      c.potions = Math.max(0, Math.min(this.rules.maxPotions, Math.trunc(basePotions) + this.softenBonusPotions));
+      const x = restored ? restored.spawnX + index * 46 : this.heroSpawnX + index * 46;
       this.engine.addCombatant(c, { x, y: this.groundY }, 1);
       const player: MissionPlayer = {
         id: p.id,
@@ -305,8 +420,8 @@ export class MissionSim {
         lastX: x,
         anim: "idle",
         removeAt: null,
-        pickupsCollected: 0,
-        futureUnlocks: {},
+        pickupsCollected: saved?.pickupsCollected ?? 0,
+        futureUnlocks: saved ? { ...saved.futureUnlocks } : {},
       };
       this.players.set(p.id, player);
       this.playerOrder.push(p.id);
@@ -350,6 +465,8 @@ export class MissionSim {
       this.containers.set(loot.id, { id: loot.id, containerId: loot.containerId, def: def as unknown as Dict, c, x: loot.x, y: this.groundY, opened: false, holdProgress: 0, openedBy: "" });
       this.containerOrder.push(loot.id);
     }
+
+    if (restored) this.applyCheckpoint(restored);
   }
 
   // -------------------------------------------------------------------------
@@ -585,7 +702,8 @@ export class MissionSim {
       p.anim = anim;
       p.wasCasting = anim === "cast";
     }
-    // 6. Mission outcome.
+    // 6. Section checkpoints (safety net for a wipe) and mission outcome.
+    this.updateSectionCheckpoint();
     this.checkOutcome();
   }
 
@@ -1000,7 +1118,8 @@ export class MissionSim {
       // Phase 10: regular enemies scale with the party HP column and the
       // encounter tuning; the boss uses its own bossHp column. Damage never scales.
       const isBoss = String(def.tier ?? "") === "boss";
-      const scale = isBoss ? bossScale : hpScale;
+      // A soft retry (two wipes at the same checkpoint) gives every enemy 20% less HP.
+      const scale = (isBoss ? bossScale : hpScale) * this.softenEnemyScale;
       const st = makeAIState(inst, def, entry, this.rules, scale, w.id);
       st.c.rng = this.rng;
       this.engine.addCombatant(st.c, { x, y }, -1);
@@ -1196,6 +1315,110 @@ export class MissionSim {
   // Outcome
   // -------------------------------------------------------------------------
 
+  // ---------------------------------------------------------------------------
+  // Co-op safety nets: section checkpoints and soft retries
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Saves a checkpoint the first time the party reaches a new section. The
+   * record keeps progress from before the section: waves that start before it
+   * are done, rescued civilians stay rescued and opened containers stay open.
+   */
+  private updateSectionCheckpoint(): void {
+    if (this.sections.length === 0) return;
+    const connected = this.activePlayers();
+    if (connected.length === 0) return;
+    let maxX = -Infinity;
+    for (const p of connected) if (p.c.position.x > maxX) maxX = p.c.position.x;
+    let furthest = 0;
+    for (let i = 0; i < this.sections.length; i += 1) {
+      const s = this.sections[i];
+      if (s && maxX >= s.x0) furthest = i;
+    }
+    if (furthest <= this.currentSectionIndex) return;
+    const sec = this.sections[furthest];
+    if (!sec) return;
+    this.currentSectionIndex = furthest;
+    const players: Record<string, CheckpointPlayerState> = {};
+    for (const p of this.players.values()) {
+      players[p.id] = { potions: p.c.potions, pickupsCollected: p.pickupsCollected, futureUnlocks: { ...p.futureUnlocks } };
+    }
+    const openedContainers: string[] = [];
+    for (const id of this.containerOrder) {
+      const ct = this.containers.get(id);
+      if (ct && ct.opened) openedContainers.push(id);
+    }
+    this.checkpoint = {
+      sectionIndex: furthest,
+      sectionId: sec.id,
+      sectionName: sec.name,
+      spawnX: furthest === 0 ? this.heroSpawnX : sec.x0 + CHECKPOINT_SPAWN_OFFSET,
+      // Waves of earlier sections are done; waves of the current section replay
+      // from its start (waves without a sectionId fall back to their trigger x).
+      clearedWaveIds: this.waves
+        .filter((w) => {
+          const idx = this.sectionOrder.get(String((w.def as Dict).sectionId ?? ""));
+          return idx !== undefined ? idx < furthest : w.triggerX < sec.x0;
+        })
+        .map((w) => w.id),
+      rescuedCivilians: this.civilians.civilians.filter((c) => c.state === STATE_RESCUED).map((c) => c.id),
+      openedContainers,
+      players,
+      stats: { ...this.statsRecord },
+      elapsed: Math.round((this.baseElapsed + this.time) * 10) / 10,
+      wipes: 0,
+      // A soft retry stays soft for the whole attempt, even after a new section.
+      soften: this.softenBonusPotions > 0 ? 1 : 0,
+    };
+    this.emit({ type: "checkpoint_reached", sectionIndex: furthest, sectionId: sec.id, sectionName: sec.name, x: this.checkpoint.spawnX, at: Math.round(this.time * 100) / 100 });
+  }
+
+  /** Applies a checkpoint record to a freshly built simulation. */
+  private applyCheckpoint(cp: MissionCheckpoint): void {
+    const cleared = new Set(cp.clearedWaveIds);
+    for (const w of this.waves) {
+      if (!cleared.has(w.id)) continue;
+      w.spawned = true;
+      w.cleared = true;
+      w.delayLeft = -1;
+    }
+    for (const id of cp.rescuedCivilians) this.civilians.restoreRescued(id);
+    const opened = new Set(cp.openedContainers);
+    for (const id of this.containerOrder) {
+      if (!opened.has(id)) continue;
+      const ct = this.containers.get(id);
+      if (!ct) continue;
+      ct.opened = true;
+      ct.holdProgress = 0;
+      ct.c.alive = false;
+      ct.c.stats.hp = 0;
+    }
+    this.statsRecord = { ...cp.stats };
+    this.baseElapsed = Math.max(0, cp.elapsed);
+  }
+
+  /**
+   * Checkpoint record for the next attempt after a wipe: the current section
+   * checkpoint, run totals through this wipe and one more wipe counted. Two
+   * wipes at the same checkpoint turn on the soft retry (-20% enemy HP, +1 potion).
+   */
+  checkpointForRetry(): MissionCheckpoint | null {
+    const cp = this.checkpoint;
+    if (!cp) return null;
+    const wipes = cp.wipes + 1;
+    const next = cloneCheckpoint(cp);
+    next.wipes = wipes;
+    next.soften = wipes >= SOFTEN_AFTER_WIPES ? 1 : 0;
+    next.stats = { ...this.statsRecord };
+    next.elapsed = Math.round((this.baseElapsed + this.time) * 10) / 10;
+    return next;
+  }
+
+  /** Wire summary of the checkpoint of the current attempt (null before the first step). */
+  checkpointInfo(): CheckpointInfoV2 | null {
+    return this.checkpoint ? checkpointInfoFrom(this.checkpoint) : null;
+  }
+
   private checkOutcome(): void {
     if (this.state !== "active") return;
     const connected = this.activePlayers();
@@ -1218,7 +1441,7 @@ export class MissionSim {
 
   finishStats(): MissionResultV2["stats"] {
     return {
-      durationSeconds: Math.round(this.time * 10) / 10,
+      durationSeconds: Math.round((this.baseElapsed + this.time) * 10) / 10,
       banditsDefeated: this.statsRecord.banditsDefeated,
       civiliansRescued: this.civilians.rescuedCount(),
       downs: this.statsRecord.downs,
@@ -1424,6 +1647,7 @@ export class MissionSim {
         bossIntro: this.bossIntroHold
           ? { active: true, secondsLeft: Math.round(this.bossIntroHold.remaining * 100) / 100, enemyId: this.bossIntroHold.enemyId }
           : { active: false, secondsLeft: 0, enemyId: "" },
+        checkpoint: this.checkpointInfo(),
       },
       players: playersSnap,
       enemies: enemiesSnap,
@@ -1465,4 +1689,4 @@ export class MissionSim {
   }
 }
 
-export { VFX_COLORS, STATE_TIED, PHASE_WAITING, PHASE_FREED, PHASE_CAPTURED, PHASE_REWARDED };
+export { VFX_COLORS, STATE_TIED, STATE_RESCUED, PHASE_WAITING, PHASE_FREED, PHASE_CAPTURED, PHASE_REWARDED };

@@ -464,6 +464,141 @@ test("mission success needs all waves cleared and all civilians rescued", () => 
   assert.equal(guests[0].last("room.closed").reason, "left");
 });
 
+test("co-op safety nets: a wipe retry restarts at the current section and two wipes soften the retry", () => {
+  const env = setup();
+  const { host, guests, all } = startParty(env, ["Ann", "Bob"]);
+  const bob = guests[0];
+  readyAll(all);
+  for (const c of all) c.clear();
+  host.send({ type: "lobby.start" });
+  const room = env.rm.rooms.values().next().value;
+  const sim = room.sim;
+  // Start checkpoint, then the party reaches the outer camp (section 4, x 5000).
+  env.advance(100);
+  assert.equal(sim.checkpoint.sectionId, "mission_intro");
+  assert.equal(host.last("mission.start").checkpoint, undefined, "a fresh mission has no checkpoint restart info");
+  // Two potions carried into the outer camp are saved in the checkpoint (so +1 is visible).
+  for (const p of sim.players.values()) {
+    p.c.potions = 1;
+    p.c.position.x = 5100;
+  }
+  for (const c of all) c.clear();
+  env.advance(100);
+  assert.ok(host.events().some((e) => e.type === "checkpoint_reached" && e.sectionId === "outer_camp"), "clients get checkpoint_reached");
+  const midSnap = host.last("snapshot");
+  assert.equal(parseServerMessageV2(midSnap).ok, true);
+  assert.equal(midSnap.mission.checkpoint.sectionId, "outer_camp");
+  assert.equal(midSnap.mission.checkpoint.soften, 0);
+  // Wipe 1 at the outer camp.
+  for (const p of sim.players.values()) p.c.takeDamage(null, { baseDamage: 99999, damageType: "true" }, { source_id: "test" });
+  env.advance(100);
+  for (const c of all) {
+    const result = c.last("mission.result");
+    assert.ok(result, `${c.name} receives mission.result`);
+    assert.equal(parseServerMessageV2(result).ok, true);
+    assert.equal(result.result, "failed");
+    assert.equal(result.reason, "all_players_downed");
+    assert.equal(result.checkpoint.sectionId, "outer_camp");
+    assert.equal(result.checkpoint.sectionName, "The Outer Camp");
+    assert.equal(result.checkpoint.sectionIndex, 4);
+    assert.equal(result.checkpoint.wipes, 1);
+    assert.equal(result.checkpoint.soften, 0);
+    assert.equal(result.checkpoint.enemyHpPercent, 100);
+    assert.equal(result.checkpoint.bonusPotions, 0);
+  }
+  // Retry 1: restarts at the outer camp (not the start), no soft help yet.
+  const oldSim = room.sim;
+  for (const c of all) c.clear();
+  bob.send({ type: "mission.retry" });
+  for (const c of all) {
+    const restart = c.last("mission.start");
+    assert.ok(restart, `${c.name} gets mission.start after retry`);
+    assert.equal(parseServerMessageV2(restart).ok, true);
+    assert.ok(restart.checkpoint, "mission.start carries the checkpoint restart info");
+    assert.equal(restart.checkpoint.sectionId, "outer_camp");
+    assert.equal(restart.checkpoint.sectionName, "The Outer Camp");
+    assert.equal(restart.checkpoint.wipes, 1);
+    assert.equal(restart.checkpoint.soften, 0);
+    assert.equal(restart.checkpoint.enemyHpPercent, 100);
+    assert.equal(restart.checkpoint.bonusPotions, 0);
+    assert.deepEqual(restart.players.map((p) => p.x), [5048, 5094], "heroes respawn at the section start");
+  }
+  const simA = room.sim;
+  assert.notEqual(simA, oldSim, "retry builds a new simulation");
+  assert.equal(simA.restoredFromCheckpoint, true);
+  assert.equal(simA.tick, 0);
+  assert.equal(simA.checkpoint.sectionId, "outer_camp");
+  assert.equal(simA.waves.find((w) => w.id === "outer_camp_1").spawned, false, "the current section replays");
+  assert.equal(simA.waves.find((w) => w.id === "first_captive_2").cleared, true, "earlier sections stay cleared");
+  assert.equal(simA.players.get(host.playerId).c.potions, 1);
+  // Let the outer camp wave spawn, measure normal enemy HP, then wipe 2 at the same checkpoint.
+  env.advance(700);
+  const normalWave = simA.enemies.filter((st) => st.wave === "outer_camp_1" && st.c.alive);
+  assert.ok(normalWave.length >= 3, "outer_camp_1 spawns at the checkpoint start");
+  const normalHp = normalWave[0].c.stats.maxHp();
+  for (const c of all) c.clear();
+  for (const p of simA.players.values()) p.c.takeDamage(null, { baseDamage: 99999, damageType: "true" }, { source_id: "test" });
+  env.advance(100);
+  for (const c of all) {
+    const result = c.last("mission.result");
+    assert.ok(result, `${c.name} receives the second mission.result`);
+    assert.equal(parseServerMessageV2(result).ok, true);
+    assert.equal(result.result, "failed");
+    assert.equal(result.checkpoint.sectionId, "outer_camp");
+    assert.equal(result.checkpoint.wipes, 2);
+    assert.equal(result.checkpoint.soften, 1, "two wipes at the same checkpoint soften the next retry");
+    assert.equal(result.checkpoint.enemyHpPercent, 80);
+    assert.equal(result.checkpoint.bonusPotions, 1);
+  }
+  // Retry 2: soft retry at the outer camp (-20% enemy HP, +1 potion per hero).
+  for (const c of all) c.clear();
+  host.send({ type: "mission.retry" });
+  const softStart = host.last("mission.start");
+  assert.ok(softStart.checkpoint);
+  assert.equal(parseServerMessageV2(softStart).ok, true);
+  assert.equal(softStart.checkpoint.wipes, 2);
+  assert.equal(softStart.checkpoint.soften, 1);
+  assert.equal(softStart.checkpoint.enemyHpPercent, 80);
+  assert.equal(softStart.checkpoint.bonusPotions, 1);
+  assert.deepEqual(softStart.players.map((p) => p.x), [5048, 5094]);
+  const simB = room.sim;
+  assert.equal(simB.players.get(host.playerId).c.potions, 2, "soft retry: one extra potion for Ann");
+  assert.equal(simB.players.get(bob.playerId).c.potions, 2, "soft retry: one extra potion for Bob");
+  env.advance(700);
+  const softWave = simB.enemies.filter((st) => st.wave === "outer_camp_1" && st.c.alive);
+  assert.ok(softWave.length >= 3, "outer_camp_1 spawns on the soft retry");
+  assert.ok(Math.abs(softWave[0].c.stats.maxHp() / normalHp - 0.8) < 0.01, `soft retry enemy HP is 80% (${softWave[0].c.stats.maxHp()} vs ${normalHp})`);
+  const softSnap = host.last("snapshot");
+  assert.equal(softSnap.mission.checkpoint.soften, 1);
+  assert.equal(softSnap.mission.checkpoint.enemyHpPercent, 80);
+  assert.equal(softSnap.mission.checkpoint.sectionId, "outer_camp");
+  // A successful mission, then REPLAY, starts a fresh mission from the start without a checkpoint.
+  for (const w of simB.waves) {
+    w.spawned = true;
+    w.cleared = true;
+  }
+  for (const rec of simB.civilians.civilians) {
+    rec.state = "rescued";
+    rec.phase = "rewarded";
+  }
+  for (const c of all) c.clear();
+  env.advance(100);
+  for (const c of all) {
+    const result = c.last("mission.result");
+    assert.ok(result, `${c.name} receives the success result`);
+    assert.equal(result.result, "success");
+    assert.equal(result.checkpoint, undefined, "a successful result has no retry checkpoint");
+  }
+  for (const c of all) c.clear();
+  host.send({ type: "mission.retry" });
+  const fresh = host.last("mission.start");
+  assert.ok(fresh, "replay after success starts a mission");
+  assert.equal(fresh.checkpoint, undefined, "replay after success has no checkpoint restart info");
+  assert.deepEqual(fresh.players.map((p) => p.x), [96, 142], "replay after success starts at the mission start");
+  assert.equal(room.sim.restoredFromCheckpoint, false);
+  assert.equal(room.checkpoint, null);
+});
+
 test("boss arrival cutscene: the fight waits for every connected player, then resumes", () => {
   const env = setup();
   const { host, guests, all } = startParty(env, ["Ann", "Bob"]);

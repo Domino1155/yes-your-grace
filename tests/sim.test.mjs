@@ -675,3 +675,207 @@ test("removing a player cleans up their hero and revive state", () => {
   ev = sim.drainEvents();
   assert.ok(ev.some((e) => e.type === "mission_failed"));
 });
+
+// ---------------------------------------------------------------------------
+// Co-op safety nets: section checkpoints and soft retries
+// ---------------------------------------------------------------------------
+
+function makeFullSim(seed, checkpoint = undefined, players = null) {
+  return new MissionSim(data, {
+    encounterId: "m1_bandit_territory",
+    missionId: "mission_1_bandit_territory",
+    seed,
+    checkpoint,
+    players: players ?? [
+      { id: "p1", name: "Ann", heroId: "archer" },
+      { id: "p2", name: "Bob", heroId: "healer" },
+    ],
+  });
+}
+
+function wipeParty(sim, collect = null) {
+  for (const p of sim.players.values()) p.c.takeDamage(null, { baseDamage: 99999, damageType: "true" }, { source_id: "test" });
+  return run(sim, 3, collect);
+}
+
+test("co-op checkpoint: a wipe retry restarts at the current section and keeps progress before it", () => {
+  const sim = makeFullSim(777);
+  const p1 = sim.players.get("p1");
+  const p2 = sim.players.get("p2");
+  // First steps at the start save the start checkpoint (section 0, heroSpawnX).
+  let ev = run(sim, 2, []);
+  assert.ok(ev.some((e) => e.type === "checkpoint_reached" && e.sectionId === "mission_intro"));
+  assert.equal(sim.checkpoint.sectionId, "mission_intro");
+  assert.equal(sim.checkpoint.spawnX, sim.heroSpawnX);
+  // Make the party hard to kill for the test setup, then go to the first captive (x 4300).
+  for (const p of [p1, p2]) {
+    p.c.stats.baseMaxHp = 9000;
+    p.c.stats.hp = 9000;
+  }
+  p1.c.position.x = 4300;
+  p2.c.position.x = 4250;
+  ev = run(sim, 1, []);
+  assert.equal(sim.checkpoint.sectionId, "first_captive");
+  assert.equal(sim.checkpoint.sectionIndex, 3);
+  assert.equal(sim.checkpoint.spawnX, 3848);
+  // Real rescue: cut the rope, wait for the freed civilian, then claim.
+  const civ = sim.civilians.getCivilian("civ_forest_1");
+  assert.ok(civ, "civ_forest_1 exists");
+  civ.rope.takeDamage(null, { baseDamage: 100, damageType: "true" }, { source_id: "p1" });
+  ev = run(sim, 60, []);
+  assert.equal(civ.phase, "waiting");
+  const claim = sim.civilians.tryClaim(p1.c, "p1");
+  assert.equal(claim.ok, true, "civ_forest_1 claimed");
+  assert.equal(sim.civilians.rescuedCount(), 1);
+  // Open a loot container in the same section (first_captive_crate at x 4420).
+  sim.openContainer(sim.containers.get("first_captive_crate"), "p1", "attack");
+  sim.drainEvents();
+  // Potions carried when the party enters the outer camp (section 4) are saved in the checkpoint.
+  p1.c.potions = 1;
+  p2.c.potions = 0;
+  p1.c.position.x = 5100;
+  p2.c.position.x = 5060;
+  ev = run(sim, 1, []);
+  assert.ok(ev.some((e) => e.type === "checkpoint_reached" && e.sectionId === "outer_camp" && e.sectionName === "The Outer Camp"));
+  const cp = sim.checkpoint;
+  assert.equal(cp.sectionId, "outer_camp");
+  assert.equal(cp.sectionIndex, 4);
+  assert.equal(cp.spawnX, 5048);
+  assert.deepEqual(cp.clearedWaveIds, ["forest_trail_1", "forest_trail_2", "first_captive_1", "first_captive_2"], "earlier-section waves are done; outer camp waves replay");
+  assert.deepEqual(cp.rescuedCivilians, ["civ_forest_1"]);
+  assert.deepEqual(cp.openedContainers, ["first_captive_crate"]);
+  assert.equal(cp.players.p1.potions, 1);
+  assert.equal(cp.players.p2.potions, 0);
+  assert.equal(cp.wipes, 0);
+  assert.equal(cp.soften, 0);
+  const sMid = snap(sim, "p1").mission.checkpoint;
+  assert.equal(sMid.sectionId, "outer_camp");
+  assert.equal(sMid.wipes, 0);
+  assert.equal(sMid.soften, 0);
+  assert.equal(sMid.enemyHpPercent, 100);
+  // Wipe at the outer camp: the retry record keeps the outer camp checkpoint.
+  ev = wipeParty(sim, []);
+  assert.equal(sim.state, "failed");
+  assert.ok(ev.some((e) => e.type === "mission_failed" && e.reason === "all_players_downed"));
+  const cp1 = sim.checkpointForRetry();
+  assert.equal(cp1.sectionId, "outer_camp");
+  assert.equal(cp1.wipes, 1);
+  assert.equal(cp1.soften, 0, "one wipe does not soften the retry");
+  // Retry: a new simulation starts at the outer camp with progress from before it.
+  const sim2 = makeFullSim(888, cp1);
+  assert.equal(sim2.restoredFromCheckpoint, true);
+  assert.equal(sim2.state, "active");
+  assert.deepEqual(sim2.playerOrder.map((id) => sim2.players.get(id).spawnX), [5048, 5094], "heroes respawn at the section start");
+  assert.equal(sim2.checkpoint.sectionId, "outer_camp");
+  assert.equal(sim2.checkpoint.wipes, 1);
+  assert.equal(sim2.checkpoint.soften, 0);
+  assert.deepEqual(sim2.waves.filter((w) => w.cleared).map((w) => w.id), ["forest_trail_1", "forest_trail_2", "first_captive_1", "first_captive_2"]);
+  assert.equal(sim2.waves.find((w) => w.id === "outer_camp_1").spawned, false, "the current section replays from its start");
+  assert.equal(sim2.waves.find((w) => w.id === "outer_camp_1").cleared, false);
+  assert.equal(sim2.civilians.rescuedCount(), 1, "civilian rescued before the checkpoint stays rescued");
+  assert.equal(sim2.civilians.getCivilian("civ_forest_1").state, "rescued");
+  assert.equal(sim2.civilians.getCivilian("civ_forest_1").rope.alive, false);
+  assert.equal(sim2.containers.get("first_captive_crate").opened, true, "container opened before the checkpoint stays open");
+  assert.equal(sim2.containers.get("first_captive_crate").c.alive, false);
+  assert.equal(sim2.players.get("p1").c.potions, 1, "potions come from the checkpoint when the retry is not softened");
+  assert.equal(sim2.players.get("p2").c.potions, 0);
+  const s2 = snap(sim2, "p1");
+  assert.equal(s2.mission.rescued, 1);
+  assert.equal(s2.civilians.find((c) => c.id === "civ_forest_1").state, "rescued");
+  assert.equal(s2.civilians.find((c) => c.id === "civ_forest_1").ropeHp, 0);
+  assert.equal(s2.containers.find((c) => c.id === "first_captive_crate").alive, false);
+  assert.equal(s2.mission.checkpoint.sectionId, "outer_camp");
+  assert.equal(s2.mission.checkpoint.wipes, 1);
+  const stats = sim2.finishStats();
+  assert.equal(stats.civiliansRescued, 1);
+  assert.equal(stats.containersOpened, 1);
+  // The restored attempt still needs the remaining waves and all remaining civilians to win.
+  for (const w of sim2.waves) {
+    w.spawned = true;
+    w.cleared = true;
+  }
+  sim2.civilians.restoreRescued("civ_camp_2", "p1");
+  sim2.civilians.restoreRescued("civ_bridge_3", "p1");
+  ev = run(sim2, 2, []);
+  assert.equal(sim2.state, "active", "one civilian is still missing");
+  sim2.civilians.restoreRescued("civ_bridge_4", "p1");
+  ev = run(sim2, 2, []);
+  assert.equal(sim2.state, "success");
+  assert.ok(ev.some((e) => e.type === "mission_success"));
+});
+
+test("co-op safety net: two wipes at the same checkpoint soften the retry (-20% enemy HP, +1 potion)", () => {
+  const players = [
+    { id: "p1", name: "Ann", heroId: "archer", potions: 1 },
+    { id: "p2", name: "Bob", heroId: "healer", potions: 0 },
+  ];
+  const sim = makeFullSim(4242, undefined, players);
+  run(sim, 1);
+  for (const p of sim.players.values()) {
+    p.c.position.x = 5100;
+  }
+  let ev = run(sim, 1, []);
+  assert.ok(ev.some((e) => e.type === "checkpoint_reached" && e.sectionId === "outer_camp"));
+  ev = wipeParty(sim, []);
+  assert.equal(sim.state, "failed");
+  // First wipe: retry at the outer camp without help.
+  const cp1 = sim.checkpointForRetry();
+  assert.equal(cp1.wipes, 1);
+  assert.equal(cp1.soften, 0);
+  const simA = makeFullSim(5001, cp1);
+  assert.equal(simA.players.get("p1").c.potions, 1);
+  assert.equal(simA.players.get("p2").c.potions, 0);
+  // Let the outer camp wave spawn in the normal retry to measure enemy HP.
+  ev = run(simA, 15, []);
+  const normalWave = simA.enemies.filter((st) => st.wave === "outer_camp_1" && st.c.alive);
+  assert.ok(normalWave.length >= 3, "outer_camp_1 spawns at the checkpoint start");
+  const normalHp = normalWave[0].c.stats.maxHp();
+  // Second wipe at the SAME checkpoint (no new section reached): the next retry is softened.
+  ev = wipeParty(simA, []);
+  assert.equal(simA.state, "failed");
+  const cp2 = simA.checkpointForRetry();
+  assert.equal(cp2.sectionId, "outer_camp");
+  assert.equal(cp2.wipes, 2);
+  assert.equal(cp2.soften, 1, "two wipes at the same checkpoint soften the retry");
+  assert.equal(cp2.players.p1.potions, 1, "the checkpoint keeps the potions from the section start");
+  assert.equal(cp2.stats.downs, 4, "downs add up across the failed attempts");
+  const simB = makeFullSim(5002, cp2);
+  assert.equal(simB.players.get("p1").c.potions, 2, "soft retry: one extra potion per hero");
+  assert.equal(simB.players.get("p2").c.potions, 1);
+  assert.equal(simB.checkpoint.soften, 1);
+  const sB = snap(simB, "p1").mission.checkpoint;
+  assert.equal(sB.soften, 1);
+  assert.equal(sB.enemyHpPercent, 80);
+  assert.equal(sB.bonusPotions, 1);
+  assert.equal(sB.wipes, 2);
+  ev = run(simB, 15, []);
+  const softWave = simB.enemies.filter((st) => st.wave === "outer_camp_1" && st.c.alive);
+  assert.ok(softWave.length >= 3, "outer_camp_1 spawns on the soft retry");
+  const softHp = softWave[0].c.stats.maxHp();
+  assert.ok(Math.abs(softHp / normalHp - 0.8) < 0.01, `soft retry enemy HP is 80% (${softHp} vs ${normalHp})`);
+  // The soft help lasts for the whole attempt, but reaching a new section saves a fresh checkpoint.
+  for (const p of simB.players.values()) p.c.position.x = 7150;
+  ev = run(simB, 1, []);
+  assert.ok(ev.some((e) => e.type === "checkpoint_reached" && e.sectionId === "mixed_groups"));
+  assert.equal(simB.checkpoint.sectionId, "mixed_groups");
+  assert.equal(simB.checkpoint.wipes, 0, "a new section starts with a clean wipe count");
+  assert.equal(simB.checkpoint.soften, 1, "the soft retry stays soft for the rest of the attempt");
+  assert.ok(simB.checkpoint.clearedWaveIds.includes("outer_camp_3"));
+  assert.ok(!simB.checkpoint.clearedWaveIds.includes("ambush_1"));
+  wipeParty(simB, []);
+  const cp3 = simB.checkpointForRetry();
+  assert.equal(cp3.sectionId, "mixed_groups");
+  assert.equal(cp3.wipes, 1);
+  assert.equal(cp3.soften, 0, "a new checkpoint needs two wipes of its own before it softens");
+  // A third wipe at the same (outer camp) checkpoint keeps the soft help on.
+  const simC = makeFullSim(5003, cp2);
+  run(simC, 2);
+  wipeParty(simC, []);
+  const cp3rd = simC.checkpointForRetry();
+  assert.equal(cp3rd.sectionId, "outer_camp");
+  assert.equal(cp3rd.wipes, 3);
+  assert.equal(cp3rd.soften, 1);
+  const simD = makeFullSim(5004, cp3rd);
+  assert.equal(simD.players.get("p1").c.potions, 2);
+  assert.equal(simD.players.get("p2").c.potions, 1);
+});

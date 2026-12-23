@@ -65,6 +65,8 @@ var areas: Array = []
 var waves: Array = []
 var you := {}
 var mission_state := {}
+# Co-op safety nets: checkpoint of the current section and the help active in this attempt.
+var checkpoint_info := {}
 var last_events: Array = []
 # Full Mission 1 boss bar: true while the boss (tier "boss") is alive on screen.
 var _boss_bar_visible := false
@@ -620,7 +622,11 @@ func _begin(start_msg: Dictionary) -> void:
 	world.width = width
 	world.ground_y = ground_y
 	you = {}
-	mission_state = {"state": "active", "banditsAlive": 0, "wavesTotal": 0, "wavesCleared": 0, "rescued": 0, "totalCivilians": 0}
+	mission_state = {"state": "active", "banditsAlive": 0, "wavesTotal": 0, "wavesCleared": 0, "rescued": 0, "totalCivilians": 0, "checkpoint": null}
+	checkpoint_info = {}
+	var cp_start: Variant = start.get("checkpoint", null)
+	if cp_start is Dictionary:
+		checkpoint_info = cp_start
 	results = {}
 	result_overlay = false
 	_boss_bar_visible = false
@@ -693,7 +699,13 @@ func _begin(start_msg: Dictionary) -> void:
 	Net.begin_input_stream()
 	Audio.play_music("combat")
 	Audio.play_ambience("forest")
-	_toast("MISSION STARTED - %s" % str(start.get("missionName", "FOREST ROAD")).to_upper(), UiKit.COLOR_GOLD)
+	if not checkpoint_info.is_empty():
+		# Co-op safety net: this attempt restarted at the current section checkpoint.
+		_toast("RESTARTED AT CHECKPOINT - %s" % str(checkpoint_info.get("sectionName", "SECTION")).to_upper(), UiKit.COLOR_GOLD_LIGHT)
+		if int(checkpoint_info.get("enemyHpPercent", 100)) < 100 or int(checkpoint_info.get("bonusPotions", 0)) > 0:
+			_toast("SOFT RETRY HELP: ENEMY HEALTH %d%%  +%d POTION" % [int(checkpoint_info.get("enemyHpPercent", 100)), int(checkpoint_info.get("bonusPotions", 0))], Color("8de08a"))
+	else:
+		_toast("MISSION STARTED - %s" % str(start.get("missionName", "FOREST ROAD")).to_upper(), UiKit.COLOR_GOLD)
 
 
 ## Balance rules (stamina, block, dash tuning) for local prediction.
@@ -819,6 +831,9 @@ func _on_snapshot(snap: Dictionary) -> void:
 	var mission_msg: Variant = snap.get("mission", {})
 	if mission_msg is Dictionary:
 		mission_state = mission_msg
+		var cp_snap: Variant = mission_state.get("checkpoint", null)
+		if cp_snap is Dictionary:
+			checkpoint_info = cp_snap
 		# Boss arrival: the server holds the fight while the cutscene video plays.
 		var boss_intro: Variant = mission_state.get("bossIntro", {})
 		var hold_active := boss_intro is Dictionary and bool((boss_intro as Dictionary).get("active", false))
@@ -1354,6 +1369,9 @@ func _handle_event(ev: Dictionary) -> void:
 				_toast("BANDITS INCOMING - %d ENEMIES" % count_w, UiKit.COLOR_AMBER)
 		"wave_cleared":
 			_toast("WAVE CLEARED!", Color("8de08a"))
+		"checkpoint_reached":
+			# Co-op safety net: the party entered a new section; a wipe now restarts here.
+			_toast("CHECKPOINT - %s" % str(ev.get("sectionName", "NEW SECTION")).to_upper(), UiKit.COLOR_GOLD_LIGHT)
 		"mission_failed":
 			_toast("MISSION FAILED", UiKit.COLOR_RED)
 		"mission_success", "mission_completed":
@@ -2367,18 +2385,25 @@ func _draw_mission_panel(ci: CanvasItem) -> void:
 	var x := 220.0
 	var y := 6.0
 	var w := 230.0
-	var h := 46.0
+	var h := 47.0
 	UiKit.draw_panel(ci, Rect2(x, y, w, h), Color("0c1728"), UiKit.COLOR_PANEL_BORDER, true, false)
 	var cx := x + w * 0.5
 	var mname := str(start.get("missionName", "FOREST ROAD")).to_upper()
-	UiKit.draw_text_centered(ci, mname, cx, y + 5, 8, UiKit.COLOR_GOLD, true)
+	UiKit.draw_text_centered(ci, mname, cx, y + 4, 8, UiKit.COLOR_GOLD, true)
 	var waves_total := int(mission_state.get("wavesTotal", 0))
 	var waves_cleared := int(mission_state.get("wavesCleared", 0))
 	var bandits := int(mission_state.get("banditsAlive", 0))
 	var rescued := int(mission_state.get("rescued", 0))
 	var total_civ := int(mission_state.get("totalCivilians", 0))
-	UiKit.draw_text_centered(ci, "WAVES %d / %d   BANDITS %d   CIVILIANS %d / %d" % [waves_cleared, waves_total, bandits, rescued, total_civ], cx, y + 18, 8, UiKit.COLOR_CREAM)
-	UiKit.draw_text_centered(ci, "CLEAR ALL WAVES AND RESCUE ALL CIVILIANS", cx, y + 31, 8, UiKit.COLOR_MUTED)
+	UiKit.draw_text_centered(ci, "WAVES %d / %d   BANDITS %d   CIVILIANS %d / %d" % [waves_cleared, waves_total, bandits, rescued, total_civ], cx, y + 15, 8, UiKit.COLOR_CREAM)
+	# One win rule for solo and co-op: every wave cleared (boss defeated) and all civilians rescued.
+	var soft_help := int(checkpoint_info.get("enemyHpPercent", 100)) < 100 or int(checkpoint_info.get("bonusPotions", 0)) > 0
+	if soft_help:
+		UiKit.draw_text_centered(ci, "SOFT HELP: ENEMY HEALTH %d%%  +%d POTION" % [int(checkpoint_info.get("enemyHpPercent", 100)), int(checkpoint_info.get("bonusPotions", 0))], cx, y + 26, 8, Color("8de08a"))
+	else:
+		UiKit.draw_text_centered(ci, "CLEAR ALL WAVES AND RESCUE ALL CIVILIANS", cx, y + 26, 8, UiKit.COLOR_MUTED)
+	if not checkpoint_info.is_empty():
+		UiKit.draw_text_centered(ci, "CHECKPOINT: %s" % str(checkpoint_info.get("sectionName", "")).to_upper(), cx, y + 37, 8, UiKit.COLOR_GOLD_LIGHT)
 
 
 func _draw_net_panel(ci: CanvasItem) -> void:
@@ -2571,9 +2596,19 @@ func _draw_result_overlay(ci: CanvasItem) -> void:
 	if Net.status != "connected":
 		UiKit.draw_text_centered(ci, "RECONNECTING TO THE SERVER...", 320.0, 146.0, 8, UiKit.COLOR_AMBER, true)
 	elif not success:
+		# Co-op safety net: retry restarts at the current section; two wipes soften it.
 		UiKit.draw_text_centered(ci, "ANY PLAYER CAN RETRY OR RETURN TO THE MAIN MENU", 320.0, 146.0, 8, UiKit.COLOR_CREAM)
-		UiKit.draw_text_centered(ci, "RETRY STARTS A NEW MISSION FOR THE WHOLE PARTY", 320.0, 158.0, 8, UiKit.COLOR_MUTED)
-		UiKit.draw_text_centered(ci, "EVERY CONNECTED PLAYER SEES THIS RESULT", 320.0, 170.0, 8, UiKit.COLOR_MUTED)
+		var cp_res: Variant = results.get("checkpoint", null)
+		if cp_res is Dictionary:
+			var cp: Dictionary = cp_res
+			UiKit.draw_text_centered(ci, "RETRY RESTARTS AT SECTION %d: %s" % [int(cp.get("sectionIndex", 0)) + 1, str(cp.get("sectionName", "")).to_upper()], 320.0, 158.0, 8, UiKit.COLOR_GOLD_LIGHT, true)
+			if int(cp.get("soften", 0)) > 0:
+				UiKit.draw_text_centered(ci, "SOFT RETRY: ENEMY HEALTH %d%% AND +%d POTION" % [int(cp.get("enemyHpPercent", 80)), int(cp.get("bonusPotions", 1))], 320.0, 170.0, 8, Color("8de08a"), true)
+			else:
+				UiKit.draw_text_centered(ci, "WIPES AT THIS CHECKPOINT: %d  -  TWO WIPES GIVE SOFT RETRY HELP" % int(cp.get("wipes", 1)), 320.0, 170.0, 8, UiKit.COLOR_MUTED)
+		else:
+			UiKit.draw_text_centered(ci, "RETRY STARTS A NEW MISSION FOR THE WHOLE PARTY", 320.0, 158.0, 8, UiKit.COLOR_MUTED)
+			UiKit.draw_text_centered(ci, "EVERY CONNECTED PLAYER SEES THIS RESULT", 320.0, 170.0, 8, UiKit.COLOR_MUTED)
 	elif _coming_soon():
 		# No further mission is configured: MORE MISSIONS COMING SOON.
 		UiKit.draw_text_centered(ci, MissionProgression.COMING_SOON_TITLE, 320.0, 146.0, 8, UiKit.COLOR_GOLD_LIGHT, true)
@@ -2691,6 +2726,7 @@ func get_debug_state() -> Dictionary:
 		"lastEvents": last_events.slice(maxi(0, last_events.size() - 24)),
 		"you": you,
 		"mission": mission_state,
+		"checkpoint": checkpoint_info,
 		"bossCutscene": _boss_cutscene_debug(),
 		"progress": _my_progress(),
 		"beingRevivedProgress": being_revived_progress,

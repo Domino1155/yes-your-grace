@@ -31,7 +31,7 @@ import {
   type ServerMessageV2,
   type V2ErrorCode,
 } from "../../../shared/protocol/v2.js";
-import { MissionSim } from "../sim/mission.js";
+import { MissionSim, checkpointInfoFrom, type MissionCheckpoint } from "../sim/mission.js";
 
 export interface GatewayTransport {
   send(message: ServerMessageV2): void;
@@ -85,6 +85,8 @@ export interface Room {
   tickIntervalMs: number;
   snapshotIntervalMs: number;
   lastResult: MissionResultV2 | null;
+  /** Co-op safety net: checkpoint of the current section, kept across wipe retries. */
+  checkpoint: MissionCheckpoint | null;
   missionsStarted: number;
   /** Phase 6: Next Mission confirm vote after a successful mission. */
   nextConfirm: NextConfirmState | null;
@@ -407,6 +409,8 @@ export class RoomManager {
       reviveHpPercent: summary.reviveHpPercent,
       interactRange: summary.interactRange,
       players,
+      // Present only when the mission restarted from a checkpoint after a wipe.
+      checkpoint: sim.restoredFromCheckpoint ? sim.checkpointInfo() ?? undefined : undefined,
     };
   }
 
@@ -534,6 +538,7 @@ export class RoomManager {
       tickIntervalMs: 1000 / tickRate,
       snapshotIntervalMs: 1000 / snapshotRate,
       lastResult: null,
+      checkpoint: null,
       missionsStarted: 0,
       nextConfirm: null,
     };
@@ -656,8 +661,14 @@ export class RoomManager {
     this.launchMission(room);
   }
 
-  private launchMission(room: Room): void {
+  /**
+   * Builds a new mission simulation for the room. `checkpoint` is set only for
+   * a retry after a wipe: the party restarts at the current section instead of
+   * the start, and two wipes at that checkpoint soften the retry.
+   */
+  private launchMission(room: Room, options: { checkpoint?: MissionCheckpoint | null } = {}): void {
     const now = this.now();
+    const checkpoint = options.checkpoint ?? null;
     const seed = this.randomInt(0x7fffffff) + 1;
     const roster: Array<{ id: string; name: string; heroId: string; potions?: number }> = [];
     for (const id of room.players) {
@@ -692,12 +703,13 @@ export class RoomManager {
       }
     }
     room.players = roster.map((r) => r.id);
-    const sim = new MissionSim(this.data, { encounterId: room.encounterId, missionId: room.missionId, seed, players: roster, tickRate: 30, snapshotRate: 20 });
+    const sim = new MissionSim(this.data, { encounterId: room.encounterId, missionId: room.missionId, seed, players: roster, tickRate: 30, snapshotRate: 20, checkpoint: checkpoint ?? undefined });
     room.sim = sim;
     room.seed = seed;
     room.state = "active";
     room.since = now;
     room.lastResult = null;
+    room.checkpoint = checkpoint;
     room.nextConfirm = null;
     room.lastTickAt = now;
     room.tickAccumulatorMs = 0;
@@ -749,11 +761,23 @@ export class RoomManager {
       return;
     }
     // Retry keeps the party and hero choices; everyone still connected plays again.
+    // After a wipe the retry restarts at the checkpoint of the current section
+    // (not the start); after a success the replay starts a fresh mission.
+    const fromWipe = room.lastResult?.result === "failed";
+    const checkpoint = fromWipe && room.sim ? room.sim.checkpointForRetry() : null;
+    if (checkpoint) {
+      this.logger?.info("Mission retry from checkpoint", {
+        roomCode: room.code,
+        sectionId: checkpoint.sectionId,
+        wipes: checkpoint.wipes,
+        soften: checkpoint.soften,
+      });
+    }
     for (const id of room.players) {
       const s = this.sessions.get(id);
       if (s) s.ready = true;
     }
-    this.launchMission(room);
+    this.launchMission(room, { checkpoint });
   }
 
   // -------------------------------------------------------------------------
@@ -833,6 +857,12 @@ export class RoomManager {
       reason: sim.failReason,
       stats,
     };
+    // Co-op safety net: a failed mission tells the party where the retry restarts
+    // and whether the next retry is softened (after two wipes at this checkpoint).
+    if (outcome === "failed") {
+      const nextRetry = sim.checkpointForRetry();
+      if (nextRetry) result.checkpoint = checkpointInfoFrom(nextRetry);
+    }
     // Phase 7: server-validated persistence. The profile records the potions the
     // authoritative simulation says the player kept, XP from the mission stats,
     // the completion and any future items picked up during the mission.
