@@ -179,6 +179,9 @@ func _make_mission(encounter_id: String = "") -> Node:
 	var payload := {
 		"mode": "solo", "heroId": "archer", "heroName": hero_name,
 		"missionId": "mission_1_bandit_territory", "missionName": "Bandit Territory",
+		# Back from the pre-mission cutscene video: the mission starts at once (no
+		# briefing, no section 1 story card).
+		"cutsceneDone": true,
 		"players": [{"slot": 0, "name": "PLAYER 1", "heroId": "archer", "heroName": hero_name}],
 	}
 	if encounter_id != "":

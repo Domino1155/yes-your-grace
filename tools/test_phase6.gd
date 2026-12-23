@@ -5,9 +5,11 @@ extends SceneTree
 ##   B. MissionProgression (reusable manager, coming-soon path, multiplayer confirm vote)
 ##   C. Rusk boss AI (scripted intro hold, all 7 attacks, phases, poise stagger, hurt reaction,
 ##      wall-impact stagger, HP scaling without damage scaling)
-##   D. Full-mission scene (story card, controlled waves, containers + pickups, civilian rescue,
-##      boss intro cinematic, boss fight, enrage, stagger, death, stop spawns, Mission Success
-##      overlay, Next Mission -> MORE MISSIONS COMING SOON, replay reset, future-mission path)
+##   D. Full-mission scene (start after the pre-mission cutscene with cutsceneDone, controlled
+##      waves on enter triggers, containers + pickups, civilian rescue, boss arrival / defeat
+##      video overlays closed in headless, boss fight, enrage, stagger, death, stop spawns,
+##      win rule: boss dead with 2/4 then 4/4 civilians -> Mission Success, Next Mission ->
+##      Mission 2, replay reset, second run, future-mission path)
 ##
 
 const EngineScript = preload("res://src/combat/combat_engine.gd")
@@ -903,6 +905,9 @@ func _section_mission_scene() -> void:
 	mission_node.setup({
 		"mode": "solo", "heroId": "archer", "heroName": hero_name,
 		"missionId": "mission_1_bandit_territory", "missionName": "Bandit Territory",
+		# Back from the pre-mission cutscene video: the mission starts at once (no
+		# briefing, no section 1 story card).
+		"cutsceneDone": true,
 		"players": [{"slot": 0, "name": "PLAYER 1", "heroId": "archer", "heroName": hero_name}],
 	})
 	root.add_child(mission_node)
@@ -945,31 +950,21 @@ func _section_mission_scene() -> void:
 	_near(mission_node._boss_hp_scale(4), 2.8, 0.001, "mission: boss HP scale 4 players 2.8")
 	var spawn_x := float(mdbg.get("spawnX", 0.0))
 
-	# --- Section 1: mission introduction story card ---
+	# --- Section 1: mission start after the pre-mission cutscene ---
+	# The payload carries cutsceneDone: true (the mission screen is created when the
+	# cutscene video ends), so the briefing and the section 1 story card are skipped
+	# and the mission runs at once.
 	mission_node._begin_mission()
 	await _wait_frames(2)
 	dbg = mission_node.get_debug_state()
 	var story: Dictionary = dbg.get("story", {})
-	_check(bool(story.get("active", false)), "intro: story card appears after BEGIN")
-	_check(float(story.get("secondsLeft", 0.0)) > 6.0, "intro: story card shows for 7 s (left %.1f s)" % float(story.get("secondsLeft", 0.0)))
-	_eq(bool(mission_node.hero_node.active), false, "intro: story card locks the hero")
+	_eq(bool(story.get("active", true)), false, "intro: no story card after the pre-mission cutscene (cutsceneDone)")
+	_eq(bool(mission_node.hero_node.active), true, "intro: hero active at the mission start")
 	_eq(str(dbg.get("musicCue", "")), "mission_1_explore", "intro: exploration music cue set (music hook)")
-	_eq(mission_node._player_locked(), true, "intro: mission input is locked while the story card shows")
-	var x_before: float = mission_node.hero.position.x
-	mission_node.control_move(0.02, 1.0, false, false)
-	_near(mission_node.hero.position.x, x_before, 0.01, "intro: hero cannot move during the story card")
-	var left_a := float(story.get("secondsLeft", 0.0))
-	await _wait_physics(12)
-	dbg = mission_node.get_debug_state()
-	_check(float((dbg.get("story", {}) as Dictionary).get("secondsLeft", 0.0)) < left_a, "intro: story card timer runs down")
-	mission_node._dismiss_story()
-	await _wait_physics(3)
-	dbg = mission_node.get_debug_state()
-	_eq(bool((dbg.get("story", {}) as Dictionary).get("active", true)), false, "intro: story card dismissed")
-	_eq(bool(mission_node.hero_node.active), true, "intro: hero active after the story card")
-	_eq(str(dbg.get("currentSection", "")), "mission_intro", "intro: section 01 active after the story card")
+	_eq(mission_node._player_locked(), false, "intro: mission input is not locked")
+	_eq(str(dbg.get("currentSection", "")), "mission_intro", "intro: section 01 active at the start")
 	_check(str(mission_node.hud.toast_text).find("INTO THE BANDIT TERRITORY") >= 0, "intro: section 01 banner toast: %s" % str(mission_node.hud.toast_text))
-	_check(str(dbg.get("currentSection", "")) != "bandit_captain" and not bool((dbg.get("mission", {}) as Dictionary).get("storyActive", true)), "intro: story flag cleared")
+	_check(str(dbg.get("currentSection", "")) != "bandit_captain" and not bool((dbg.get("mission", {}) as Dictionary).get("storyActive", false)), "intro: story flag off")
 	_eq(bool(mission_node.is_paused()), false, "intro: mission running")
 
 	# tanky hero for the scripted walkthrough
@@ -978,7 +973,9 @@ func _section_mission_scene() -> void:
 	mission_node.hero.stats.hp = 5000.0
 
 	# --- Section 2: initial bandit encounter (forest trail), controlled waves ---
-	_tp(mission_node, 1180.0)
+	# forest_trail_1 is an "enter" trigger at x 780 and forest_trail_2 at x 1180,
+	# so the hero stops between the two triggers first.
+	_tp(mission_node, 1000.0)
 	var spawned: bool = await _wait_until(func() -> bool: return mission_node.enemies.size() >= 2, 110)
 	_check(spawned, "encounter 1: forest_trail_1 spawns bandits after entering the trigger")
 	_eq(mission_node.enemy_spawn_log.size(), 3, "encounter 1: exactly 3 enemies in the first wave")
@@ -991,15 +988,16 @@ func _section_mission_scene() -> void:
 	# no other wave spawned while the first wave is alive
 	await _wait_physics(70)
 	_eq(mission_node.enemy_spawn_log.size(), 3, "encounter 1: no extra spawns while the wave is alive (no continuous spawning)")
-	# kill wave 1 -> wave 2 arms after its delay and spawns 3 more
+	# kill wave 1, then enter the second trigger (x 1180) -> forest_trail_2 spawns 4 more
 	for st in _alive_enemies(mission_node):
 		var s: Dictionary = st
 		_keep_hero_alive(mission_node)
 		_kill_enemy(mission_node, s)
 	await _wait_physics(4)
 	_eq(_alive_enemies(mission_node).size(), 0, "encounter 1: wave 1 cleared")
+	_tp(mission_node, 1180.0)
 	var spawned2: bool = await _wait_until(func() -> bool: return mission_node.enemy_spawn_log.size() >= 5, 220)
-	_check(spawned2, "encounter 1: forest_trail_2 spawns after wave 1 is cleared")
+	_check(spawned2, "encounter 1: forest_trail_2 spawns after entering the second trigger (x 1180)")
 	_eq(mission_node.enemy_spawn_log.size(), 7, "encounter 1: 4 more bandits (7 total in section 2)")
 	await _wait_physics(80)
 	for st in _alive_enemies(mission_node):
@@ -1074,18 +1072,28 @@ func _section_mission_scene() -> void:
 	_eq(str(mission_node.wave_states[7].get("id", "")), "ambush_1", "mixed groups: wave 8 is ambush_1")
 	_check(ambush_spawn, "mixed groups: ambush_1 spawns at the barricade")
 	_eq(str(mission_node.get_debug_state().get("currentSection", "")), "mixed_groups", "mixed groups: section 06 active")
-	# clear every wave of the ambush section (3 waves)
-	var guard := 0
-	while guard < 8:
-		guard += 1
+	# clear every wave of the ambush section (3 waves). Each ambush wave is an
+	# "enter" trigger (ambush_1 at 7120, ambush_2 at 7430, ambush_3 at 7740): clear
+	# the wave, walk the hero into the next trigger, clear that wave too.
+	for trig in [[8, 7460.0], [9, 7780.0]]:
+		var wi := int(trig[0])
 		_keep_hero_alive(mission_node)
 		for st in _alive_enemies(mission_node):
 			var ms: Dictionary = st
 			_kill_enemy(mission_node, ms)
-		await _wait_physics(175)
-		if bool(mission_node.wave_states[9].get("cleared", false)):
-			break
-	_check(bool(mission_node.wave_states[9].get("cleared", false)), "mixed groups: all 3 ambush waves cleared")
+		await _wait_physics(30)
+		_eq(_alive_enemies(mission_node).size(), 0, "mixed groups: wave before %s cleared" % str(mission_node.wave_states[wi].get("id", "")))
+		_tp(mission_node, float(trig[1]))
+		var more: bool = await _wait_until(func() -> bool: return bool(mission_node.wave_states[wi].get("spawned", false)), 130)
+		_check(more, "mixed groups: %s spawns at its trigger (x %.0f)" % [str(mission_node.wave_states[wi].get("id", "")), float(trig[1])])
+		await _wait_physics(30)
+	_keep_hero_alive(mission_node)
+	for st in _alive_enemies(mission_node):
+		var ms2: Dictionary = st
+		_keep_hero_alive(mission_node)
+		_kill_enemy(mission_node, ms2)
+	var ambush_cleared: bool = await _wait_until(func() -> bool: return bool(mission_node.wave_states[9].get("cleared", false)), 120)
+	_check(ambush_cleared, "mixed groups: all 3 ambush waves cleared")
 	var kinds_ambush: Dictionary = {}
 	for sp in mission_node.enemy_spawn_log:
 		if str((sp as Dictionary).get("waveId", "")).begins_with("ambush_"):
@@ -1180,89 +1188,63 @@ func _section_mission_scene() -> void:
 	await _wait_physics(40)
 	_keep_hero_alive(mission_node)
 
-	# --- Section 11: Bandit Captain introduction (cinematic) ---
+	# --- Section 11: Bandit Captain arrival (video cutscene replaced by the fight) ---
+	# Mission 1 has a boss arrival video (boss.cutscene). A headless run cannot show
+	# a video, so the overlay closes at once ("unavailable") and the fight starts;
+	# the 5.4 s in-engine intro is replaced by the video.
 	var alive_before_boss := _alive_enemies(mission_node).size()
 	_check(alive_before_boss >= 3, "approach adds are alive just before the boss trigger (%d)" % alive_before_boss)
 	_tp(mission_node, 13740.0)
-	var cine_started: bool = await _wait_until(func() -> bool: return mission_node._cine_active, 40)
-	_check(cine_started, "boss intro: cinematic starts at the fortress threshold")
+	var boss_fight: bool = await _wait_until(func() -> bool: return not mission_node.boss.is_empty() and str(mission_node.boss.get("phase", "")) == "fight", 40)
+	_check(boss_fight, "boss arrival: the fight starts at the fortress threshold (arrival video closed in headless)")
+	await _wait_physics(2)
 	dbg = mission_node.get_debug_state()
 	var boss0: Dictionary = dbg.get("boss", {})
 	var bai0: Dictionary = boss0.get("ai", {}) if boss0.get("ai", {}) is Dictionary else {}
-	_check(bool(boss0.get("present", false)), "boss intro: Rusk present")
-	_eq(str(boss0.get("phase", "")), "intro", "boss intro: boss phase = intro")
-	_check(bool(bai0.get("scripted", false)), "boss intro: boss is scripted (holds at the throne)")
-	_check(bool(bai0.get("invulnerable", false)), "boss intro: boss is invulnerable during the intro")
-	_eq(_alive_enemies(mission_node).size(), 1, "boss intro: approach adds are cleared when the boss appears")
-	_eq(bool(dbg.get("arenaLocked", false)), true, "boss intro: arena is locked")
-	_eq(bool(dbg.get("spawnsStopped", true)), true, "boss intro: normal spawns stop")
-	_eq(str(dbg.get("musicCue", "")), "boss_rusk", "boss intro: boss music cue set (boss_rusk)")
-	_check(_music_logged(dbg, "boss_rusk"), "boss intro: boss music cue logged: %s" % str(dbg.get("musicLog", [])))
+	_check(bool(boss0.get("present", false)), "boss arrival: Rusk present")
+	_eq(str(boss0.get("phase", "")), "fight", "boss arrival: boss phase = fight")
+	_check(not bool(bai0.get("scripted", true)), "boss arrival: boss is engaged (not scripted)")
+	_check(not bool(bai0.get("invulnerable", true)), "boss arrival: boss is vulnerable")
+	_eq(_alive_enemies(mission_node).size(), 1, "boss arrival: approach adds are cleared when the boss appears")
+	_eq(bool(dbg.get("arenaLocked", false)), true, "boss arrival: arena is locked")
+	_eq(bool(dbg.get("spawnsStopped", true)), true, "boss arrival: normal spawns stop")
+	_eq(str(dbg.get("musicCue", "")), "boss_rusk", "boss arrival: boss music cue set (boss_rusk)")
+	_check(_music_logged(dbg, "boss_rusk"), "boss arrival: boss music cue logged: %s" % str(dbg.get("musicLog", [])))
 	_check(_music_logged(dbg, "mission_1_explore") and _music_logged(dbg, "mission_1_combat"), "music hook history: exploration -> combat -> boss -> victory")
-	var cine_n: Dictionary = mission_node.hud_cinematic_state()
-	_check(bool(cine_n.get("active", false)), "boss intro: cinematic HUD active (letterbox)")
+	var boss_cine: Dictionary = boss0.get("cinematic", {})
+	_eq(bool(boss_cine.get("active", true)), false, "boss arrival: no in-engine cinematic is running (the video replaces it)")
+	_eq(bool(boss_cine.get("cutsceneActive", true)), false, "boss arrival: arrival cutscene finished")
+	_eq(str(boss_cine.get("cutsceneState", "")), "unavailable", "boss arrival: cutscene state unavailable in headless")
+	_eq(str(boss_cine.get("cutsceneId", "")), "mission_1_boss_rusk", "boss arrival: cutscene id mission_1_boss_rusk from data")
+	_eq(str(boss_cine.get("cinematicId", "")), "rusk_intro", "boss arrival: cinematic id rusk_intro")
+	_check(mission_node._boss_cutscene_debug().is_empty(), "boss arrival: video overlay freed")
 	var cam_dbg: Dictionary = mission_node.camera.debug_state()
-	_check(bool(cam_dbg.get("focus", false)), "boss intro: camera focus override active on the fortress")
-	_near(float(cam_dbg.get("focusX", 0.0)), 14260.0, 1.0, "boss intro: camera focuses on the fortress throne (x 14260)")
-	_eq(bool(mission_node.hero_node.active), false, "boss intro: hero input locked during the cinematic")
-	var x_c: float = mission_node.hero.position.x
-	mission_node.control_move(0.02, 1.0, false, false)
-	_near(mission_node.hero.position.x, x_c, 0.01, "boss intro: hero cannot move during the cinematic")
-	_eq(bool((boss0.get("cinematic", {}) as Dictionary).get("active", false)), true, "boss intro: boss cinematic block active")
-	_eq(str((boss0.get("cinematic", {}) as Dictionary).get("cinematicId", "")), "rusk_intro", "boss intro: cinematic id rusk_intro")
-	_eq(bool(boss0.get("barVisible", true)), false, "boss intro: boss bar hidden at the start of the intro")
-	_eq(bool(mission_node.hud_boss_state().get("visible", true)), false, "boss intro: HUD boss bar hidden at the start")
+	_check(not bool(cam_dbg.get("focus", true)), "boss arrival: camera focus cleared (arena camera)")
+	_eq(bool(mission_node.hero_node.active), true, "boss arrival: hero control is back")
+	_eq(bool(boss0.get("barVisible", false)), true, "boss arrival: boss bar visible")
+	var hb: Dictionary = mission_node.hud_boss_state()
+	_check(bool(hb.get("visible", false)), "boss bar: visible in the fight")
+	_eq(str(hb.get("name", "")), "RUSK, THE BANDIT CAPTAIN", "boss bar: boss name")
+	_near(float(hb.get("hpRatio", 0.0)), 1.0, 0.001, "boss bar: full HP at the fight start")
+	_check((hb.get("thresholds", []) as Array).size() >= 1, "boss bar: phase threshold marker")
+	var fin: Array = _events_of(dbg.get("bossEvents", []), "intro_finished")
+	_eq(fin.size(), 1, "boss arrival: intro_finished event")
+	_check(_events_of(dbg.get("bossEvents", []), "intro_started").size() == 1, "boss arrival: intro_started event")
+	_check(float(boss0.get("fightStartedAt", -1.0)) > 0.0, "boss arrival: fight start time recorded")
+	_eq(str(boss0.get("phaseId", "")), "phase_1", "boss fight: starts in phase 1")
+	_eq(str(dbg.get("currentSection", "")), "rusk_hall", "boss fight: section 12 active")
 	var bview: Dictionary = mission_node.enemy_views.get(BOSS_ID, {})
-	_check(not bview.is_empty() and bool(bview.get("loaded", false)), "boss intro: Rusk sprite view loaded (rusk_frames.tres)")
+	_check(not bview.is_empty() and bool(bview.get("loaded", false)), "boss arrival: Rusk sprite view loaded (rusk_frames.tres)")
 	if not bview.is_empty():
 		var bnode = bview.get("node")
 		_near(bnode.scale.x, 1.12, 0.001, "boss view: drawn at 1.12x actor scale")
-		_eq(str(bview.get("anim", "")), "intro_emerge", "boss intro: emerge animation plays first")
+		_check(["idle", "walk"].has(str(bview.get("anim", ""))), "boss view: standing / pursuing animation when the fight starts (%s)" % str(bview.get("anim", "")))
 		var frames: SpriteFrames = bnode.frames
 		_check(frames != null, "boss view: SpriteFrames loaded")
 		if frames != null:
 			for an in ["idle", "walk", "attack_cleave", "attack_slam", "attack_charge", "attack_throw", "attack_rage", "attack_whirl", "attack_summon", "hurt", "stagger", "die", "intro_emerge", "intro_taunt"]:
 				_check(frames.has_animation(an + "_right") and frames.has_animation(an + "_left"), "boss sprite animation %s (right + left) present" % an)
 			_check(frames.get_frame_count("walk_right") >= 4 and frames.get_frame_count("idle_right") >= 2, "boss walk + idle animations have multiple frames")
-	# after ~1.9 s: taunt animation + name display
-	await _wait_physics(116)
-	dbg = mission_node.get_debug_state()
-	cine_n = mission_node.hud_cinematic_state()
-	bview = mission_node.enemy_views.get(BOSS_ID, {})
-	_eq(str(bview.get("anim", "")), "intro_taunt", "boss intro: intimidating taunt animation after emerging (t >= 1.7 s)")
-	_check(float(cine_n.get("nameAlpha", 0.0)) > 0.5, "boss intro: boss name displayed (alpha %.2f)" % float(cine_n.get("nameAlpha", 0.0)))
-	_eq(str(cine_n.get("name", "")), "RUSK, THE BANDIT CAPTAIN", "boss intro: name text RUSK, THE BANDIT CAPTAIN")
-	_check(str(cine_n.get("title", "")).length() > 5, "boss intro: boss title text (%s)" % str(cine_n.get("title", "")))
-	_near(float(mission_node.camera.get_screen_center_position().x), 14260.0, 6.0, "boss intro: camera is on the fortress (x %.0f)" % mission_node.camera.get_screen_center_position().x)
-	_eq(bool((dbg.get("boss", {}) as Dictionary).get("barVisible", true)), false, "boss intro: boss bar still hidden before 3.6 s")
-	# after ~3.9 s the boss bar appears with the boss name and phase marker
-	await _wait_physics(116)
-	dbg = mission_node.get_debug_state()
-	var hb: Dictionary = mission_node.hud_boss_state()
-	_check(bool(hb.get("visible", false)), "boss intro: boss bar appears at t >= 3.6 s")
-	_eq(str(hb.get("name", "")), "RUSK, THE BANDIT CAPTAIN", "boss bar: boss name")
-	_near(float(hb.get("hpRatio", 0.0)), 1.0, 0.001, "boss bar: full HP at intro")
-	_check((hb.get("thresholds", []) as Array).size() >= 1, "boss bar: phase threshold marker")
-	_check(mission_node._cine_active, "boss intro: still playing at 3.9 s")
-	# intro ends at 5.4 s -> combat begins
-	var fight: bool = await _wait_until(func() -> bool: return not mission_node._cine_active, 140)
-	_check(fight, "boss intro: cinematic ends at 5.4 s")
-	dbg = mission_node.get_debug_state()
-	var boss1: Dictionary = dbg.get("boss", {})
-	var bai1: Dictionary = boss1.get("ai", {}) if boss1.get("ai", {}) is Dictionary else {}
-	_eq(str(boss1.get("phase", "")), "fight", "boss intro: boss phase = fight after the intro")
-	_check(not bool(bai1.get("scripted", true)), "boss intro: boss is engaged after the intro")
-	_check(not bool(bai1.get("invulnerable", true)), "boss intro: boss is vulnerable after the intro")
-	_eq(bool(mission_node.hero_node.active), true, "boss intro: hero control returns")
-	_check(not bool(mission_node.camera.debug_state().get("focus", true)), "boss intro: camera focus override cleared (arena camera)")
-	var fin: Array = _events_of(dbg.get("bossEvents", []), "intro_finished")
-	_eq(fin.size(), 1, "boss intro: intro_finished event")
-	if fin.size() > 0:
-		_near(float((fin[0] as Dictionary).get("duration", 0.0)), 5.4, 0.35, "boss intro: measured intro duration ~5.4 s")
-	_check(_events_of(dbg.get("bossEvents", []), "intro_started").size() == 1, "boss intro: intro_started event")
-	_check(float(boss1.get("fightStartedAt", -1.0)) > 0.0, "boss intro: fight start time recorded")
-	_eq(str(boss1.get("phaseId", "")), "phase_1", "boss fight: starts in phase 1")
-	_eq(str(dbg.get("currentSection", "")), "rusk_hall", "boss fight: section 12 active")
 
 	# --- Section 12: boss battle. Let the boss act; hero stays alive. ---
 	# Remove the approach stragglers from earlier (none: cleared at intro). Fight for up to 16 s.
@@ -1412,7 +1394,13 @@ func _section_mission_scene() -> void:
 	_eq(_alive_enemies(mission_node).size(), 0, "death: remaining adds are cleared")
 	_eq(str(mission_node.enemy_views.get(BOSS_ID, {}).get("anim", "")), "die", "death: boss sprite plays the die animation")
 	_eq(str(dbg.get("overlay", "")), "none", "death: victory sequence plays before the Mission Success screen")
-	_near(float(boss5.get("deathLeft", 0.0)), 3.8, 0.2, "death: 3.8 s death sequence is running")
+	var dcut: Dictionary = boss5.get("defeatCutscene", {})
+	_eq(str(dcut.get("id", "")), "mission_1_boss_defeat", "death: defeat cutscene id from data")
+	_eq(bool(dcut.get("active", true)), false, "death: defeat cutscene finished (video closed in headless)")
+	_eq(str(dcut.get("state", "")), "unavailable", "death: defeat cutscene state unavailable in headless")
+	_eq(_events_of(dbg.get("bossEvents", []), "defeat_cutscene_started").size(), 1, "death: defeat_cutscene_started event logged")
+	_eq(_events_of(dbg.get("bossEvents", []), "defeat_cutscene_ended").size(), 1, "death: defeat_cutscene_ended event logged")
+	_near(float(boss5.get("deathLeft", -1.0)), 0.0, 0.01, "death: defeat video closed, win check runs before any result screen")
 	var hb6: Dictionary = mission_node.hud_boss_state()
 	_check(bool(hb6.get("visible", false)) and str(hb6.get("stateLabel", "")) == "DEFEATED", "death: boss bar shows DEFEATED during the death sequence")
 	_eq(mission_node.enemy_spawn_log.size(), spawns_before, "death: no new enemies spawn during the death sequence")
@@ -1420,7 +1408,7 @@ func _section_mission_scene() -> void:
 	boss_c.take_damage(mission_node.hero.stats.snapshot(), {"id": "test_kill2", "name": "Test Kill", "baseDamage": 500.0, "damageScale": 1.0}, {"source_id": mission_node.hero.id, "allow_crit": false})
 	await _wait_physics(2)
 	_eq(_events_of(mission_node.get_debug_state().get("bossEvents", []), "boss_defeated").size(), 1, "death: death is not triggered twice")
-	# death sequence length ~3.8 s -> win check. One win rule (same as online co-op):
+	# Win check after the defeat video. One win rule (same as online co-op):
 	# the boss is dead AND all 4 civilians are rescued. Only 2/4 are rescued here.
 	await _wait_physics(150)
 	_keep_hero_alive(mission_node)
@@ -1463,30 +1451,31 @@ func _section_mission_scene() -> void:
 	_eq(_alive_enemies(mission_node).size(), 0, "success: no enemies alive")
 	_eq(mission_node.enemy_spawn_log.size(), spawns_before, "success: no new spawns after the boss dies")
 
-	# --- Next Mission -> MORE MISSIONS COMING SOON (no fake missions) ---
+	# --- Next Mission -> Mission 2 (missions.json now lists Mission 2 after Mission 1) ---
+	var nav0: Array = []
+	mission_node.navigate.connect(func(screen_name: String, payload: Dictionary) -> void:
+		nav0.append({"screen": screen_name, "payload": payload})
+	)
 	mission_node._on_next_mission_pressed()
 	await _wait_frames(3)
 	dbg = mission_node.get_debug_state()
-	_eq(str(dbg.get("overlay", "")), "coming_soon", "next: no next mission configured -> MORE MISSIONS COMING SOON state")
-	ob = dbg.get("overlayButtons", {})
-	_check(ob.has("soon_replay"), "coming soon: Replay Mission button shown")
-	_check(ob.has("soon_menu"), "coming soon: Return to Main Menu button shown")
-	_check(not ob.has("next") and not ob.has("replay") and not ob.has("menu"), "coming soon: success buttons hidden (no Next Mission button)")
-	_eq(str((ob.get("soon_replay", {}) as Dictionary).get("text", "")), "REPLAY MISSION", "coming soon: Replay Mission label")
-	_eq(str((ob.get("soon_menu", {}) as Dictionary).get("text", "")), "RETURN TO MAIN MENU", "coming soon: Return to Main Menu label")
+	_eq(nav0.size(), 1, "next: Next Mission emits one navigation request")
+	if nav0.size() == 1:
+		_eq(str((nav0[0] as Dictionary).get("screen", "")), "mission", "next: navigate target screen 'mission'")
+		var np: Dictionary = (nav0[0] as Dictionary).get("payload", {})
+		_eq(str(np.get("missionId", "")), "mission_2_blackthorn_fortress", "next: payload carries the Mission 2 id from missions.json")
+		_eq(str(np.get("heroId", "")), "archer", "next: payload keeps the hero")
+		_check(np.has("players"), "next: payload keeps the party")
+	_eq(str(dbg.get("overlay", "")), "success", "next: overlay stays on Mission Success until the next mission loads")
 	var pe: Array = _events_of(dbg.get("progressionEvents", []), "next_pressed")
-	_eq(pe.size(), 1, "coming soon: next_pressed logged once")
-	_check(str((pe[0] as Dictionary).get("nextMissionId", "x")) == "", "coming soon: next mission id is empty")
-	_eq(_events_of(dbg.get("progressionEvents", []), "coming_soon").size(), 1, "coming soon: coming_soon event logged")
-	_eq(str((dbg.get("progression", {}) as Dictionary).get("comingSoonTitle", "")), "MORE MISSIONS COMING SOON", "coming soon: title text MORE MISSIONS COMING SOON")
-	_eq(str((dbg.get("progression", {}) as Dictionary).get("nextMissionId", "x")), "", "coming soon: progression manager has no next mission for Mission 1")
-	_eq(mission_node.progression.load_count, 0, "coming soon: no mission load is requested")
-	_eq(mission_node.enemy_spawn_log.size(), spawns_before, "coming soon: still no new spawns")
-	# pressing next again while coming soon does nothing
+	_eq(pe.size(), 1, "next: next_pressed logged once")
+	_check(str((pe[0] as Dictionary).get("nextMissionId", "x")) == "mission_2_blackthorn_fortress", "next: next_pressed carries the Mission 2 id")
+	_eq(mission_node.progression.next_after("mission_1_bandit_territory") if mission_node.progression.has_method("next_after") else mission_node.progression.next_mission_id_of("mission_1_bandit_territory"), "mission_2_blackthorn_fortress", "next: progression manager resolves Mission 2 as the next mission")
+	_eq(mission_node.enemy_spawn_log.size(), spawns_before, "next: still no new spawns")
+	# pressing next again while the load request is pending does nothing
 	mission_node._on_next_mission_pressed()
 	await _wait_frames(2)
-	_eq(str(mission_node.get_debug_state().get("overlay", "")), "coming_soon", "coming soon: pressing Next again keeps the coming-soon screen")
-	_eq(_events_of(mission_node.get_debug_state().get("progressionEvents", []), "coming_soon").size(), 1, "coming soon: no duplicate coming_soon event")
+	_eq(nav0.size(), 1, "next: duplicate presses are ignored (no duplicate load)")
 
 	# --- Replay Mission: full reset ---
 	mission_node._on_replay_pressed()
@@ -1512,7 +1501,7 @@ func _section_mission_scene() -> void:
 	_eq(str(dbg.get("musicCue", "")), "", "replay: music hook reset")
 	_eq(bool(mission_node.hero_node.active), true, "replay: hero controllable again")
 
-	# --- Second run: quick path to verify skip + navigate when a future mission IS configured ---
+	# --- Second run: quick path to verify the boss flow and navigate when a future mission IS configured ---
 	var nav: Array = []
 	mission_node.navigate.connect(func(screen_name: String, payload: Dictionary) -> void:
 		nav.append({"screen": screen_name, "payload": payload})
@@ -1527,19 +1516,14 @@ func _section_mission_scene() -> void:
 		_force_rescue(mission_node, cid)
 	_eq(mission_node.civilian_mgr.rescued_count(), 4, "second run: all 4 civilians rescued for the win rule")
 	_tp(mission_node, 13740.0)
-	var cine2: bool = await _wait_until(func() -> bool: return mission_node._cine_active, 40)
-	_check(cine2, "skip: cinematic restarts on the second run")
-	await _wait_physics(12) # < 0.4 s: skip ignored
-	mission_node._skip_cinematic()
-	_check(mission_node._cine_active, "skip: input before 0.4 s does not skip the intro")
-	await _wait_physics(24) # > 0.4 s
-	mission_node._skip_cinematic()
+	var fight2: bool = await _wait_until(func() -> bool: return not mission_node.boss.is_empty() and str(mission_node.boss.get("phase", "")) == "fight", 40)
+	_check(fight2, "second run: boss fight starts at the fortress threshold (arrival video closed in headless)")
 	await _wait_physics(3)
 	dbg = mission_node.get_debug_state()
-	_check(not mission_node._cine_active, "skip: intro can be skipped after 0.4 s")
-	_eq(str((dbg.get("boss", {}) as Dictionary).get("phase", "")), "fight", "skip: boss fight begins right after the skip")
-	_eq(_events_of(dbg.get("bossEvents", []), "intro_skipped").size(), 1, "skip: intro_skipped event logged")
-	_eq(bool(mission_node.hero_node.active), true, "skip: hero control returned after the skip")
+	_check(not mission_node._cine_active, "second run: no in-engine cinematic is running when the fight starts")
+	_eq(str(((dbg.get("boss", {}) as Dictionary).get("cinematic", {}) as Dictionary).get("cutsceneState", "")), "unavailable", "second run: arrival cutscene state unavailable in headless")
+	_eq(_events_of(dbg.get("bossEvents", []), "intro_finished").size(), 1, "second run: intro_finished event logged once")
+	_eq(bool(mission_node.hero_node.active), true, "second run: hero control is back when the fight starts")
 	var boss_c2: Combatant = mission_node.boss_state["c"]
 	_keep_hero_alive(mission_node)
 	boss_c2.invulnerable = false

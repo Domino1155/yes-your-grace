@@ -454,6 +454,19 @@ Limits: a full Mission 1 play-through on the live link was not run (checked to t
 
 ---
 
+## Stale Headless Test Suites Repaired (2026-12-23)
+
+Not a numbered phase and no game-rule change: the older headless test suites were repaired after the cutscene videos changed the Mission 1 start and the boss intro/death flow. Full notes and counts: README, "Stale Headless Test Suites Repaired (2026-12-23)".
+
+- **Boss video overlay in headless runs (`client/src/ui/boss_cutscene_overlay.gd`):** when `DisplayServer.get_name() == "headless"` the overlay closes at once with state `"unavailable"` (it no longer "plays" the 30.5 s arrival / 32.5 s defeat videos with no picture). The mission then starts the boss fight at once and opens the result screen when the win rule is met, as it already does when a video is missing or cannot start.
+- **`UiKit` in `-s` test scripts (`client/src/core/ui_kit.gd`):** `draw_fps()` reads the `Settings` autoload from the scene tree instead of by name, so the global class compiles before the autoloads exist in a `-s` run.
+- **Test fixes:** `tools/test_phase6.gd` (523 passed, 0 failed; was 309 / 101), `tools/test_actions.gd` (154 / 0; was 105 / 49), `tools/test_phase9.gd` (572 / 0; was 487 / 20) and `tools/test_phase7.gd` (428 / 0; was 386 / 38) now set `cutsceneDone: true` on the solo Mission 1 payload; the mission interface test in `test_phase9.gd` first checks the `cutscene` navigation, then starts the mission after the cutscene. `test_phase6.gd` verifies the headless video flow at the boss (arrival and defeat overlay closed `unavailable`) and then runs its win-rule checks (boss dead with 2/4 civilians → no result screen; 4/4 → MISSION SUCCESS; second run with 4/4 → success again), walks the hero into the `enter`-triggered waves (`forest_trail_2`, `ambush_2`, `ambush_3`) and expects Next Mission → Mission 2. `tools/test_mission2.gd` (585 / 0) waits for the boss fight at the hall threshold instead of the in-engine cinematic.
+- **No regression seen:** `tools/test_menu.gd` 46 / 0, `tools/test_tutorial.gd` 133 / 0, `tools/test_feedback.gd` 201 / 0, `tools/test_replay_rewards.gd` 214 / 0.
+
+Limits: the video overlays were not viewed in a browser in this pass (real playback is unchanged; only the headless branch was added); the other headless suites were not re-run.
+
+---
+
 ## Cross-Phase Dependencies and Approval
 
 ```text

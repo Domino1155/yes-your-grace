@@ -919,20 +919,39 @@ func _section_mission_interface() -> void:
 	_eq(str(m.get_debug_state().get("overlay", "")), "none", "abandon is ignored during the briefing")
 	_eq(bool(m.hud_objective_state().get("visible", true)), false, "objective strip is hidden during the briefing")
 
-	# --- brief mission introduction ---
+	# --- BEGIN MISSION -> the pre-mission cutscene (Mission 1 has an intro video) ---
+	var cut_nav: Array = []
+	m.navigate.connect(func(screen: String, payload: Dictionary) -> void: cut_nav.append([screen, payload]))
 	m._begin_mission()
 	await _wait_frames(2)
 	var dbg: Dictionary = m.get_debug_state()
-	_check(bool((dbg.get("story", {}) as Dictionary).get("active", false)), "mission introduction story card shows")
-	_eq(str(dbg.get("musicCue", "")), "mission_1_explore", "exploration cue set after BEGIN")
+	_eq(cut_nav.size(), 1, "BEGIN MISSION asks for the pre-mission cutscene (one navigation)")
+	if cut_nav.size() == 1:
+		_eq(str(cut_nav[0][0]), "cutscene", "BEGIN MISSION opens the cutscene screen")
+		var cpay: Dictionary = cut_nav[0][1]
+		_eq(str((cpay.get("cutscene", {}) as Dictionary).get("id", "")), "mission_1_intro", "cutscene payload carries the Mission 1 intro video from data")
+		_eq(str(cpay.get("next", "")), "mission", "cutscene returns to the mission screen")
+		var npay: Dictionary = cpay.get("nextPayload", {})
+		_check(bool(npay.get("cutsceneDone", false)), "cutscene nextPayload carries cutsceneDone: true")
+		_eq(str(npay.get("missionId", "")), "mission_1_bandit_territory", "cutscene nextPayload keeps the mission id")
+	_check(not bool((dbg.get("story", {}) as Dictionary).get("active", true)), "no story card before the cutscene plays")
+	_eq(bool(m.hud_objective_state().get("visible", true)), false, "objective strip stays hidden while the mission waits for the cutscene")
+	_eq(str(dbg.get("musicCue", "")), "", "mission music does not start before the cutscene")
+
+	# --- back from the cutscene: cutsceneDone: true starts the mission at once ---
+	m._payload["cutsceneDone"] = true
+	m._begin_mission()
+	await _wait_frames(2)
+	dbg = m.get_debug_state()
+	_check(not bool((dbg.get("story", {}) as Dictionary).get("active", true)), "no section 1 story card after the pre-mission cutscene (cutsceneDone)")
+	_eq(str(dbg.get("musicCue", "")), "mission_1_explore", "exploration cue set after the cutscene")
 	_eq(str(_au().current_music()), "explore", "exploration music starts with the mission")
 	_eq(str(_au().current_ambience()), "forest", "forest ambience starts with the mission")
-	_eq(bool(m.hud_objective_state().get("visible", true)), false, "objective strip hidden under the story card")
+	_eq(bool(m.hero_node.active), true, "hero control is active at the mission start")
+	_eq(bool(m._player_locked()), false, "mission input is not locked at the mission start")
 	await _wait_secs(1.0)
 	_check(bool(_au().get_debug_state().get("musicPlaying", false)), "exploration music is audible")
 	_check(bool(_au().get_debug_state().get("ambiencePlaying", false)), "forest ambience is audible")
-
-	m._dismiss_story()
 	await _wait_physics(3)
 	var obj: Dictionary = m.hud_objective_state()
 	_eq(bool(obj.get("visible", false)), true, "objective strip is visible in play")

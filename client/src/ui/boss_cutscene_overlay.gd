@@ -69,6 +69,13 @@ func _ready() -> void:
 
 
 func _play_video() -> void:
+	if DisplayServer.get_name() == "headless":
+		# Headless run (checks, tools): there is no screen to show the video on.
+		# Close at once ("unavailable") so the owner does not wait for a video
+		# that cannot be seen: the solo mission starts the boss fight / opens the
+		# result screen and the online client tells the server it is ready.
+		_finish("unavailable")
+		return
 	if _video_path == "" or not ResourceLoader.exists(_video_path):
 		_finish("unavailable")
 		return

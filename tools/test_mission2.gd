@@ -1370,11 +1370,13 @@ func _section_next_mission_flow() -> void:
 	_eq(m1.civilian_mgr.rescued_count(), 4, "M1: 4 villagers rescued (shortcut)")
 	_tp(m1, 13740.0)
 	_keep_hero_alive(m1)
-	var cine: bool = await _wait_until(func() -> bool: return m1._cine_active, 40)
-	_check(cine, "M1: boss intro starts at the hall threshold")
-	await _wait_physics(2)
-	# M1 has a boss arrival video: end it through the normal handler (headless has no video player).
-	m1._on_boss_cutscene_finished("skipped")
+	# M1 has a boss arrival video: in a headless run the video overlay closes at
+	# once ("unavailable") and the fight starts (no 5.4 s in-engine intro).
+	var fight0: bool = await _wait_until(func() -> bool: return not m1.boss.is_empty() and str(m1.boss.get("phase", "")) == "fight", 40)
+	_check(fight0, "M1: boss fight starts at the hall threshold (arrival video closes at once in headless)")
+	if bool(m1._cine.get("cutsceneActive", false)):
+		# Real display run: end the video through the normal handler.
+		m1._on_boss_cutscene_finished("skipped")
 	await _wait_physics(3)
 	dbg = m1.get_debug_state()
 	_eq(str((dbg.get("boss", {}) as Dictionary).get("phase", "")), "fight", "M1: boss fight starts after the arrival cutscene")

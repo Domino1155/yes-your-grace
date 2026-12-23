@@ -276,14 +276,15 @@ func _section_mission_controls() -> void:
 		"heroName": hero_name,
 		"missionId": "mission_1_bandit_territory",
 		"missionName": "Bandit Territory",
+		# Back from the pre-mission cutscene: the mission starts at once (no
+		# briefing, no story card), so the control checks run with the hero live.
+		"cutsceneDone": true,
 		"players": [{"slot": 0, "name": "PLAYER 1", "heroId": "archer", "heroName": hero_name}],
 	})
 	root.add_child(mission_node)
 	await _wait_frames(3)
 	mission_node._begin_mission()
 	await _wait_frames(2)
-	# Phase 6: the full Mission 1 layout opens with the intro story card, which
-	# locks input. Dismiss it so the control checks run with the hero unlocked.
 	if mission_node.has_method("_dismiss_story"):
 		mission_node._dismiss_story()
 		await _wait_frames(2)

@@ -140,7 +140,16 @@ static func draw_text_right(
 ## Settings > Quality > FPS COUNTER: frame rate in the bottom-right corner of
 ## the game screen (solo mission, combat arena and online mission HUDs).
 static func draw_fps(ci: CanvasItem) -> void:
-	if not Settings.fps_counter or ci == null:
+	if ci == null:
+		return
+	# The Settings autoload is read from the tree (not by name) so this global
+	# class still compiles in `-s` test scripts, where autoload names are not
+	# visible at compile time.
+	var loop := Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return
+	var settings: Node = (loop as SceneTree).root.get_node_or_null("Settings")
+	if settings == null or not bool(settings.get("fps_counter")):
 		return
 	draw_text_right(ci, "%d FPS" % int(round(Engine.get_frames_per_second())), 632.0, 346.0, 8, COLOR_MUTED, false, true)
 
