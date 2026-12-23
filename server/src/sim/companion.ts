@@ -12,6 +12,11 @@
  * (potion revive or hold Revive), focus dangerous enemies, kite and raise the
  * guard against arrows, heal allies as the Healer, explore objectives up to
  * the next wave trigger, and hop over terrain when stuck.
+ *
+ * Companions stay with the human party: they may stand up to LEASH_LEAD px
+ * ahead of the nearest living human, never cross the trigger line of a wave
+ * that has not spawned yet, and walk back when they are left ahead. Reviving a
+ * downed teammate still takes priority over the leash.
  */
 
 import type { Dict } from "./combat.js";
@@ -26,6 +31,14 @@ const WANT: Record<string, { min: number; max: number }> = {
   berserker: { min: 36, max: 64 },
 };
 const DEFAULT_WANT = { min: 170, max: 290 };
+/** How far ahead of the nearest human a companion may stand. */
+const LEASH_LEAD = 80;
+/** How far past the forward limit a companion must be before it walks back. */
+const LEASH_BACK = 40;
+/** How far a human may get ahead of a companion before it catches up while exploring. */
+const FOLLOW_GAP = 130;
+/** Gap kept from the trigger line of a wave that has not spawned yet. */
+const TRIGGER_MARGIN = 6;
 
 interface CompanionProfile {
   id: string;
@@ -55,6 +68,8 @@ interface PlayerObs {
   potions: number;
   downed: boolean;
   connected: boolean;
+  /** True for a CPU companion seat (not a human player). */
+  cpu: boolean;
   facing: number;
   cooldowns: Record<string, number>;
   casting: boolean;
@@ -273,10 +288,57 @@ export class CompanionController {
       }
     }
 
+    // Stay with the party: the nearest living human (or the nearest human when all are downed) sets the pace.
+    const human = this.nearestHuman(me, mates);
+    const limit = human ? this.forwardLimit(obs, human) : Number.POSITIVE_INFINITY;
     if (enemies.length > 0) this.combat(cmd, me, mates, enemies, obs, downed ? downed.x : null);
-    else this.explore(cmd, me, obs);
+    else this.explore(cmd, me, obs, human);
+    if (human) this.stayNear(cmd, me, limit);
     this.trackStuck(me, cmd);
     return cmd;
+  }
+
+  // -------------------------------------------------------------------------
+  // Party leash
+  // -------------------------------------------------------------------------
+
+  /** The nearest human teammate; a living human is preferred over a downed one. */
+  private nearestHuman(me: PlayerObs, mates: PlayerObs[]): PlayerObs | null {
+    const humans = mates.filter((m) => !m.cpu);
+    if (humans.length === 0) return null;
+    const living = humans.filter((m) => !m.downed);
+    const pool = living.length > 0 ? living : humans;
+    let best: PlayerObs | null = null;
+    let bd = Number.POSITIVE_INFINITY;
+    for (const m of pool) {
+      const d = Math.abs(m.x - me.x);
+      if (d < bd) {
+        bd = d;
+        best = m;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Rightmost x a companion may walk to: just ahead of the nearest human and
+   * never past the trigger line of a wave that has not spawned yet (a wave
+   * arms when any hero, companion or human, reaches triggerX).
+   */
+  private forwardLimit(obs: CompanionObs, human: PlayerObs): number {
+    let limit = human.x + LEASH_LEAD;
+    for (const w of obs.waves) {
+      if (w.spawned) continue;
+      const info = this.waves.get(w.id);
+      if (info && info.triggerX - TRIGGER_MARGIN < limit) limit = info.triggerX - TRIGGER_MARGIN;
+    }
+    return limit;
+  }
+
+  /** Waits at the forward limit for the human, and walks back when left ahead of the party. */
+  private stayNear(cmd: MissionInput, me: PlayerObs, limit: number): void {
+    if (me.x > limit + LEASH_BACK) cmd.move = -1;
+    else if (me.x >= limit && cmd.move > 0) cmd.move = 0;
   }
 
   // -------------------------------------------------------------------------
@@ -306,6 +368,7 @@ export class CompanionController {
         potions: c.potions,
         downed: Boolean(c.downed),
         connected: Boolean(p.connected),
+        cpu: Boolean(p.cpu),
         facing: c.facing,
         cooldowns,
         casting: sim.engine.isCasting(id),
@@ -382,7 +445,7 @@ export class CompanionController {
       const idle: PlayerObs = {
         id: self.id, x: self.c.position.x, y: self.c.position.y, hp: self.c.stats.hp, maxHp: self.c.stats.maxHp(),
         mana: self.c.stats.mana, maxMana: self.c.stats.maxMana(), potions: self.c.potions, downed: Boolean(self.c.downed),
-        connected: Boolean(self.connected), facing: self.c.facing, cooldowns: {}, casting: false, moveSpeed: self.c.stats.moveSpeed(),
+        connected: Boolean(self.connected), cpu: Boolean(self.cpu), facing: self.c.facing, cooldowns: {}, casting: false, moveSpeed: self.c.stats.moveSpeed(),
         stamina: self.c.stats.stamina, maxStamina: self.c.stats.maxStamina(),
       };
       return { me: idle, mates, enemies, civilians, containers, waves, projectiles };
@@ -549,9 +612,12 @@ export class CompanionController {
     const manaOk = me.mana >= Number(prof.ability.manaCost ?? 0);
     if (ready && manaOk && !me.casting && !threat) {
       let use = false;
+      // The healer looks for hurt allies in the reach of the heal (480 px, the aim picks
+      // the most hurt ally within 440 px); other heroes only help an ally close by.
+      const allyReach = prof.id === "healer" ? Math.max(140, Number(prof.ability.range ?? 0) - 50) : 140;
       let nearAllyHurt = false;
       for (const m of mates) {
-        if (!m.downed && Math.abs(m.x - me.x) <= 140 && m.hp < m.maxHp * 0.7) nearAllyHurt = true;
+        if (!m.downed && Math.abs(m.x - me.x) <= allyReach && m.hp < m.maxHp * 0.7) nearAllyHurt = true;
       }
       if (prof.id === "healer") use = me.hp < me.maxHp * 0.72 || nearAllyHurt;
       else if (prof.id === "templar") use = me.hp < me.maxHp * 0.85 || nearAllyHurt;
@@ -592,7 +658,7 @@ export class CompanionController {
   // Exploration: civilians, containers, then advance to the next wave trigger
   // -------------------------------------------------------------------------
 
-  private explore(cmd: MissionInput, me: PlayerObs, obs: CompanionObs): void {
+  private explore(cmd: MissionInput, me: PlayerObs, obs: CompanionObs, human: PlayerObs | null): void {
     const prof = this.prof;
     const nextWave = obs.waves.find((w) => !w.spawned) ?? null;
     const nw = nextWave ? this.waves.get(nextWave.id) ?? null : null;
@@ -655,7 +721,10 @@ export class CompanionController {
     }
 
     // Advance to the wave trigger / staging point (a wave arms when a hero reaches triggerX).
+    // The stayNear leash holds the companion just ahead of the human; when a human walks on
+    // with nothing left to do here, the companion catches up.
     if (nw && me.x < stageX) cmd.move = 1;
+    else if (human && human.x - me.x > FOLLOW_GAP) cmd.move = 1;
   }
 
   /** Hop when blocked, probe backwards when really stuck (same as the co-op QA bot). */

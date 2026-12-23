@@ -139,6 +139,8 @@ export interface MissionPlayer {
   /** Phase 7: per-player counters saved to the profile (future unlocks, pickups). */
   pickupsCollected: number;
   futureUnlocks: Record<string, number>;
+  /** True for a server-side CPU companion (it stays near the human players). */
+  cpu: boolean;
 }
 
 interface WaveState {
@@ -326,7 +328,7 @@ export class MissionSim {
   nextId = 1;
   result: MissionResultV2["stats"] | null = null;
 
-  constructor(data: GameData, options: { encounterId?: string; missionId?: string; seed: number; players: Array<{ id: string; name: string; heroId: string; potions?: number }>; tickRate?: number; snapshotRate?: number; checkpoint?: MissionCheckpoint | null }) {
+  constructor(data: GameData, options: { encounterId?: string; missionId?: string; seed: number; players: Array<{ id: string; name: string; heroId: string; potions?: number; cpu?: boolean }>; tickRate?: number; snapshotRate?: number; checkpoint?: MissionCheckpoint | null }) {
     this.data = data;
     this.rules = CombatRules.fromBalance(data.balance as unknown as Dict);
     this.rng = new Rng((options.seed ^ 0x51f15e) >>> 0);
@@ -422,6 +424,7 @@ export class MissionSim {
         removeAt: null,
         pickupsCollected: saved?.pickupsCollected ?? 0,
         futureUnlocks: saved ? { ...saved.futureUnlocks } : {},
+        cpu: p.cpu === true,
       };
       this.players.set(p.id, player);
       this.playerOrder.push(p.id);

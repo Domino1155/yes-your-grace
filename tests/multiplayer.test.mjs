@@ -873,20 +873,39 @@ test("Phase 10 CPU companions play in the mission: roster, movement, combat, wip
   assert.equal(activeState.room.state, "active");
   assert.deepEqual(activeState.room.players.map((p) => [p.id, p.slot, p.isCpu === true]), [[host.playerId, 0, false], ["cpu_1", 1, true], ["cpu_2", 2, true]]);
 
-  // The companions move on their own (the host sends no input).
+  // The host sends no input: the companions wait near the host and do not arm a wave alone.
   env.advance(3000);
   let snap = host.last("snapshot");
   assert.equal(parseServerMessageV2(snap).ok, true);
   const cpu1 = snap.players.find((p) => p.id === "cpu_1");
   assert.ok(cpu1, "CPU companions are in the snapshots");
-  assert.ok(cpu1.x > 500, `CPU 1 walks toward the first wave (x=${cpu1.x})`);
+  assert.ok(cpu1.x <= 96 + 120, `CPU 1 waits near the idle host (x=${Math.round(cpu1.x)})`);
   assert.equal(snap.players.find((p) => p.id === host.playerId).x, 96, "the idle host stays at the spawn");
+  assert.equal(room.sim.waves.some((w) => w.spawned), false, "no wave is armed while the host stays at the spawn");
+  assert.equal(host.events().some((e) => e.type === "damage"), false, "nobody fights while the host stays at the spawn");
 
-  // They reach the first wave and fight: bandits take damage from the companions.
+  // The host walks right to the first wave trigger, hopping over the trail log and the
+  // barricade: the companions follow the host and fight the bandits with them.
+  let seq = 0;
+  for (let i = 0; i < 120 && !room.sim.waves[0].spawned; i += 1) {
+    seq += 1;
+    host.send(input({ seq, move: 1, jump: i % 4 === 0, aimX: 600, aimY: 300 }));
+    env.advance(100);
+  }
+  assert.equal(room.sim.waves[0].spawned, true, "the host reached the first wave trigger");
+  const hostX = room.sim.players.get(host.playerId).c.position.x;
+  assert.ok(hostX >= room.sim.waves[0].triggerX, `the host crossed the trigger line (x=${Math.round(hostX)})`);
+  seq += 1;
+  host.send(input({ seq, move: 0, aimX: hostX, aimY: 300 }));
   env.advance(15000);
   const events = host.events();
   assert.equal(events.some((e) => e.type === "damage" && String(e.source_id ?? "").startsWith("cpu_")), true, "a CPU companion damages a bandit");
   assert.ok(room.sim.enemies.some((st) => st.c.stats.hp < st.c.stats.maxHp() || !st.c.alive), "the bandits are hurt");
+  snap = host.last("snapshot");
+  const hostNow = snap.players.find((p) => p.id === host.playerId).x;
+  for (const cp of snap.players.filter((p) => p.id !== host.playerId)) {
+    assert.ok(cp.x <= hostNow + 120, `${cp.name} stays near the host (${Math.round(cp.x)} vs host ${Math.round(hostNow)})`);
+  }
 
   // The lobby-only CPU controls are refused while the mission runs.
   host.clear();

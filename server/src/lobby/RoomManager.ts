@@ -865,7 +865,7 @@ export class RoomManager {
     const now = this.now();
     const checkpoint = options.checkpoint ?? null;
     const seed = this.randomInt(0x7fffffff) + 1;
-    const roster: Array<{ id: string; name: string; heroId: string; potions?: number }> = [];
+    const roster: Array<{ id: string; name: string; heroId: string; potions?: number; cpu?: boolean }> = [];
     for (const id of room.players) {
       const s = this.sessions.get(id);
       if (!s || !s.connected) continue;
@@ -883,7 +883,7 @@ export class RoomManager {
     }
     // Phase 10: CPU companions fill the remaining seats after the human players.
     for (const cpu of room.cpus) {
-      roster.push({ id: cpu.id, name: cpu.name, heroId: cpu.heroId });
+      roster.push({ id: cpu.id, name: cpu.name, heroId: cpu.heroId, cpu: true });
     }
     if (roster.length === 0) {
       this.sendError(this.connectedPlayers(room)[0]?.playerId ?? "", "not_ready", "No connected players in the party.");

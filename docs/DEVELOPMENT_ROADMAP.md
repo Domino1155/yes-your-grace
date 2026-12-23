@@ -426,6 +426,23 @@ Limits: no real phone or tablet; hosted copies not updated; the online check use
 
 ---
 
+## CPU Companions Stay With the Party (QA fix, 2026-12-23)
+
+Not a numbered phase and no rule or data change: a QA fix for the CPU companions (requested: CPU companions run far ahead of the human players and can clear waves alone; make them stay near the party or wait for the nearest human before moving on, without losing their revive and heal behavior, and check it with the server tests). Full report: [PHASE_10_REPORT.md §12.9.1](PHASE_10_REPORT.md).
+
+Fixed:
+
+- **Leash (`server/src/sim/companion.ts`):** a companion follows the nearest human. Forward limit = nearest human x + 80 px, and never past the trigger line of a wave that has not spawned yet (6 px gap). At the limit it waits; more than 40 px past it, it walks back to the party; in explore mode it catches up when the human is more than 130 px ahead. Reviving a downed teammate runs before the leash and ignores it. Human seats are marked `cpu: true` in the simulation roster (`server/src/sim/mission.ts`, `server/src/lobby/RoomManager.ts`).
+- **Heal:** the healer starts its heal for a hurt ally (below 70% HP) anywhere in the heal reach (430 px, was 140 px); it still aims at the most hurt ally in reach and still only heals while enemies are alive.
+
+Checks:
+
+- `cd server && npm test` — 151 tests, 150 pass, 1 skipped, 0 fail: companions wait near an idle host and never arm a wave; the nearest human sets the pace; a walking human + 3 companions clear the slice with every wave armed by the human at its trigger line and the downed human revived by a companion; two-seat co-op (human + CPU healer) clears the slice; the CPU healer heals the hurt human; a companion without potions holds Revive on the downed host; the WebSocket room test checks that companions wait near an idle host and follow a host who walks to the first wave trigger.
+
+Limits: full Mission 1 with a walking human host was not re-run; no browser run; hosted copies not updated.
+
+---
+
 ## Cross-Phase Dependencies and Approval
 
 ```text

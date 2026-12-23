@@ -885,10 +885,10 @@ test("co-op safety net: two wipes at the same checkpoint soften the retry (-20% 
 // Phase 10: CPU companions (the server drives them with the same 30 Hz inputs)
 // ---------------------------------------------------------------------------
 
-// A lone human host (idle) and CPU companions on the slice encounter (4 waves, 4 civilians).
+// A human host and CPU companions on the slice encounter (4 waves, 4 civilians).
 function companionParty(humanHero, cpuHeroes) {
   const players = [{ id: "p1", name: "Ann", heroId: humanHero }];
-  cpuHeroes.forEach((heroId, i) => players.push({ id: `cpu_${i + 1}`, name: `CPU ${i + 1}`, heroId }));
+  cpuHeroes.forEach((heroId, i) => players.push({ id: `cpu_${i + 1}`, name: `CPU ${i + 1}`, heroId, cpu: true }));
   const sim = makeSim(players);
   const controllers = players.slice(1).map((p) => new CompanionController(sim, p.id, p.heroId));
   const events = [];
@@ -904,28 +904,168 @@ function companionParty(humanHero, cpuHeroes) {
   return { sim, controllers, events, step };
 }
 
-test("Phase 10 CPU companions: a lone host with three companions clears the slice; a companion revives the downed host", () => {
+// A human auto-pilot for the companion tests: walks right toward the next fight, stops to
+// shoot the nearest enemy within 300 px, hops when blocked and drinks a potion when low.
+// It never revives or heals another player, so every revive and heal in these tests comes
+// from a companion.
+function humanAutoPilot(sim, id = "p1") {
+  let seq = 0;
+  let lastX = 0;
+  let stillT = 0;
+  let hopTicks = 0;
+  const hop = (cmd) => {
+    // Hop over the trail log and the barricade when blocked.
+    if (stillT > 0.25) {
+      hopTicks += 1;
+      if (hopTicks % 20 < 4) cmd.jump = true;
+    } else hopTicks = 0;
+  };
+  return () => {
+    const p = sim.players.get(id);
+    const c = p.c;
+    seq += 1;
+    const cmd = input({ seq, aimX: c.position.x + (c.facing || 1) * 120, aimY: c.position.y - 30 });
+    if (!c.downed) {
+      const hero = sim.heroDefs.get(p.heroId);
+      const abilities = Array.isArray(hero.abilities) ? hero.abilities : [];
+      const prim = abilities.find((a) => a.inputSlot === "primary") ?? {};
+      const ab = abilities.find((a) => a.inputSlot === "ability1") ?? {};
+      let near = null;
+      let nd = Number.POSITIVE_INFINITY;
+      for (const e of sim.enemies) {
+        if (!e.alive || e.state === "dead" || e.c.stats.hp <= 0) continue;
+        const d = Math.abs(e.c.position.x - c.position.x);
+        if (d < nd) {
+          nd = d;
+          near = e;
+        }
+      }
+      if (near && nd <= 300) {
+        const ctr = near.c.center();
+        const dir = Math.sign(near.c.position.x - c.position.x) || 1;
+        if (nd > 250) cmd.move = dir;
+        else if (nd < 130) cmd.move = -dir;
+        cmd.aimX = ctr.x;
+        cmd.aimY = ctr.y;
+        if (nd <= Number(prim.range ?? 300) * 0.92 && c.cooldownOf(String(prim.id ?? "")) <= 0) cmd.primary = true;
+        if (c.cooldownOf(String(ab.id ?? "")) <= 0 && c.stats.mana >= Number(ab.manaCost ?? 99) && nd <= Number(ab.range ?? 300)) cmd.ability = true;
+      } else {
+        cmd.move = 1;
+      }
+      if (c.stats.hp < c.stats.maxHp() * 0.45 && c.potions > 0) cmd.potion = true;
+      if (cmd.move !== 0) {
+        if (Math.abs(c.position.x - lastX) < 0.5) stillT += DT;
+        else {
+          stillT = 0;
+          lastX = c.position.x;
+        }
+      } else {
+        stillT = 0;
+        lastX = c.position.x;
+      }
+      hop(cmd);
+    }
+    sim.queueInput(id, cmd);
+  };
+}
+
+test("Phase 10 CPU companions: with an idle host they wait near the host and never arm a wave alone", () => {
   const { sim, events, step } = companionParty("archer", ["healer", "mage", "templar"]);
+  const host = sim.players.get("p1").c;
+  let maxAhead = 0;
+  for (let i = 0; i < 40 * 30 && sim.state === "active"; i += 1) {
+    step();
+    if (sim.time < 2) continue;
+    for (const id of sim.playerOrder) {
+      if (id === "p1") continue;
+      maxAhead = Math.max(maxAhead, sim.players.get(id).c.position.x - host.position.x);
+    }
+  }
+  assert.equal(sim.state, "active");
+  assert.equal(sim.waves.some((w) => w.spawned), false, "no wave is armed while the human stays at the start");
+  assert.equal(events.length, 0, "nothing is attacked or used from a distance");
+  assert.ok(maxAhead <= 120, `companions wait near the idle host (${Math.round(maxAhead)} px ahead of the human)`);
+  assert.equal(sim.playerOrder.slice(1).every((id) => sim.players.get(id).c.position.x < sim.waves[0].triggerX), true, "no companion reaches the first wave trigger");
+
+  // A downed host is still revived: the revive takes priority over waiting for the human.
+  host.takeDamage(null, { baseDamage: 99999, damageType: "true" }, { source_id: "test" });
+  for (let i = 0; i < 15 * 30 && sim.state === "active"; i += 1) step();
+  const revived = events.find((e) => (e.type === "potion_revive" || e.type === "revive_completed") && e.targetId === "p1");
+  assert.ok(revived, "a CPU companion revives the downed host");
+  assert.ok(String(revived.playerId).startsWith("cpu_"), `reviver was a companion, got ${revived.playerId}`);
+  assert.equal(host.downed, false, "the host is back on their feet");
+  assert.equal(sim.waves.some((w) => w.spawned), false, "the companions still wait after the revive");
+});
+
+test("Phase 10 CPU companions: the nearest human sets the pace", () => {
+  // Two humans: Ann stays at the start, Bob walks right for 2 s and stops before the first
+  // trigger line. The companions spawn nearer to Bob, follow him and wait there.
+  const players = [
+    { id: "p1", name: "Ann", heroId: "archer" },
+    { id: "p2", name: "Bob", heroId: "templar" },
+    { id: "cpu_1", name: "CPU 1", heroId: "healer", cpu: true },
+    { id: "cpu_2", name: "CPU 2", heroId: "mage", cpu: true },
+  ];
+  const sim = makeSim(players);
+  const controllers = players.slice(2).map((p) => new CompanionController(sim, p.id, p.heroId));
+  let seq = 0;
+  for (let i = 0; i < 30 * 30 && sim.state === "active"; i += 1) {
+    const bob = sim.players.get("p2").c;
+    seq += 1;
+    sim.queueInput("p2", input({ seq, move: sim.time < 2 ? 1 : 0, aimX: bob.position.x + 120, aimY: bob.position.y - 30 }));
+    for (const c of controllers) sim.queueInput(c.id, c.nextInput());
+    sim.step(DT);
+  }
+  const annX = sim.players.get("p1").c.position.x;
+  const bobX = sim.players.get("p2").c.position.x;
+  assert.ok(bobX > annX + 300, `Bob walked ahead of Ann (Ann ${Math.round(annX)}, Bob ${Math.round(bobX)})`);
+  assert.equal(sim.waves.some((w) => w.spawned), false, "no wave is armed while Bob stands before the first trigger");
+  for (const id of ["cpu_1", "cpu_2"]) {
+    const cx = sim.players.get(id).c.position.x;
+    assert.ok(cx > annX + 300, `${id} followed the nearest human Bob (at ${Math.round(cx)})`);
+    assert.ok(cx <= bobX + 100, `${id} waits near Bob (at ${Math.round(cx)}, Bob at ${Math.round(bobX)})`);
+  }
+});
+
+test("Phase 10 CPU companions: with a human who walks on, three companions clear the slice and never run ahead", () => {
+  const { sim, events, step } = companionParty("archer", ["healer", "mage", "templar"]);
+  const host = humanAutoPilot(sim);
+  const triggeredByHumanAt = new Map();
+  let maxAhead = 0;
   let downed = false;
   for (let i = 0; i < 200 * 30 && sim.state === "active"; i += 1) {
     step(() => {
-      // The human goes down early; the companions must pick them up.
+      host();
+      // The human goes down early; the companions must come back and pick them up.
       if (!downed && sim.time >= 4) {
         downed = true;
         sim.players.get("p1").c.takeDamage(null, { baseDamage: 99999, damageType: "true" }, { source_id: "test" });
       }
     });
+    const hx = sim.players.get("p1").c.position.x;
+    if (sim.time >= 2) {
+      for (const id of sim.playerOrder) {
+        if (id === "p1") continue;
+        maxAhead = Math.max(maxAhead, sim.players.get(id).c.position.x - hx);
+      }
+    }
+    for (const w of sim.waves) if (w.spawned && !triggeredByHumanAt.has(w.id)) triggeredByHumanAt.set(w.id, hx);
   }
-  // The human stayed idle after the revive; only a companion could have revived them.
-  const revived = events.find((e) => e.type === "potion_revive" && e.targetId === "p1");
-  assert.ok(revived, "a CPU companion potion-revives the downed human");
+  const revived = events.find((e) => (e.type === "potion_revive" || e.type === "revive_completed") && e.targetId === "p1");
+  assert.ok(revived, "a CPU companion revives the downed human");
   assert.ok(String(revived.playerId).startsWith("cpu_"), `reviver was a companion, got ${revived.playerId}`);
   assert.equal(sim.players.get("p1").c.downed, false, "the human is back on their feet");
   assert.equal(events.some((e) => e.type === "damage" && String(e.source_id ?? "").startsWith("cpu_")), true, "companions attack the bandits");
   assert.equal(events.some((e) => e.type === "civilian_rescued"), true, "companions rescue civilians");
-  assert.equal(sim.state, "success", `companions clear the slice (${sim.state}/${sim.failReason})`);
+  assert.equal(sim.state, "success", `companions clear the slice with the human (${sim.state}/${sim.failReason})`);
   assert.equal(sim.waves.every((w) => w.cleared), true, "every wave is cleared");
   assert.equal(sim.civilians.rescuedCount(), sim.civilians.civilians.length, "every civilian is rescued");
+  // The human armed every wave at its trigger line; no companion crossed the line first.
+  for (const w of sim.waves) {
+    assert.ok(triggeredByHumanAt.has(w.id), `${w.id} spawned`);
+    assert.ok(triggeredByHumanAt.get(w.id) >= w.triggerX, `${w.id} was armed by the human at x ${Math.round(triggeredByHumanAt.get(w.id))} (trigger ${w.triggerX})`);
+  }
+  assert.ok(maxAhead <= 100, `companions stay behind the human (${Math.round(maxAhead)} px ahead at most)`);
   const s = snap(sim, "p1");
   const cpu = s.players.find((p) => p.id === "cpu_1");
   assert.ok(cpu, "CPU companions are in the snapshot player list");
@@ -935,12 +1075,27 @@ test("Phase 10 CPU companions: a lone host with three companions clears the slic
   assert.equal(cpu.downed, false);
 });
 
-test("Phase 10 CPU companions: two-seat co-op (lone host + one CPU healer) clears the slice", () => {
+test("Phase 10 CPU companions: two-seat co-op (a human who walks + one CPU healer) clears the slice", () => {
   const { sim, events, step } = companionParty("archer", ["healer"]);
-  for (let i = 0; i < 240 * 30 && sim.state === "active"; i += 1) step();
+  const host = humanAutoPilot(sim);
+  for (let i = 0; i < 240 * 30 && sim.state === "active"; i += 1) step(host);
   assert.equal(events.some((e) => e.type === "damage" && String(e.source_id ?? "") === "cpu_1"), true, "the companion fights the bandits");
-  assert.equal(sim.state, "success", `the healer clears the slice with an idle human (${sim.state}/${sim.failReason})`);
-  assert.equal(sim.players.get("p1").c.stats.hp, 90, "the idle host is never hurt");
+  assert.equal(sim.state, "success", `the healer clears the slice with the human (${sim.state}/${sim.failReason})`);
+  assert.equal(sim.players.get("p1").c.downed, false, "the human is on their feet at the end");
+  assert.equal(sim.waves.every((w) => w.cleared), true, "every wave is cleared");
+  assert.equal(sim.civilians.rescuedCount(), sim.civilians.civilians.length, "every civilian is rescued");
+});
+
+test("Phase 10 CPU companions: the CPU healer heals the hurt human in the party", () => {
+  const { sim, events, step } = companionParty("archer", ["healer", "mage", "templar"]);
+  const host = humanAutoPilot(sim);
+  let heal = null;
+  for (let i = 0; i < 60 * 30 && sim.state === "active" && !heal; i += 1) {
+    step(host);
+    heal = events.find((e) => e.type === "heal" && e.source_id === "cpu_1" && e.target_id === "p1");
+  }
+  assert.ok(heal, "the CPU healer heals the human host");
+  assert.ok(Number(heal.amount) > 0, "the heal restores HP");
 });
 
 test("Phase 10 CPU companions: a companion holds Revive on a downed host when it has no potion left", () => {
