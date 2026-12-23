@@ -438,8 +438,9 @@ Fixed:
 Checks:
 
 - `cd server && npm test` — 151 tests, 150 pass, 1 skipped, 0 fail: companions wait near an idle host and never arm a wave; the nearest human sets the pace; a walking human + 3 companions clear the slice with every wave armed by the human at its trigger line and the downed human revived by a companion; two-seat co-op (human + CPU healer) clears the slice; the CPU healer heals the hurt human; a companion without potions holds Revive on the downed host; the WebSocket room test checks that companions wait near an idle host and follow a host who walks to the first wave trigger.
+- Browser (Chromium phone emulation 844 × 390, real touches, local build and server): one human + three CPU companions added with ADD CPU in the lobby play Bandit Territory; in 12 s idle the companions stay at most 82 / 92 / 118 px ahead of the host, 0 waves armed; after the host walks to x 890 wave 1 arms and the companions fight from 82–86 px ahead of the host (swordsman 308 → 248 HP). Wipe then retry: the wipe was injected by the local test server (scratch hook in the compiled `RoomManager.js`, rebuilt afterwards) — all four players downed → MISSION FAILED – ALL PLAYERS DOWNED overlay with RETRY MISSION; a touch on RETRY started a new mission (new seed) with the same host + CPU 1 Healer, CPU 2 Mage, CPU 3 Templar at the start, and after walking to x 890 the companions again fought within 86 px ahead of the host (bandit 308 → 268 HP). Screenshots: `shots/cpu3_mission_start.png`, `shots/cpu3_wipe_failed.png`, `shots/cpu3_after_retry.png`, `shots/cpu3_retry_fight.png`.
 
-Limits: full Mission 1 with a walking human host was not re-run; no browser run; hosted copies not updated.
+Limits: full Mission 1 with a human host who plays through it was not re-run; with three companions a wipe did not happen in normal play (server sims of the full mission with a host that never fights end in success), so the browser wipe was injected; phone emulation only; hosted copies not updated.
 
 ---
 
