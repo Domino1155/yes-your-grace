@@ -57,7 +57,7 @@ kill_timeout = 10
   # Browser origins allowed to open /ws. Exact origin only: no path, no trailing
   # slash. The first entry is this app's own page; the others let the GitHub
   # Pages and Freebuff copies connect with ?ws=wss://<app>.fly.dev/ws.
-  ALLOWED_ORIGINS = "https://yes-your-grace-coop.fly.dev,https://domino1155.github.io,https://realmbreakers-1c4qyq.freebuff.site,https://realmbreakers-1c4qyq-preview.freebuff.site"
+  ALLOWED_ORIGINS = "https://yes-your-grace-coop.fly.dev,https://domino1155.github.io,https://yes-your-grace-4k28nh.freebuff.site,https://yes-your-grace-4k28nh-preview.freebuff.site,https://realmbreakers-1c4qyq.freebuff.site,https://realmbreakers-1c4qyq-preview.freebuff.site"
 
 [http_service]
   internal_port = 8080
