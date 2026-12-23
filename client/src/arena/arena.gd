@@ -63,6 +63,23 @@ var _paused := false
 var _time := 0.0
 var _recent_events: Array = []
 
+# Optional tutorial (payload mode "tutorial"). Every goal is data-driven from
+# training.json -> tutorial; the arena only watches the hero for each goal.
+var tutorial_mode := false
+var tutorial_data: Dictionary = {}
+var tutorial_steps: Array = []
+var tutorial_step := -1
+var tutorial_step_done := false
+var tutorial_done_t := 0.0
+var tutorial_end := ""
+var _tut_start_x := 0.0
+var _tut_air := false
+var _tut_hit := false
+var _tut_ability_cast := false
+var _tut_dash := false
+var _tut_interact := false
+var _tut_block_hold := 0.0
+
 
 func setup(payload: Dictionary) -> void:
 	_payload = payload
@@ -118,6 +135,14 @@ func _load_data() -> void:
 	for entry in training_data.get("dummies", []):
 		if entry is Dictionary:
 			dummy_defs[str(entry.get("id", ""))] = entry
+	# Optional tutorial: the steps come from shared/data/training.json.
+	tutorial_mode = str(_payload.get("mode", "")) == "tutorial" or bool(_payload.get("tutorial", false))
+	var tut: Variant = training_data.get("tutorial", {})
+	tutorial_data = tut if tut is Dictionary else {}
+	tutorial_steps = []
+	for entry in tutorial_data.get("steps", []):
+		if entry is Dictionary:
+			tutorial_steps.append(entry)
 
 
 # ---------------------------------------------------------------------------
@@ -179,6 +204,10 @@ func _build_scene() -> void:
 	hud.reset_requested.connect(_reset_arena)
 	hud.exit_requested.connect(_exit_to_menu)
 	hud.settings_requested.connect(_on_settings_pressed)
+	hud.tutorial_skip_requested.connect(_tutorial_skip)
+	hud.tutorial_play_requested.connect(_tutorial_play_mission)
+	hud.tutorial_replay_requested.connect(_tutorial_replay)
+	hud.tutorial_menu_requested.connect(_exit_to_menu)
 
 
 func _build_simulation() -> void:
@@ -257,6 +286,17 @@ func _build_simulation() -> void:
 		camera.set_targets([hero_node], true)
 	if fx != null:
 		fx.clear()
+	# Tutorial state always starts clean for a new simulation (first build,
+	# pause-menu restart or REPLAY TUTORIAL).
+	tutorial_end = ""
+	tutorial_step_done = false
+	tutorial_done_t = 0.0
+	if tutorial_mode and not tutorial_steps.is_empty():
+		_begin_tutorial_step(0)
+	else:
+		tutorial_step = -1
+	if hud != null:
+		hud.show_tutorial_end(false)
 
 
 # ---------------------------------------------------------------------------
@@ -271,13 +311,14 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _paused or engine == null or hero == null:
+	if _paused or tutorial_end != "" or engine == null or hero == null:
 		return
 	var dt := minf(delta, 0.05)
 	engine.update(dt)
 	_update_pedestals(dt)
 	_update_dummies(dt)
 	_update_hero_respawn(dt)
+	_update_tutorial(dt)
 	if hero_sprite != null:
 		hero_sprite.position = hero.position
 	if hero_anim != null:
@@ -400,6 +441,7 @@ func control_primary(pressed_edge: bool) -> void:
 			var cast: Dictionary = engine.try_cast(hero, "ability1", _build_aim())
 			if bool(cast.get("ok", false)):
 				ability_armed = false
+				_tut_ability_cast = true
 			else:
 				_toast_failure(cast)
 		return
@@ -450,6 +492,7 @@ func control_ability() -> bool:
 		_toast_failure(result)
 		return false
 	ability_armed = false
+	_tut_ability_cast = true
 	return true
 
 
@@ -472,6 +515,8 @@ func control_dash() -> void:
 	var result: Dictionary = engine.try_dash(hero, _build_aim())
 	if not bool(result.get("ok", false)):
 		_toast_failure(result)
+	else:
+		_tut_dash = true
 
 
 func control_potion() -> void:
@@ -505,6 +550,7 @@ func control_interact() -> void:
 	hero.apply_buff(def, "pedestal")
 	Audio.play_sfx("buff")
 	best["cooldown"] = pedestal_cooldown_seconds
+	_tut_interact = true
 
 
 func _pedestal_in_range() -> Dictionary:
@@ -580,6 +626,9 @@ func _on_combat_event(ev: Dictionary) -> void:
 	Audio.on_combat_event(ev, is_hero_target)
 	match type:
 		"damage":
+			# Tutorial: any damage on a non-hero target (a training dummy) counts as a hit.
+			if tutorial_mode and target != null and target is Combatant and (target as Combatant).team != "hero":
+				_tut_hit = true
 			# Screen shake (Settings > Quality > SCREEN SHAKE): hero took real HP damage.
 			if is_hero_target and float(ev.get("hp_damage", 0.0)) > 0.0 and camera != null:
 				camera.add_shake(0.4 if bool(ev.get("crit", false)) else 0.25)
@@ -630,6 +679,10 @@ func _event_color(ev: Dictionary) -> Color:
 # ---------------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
+	# The tutorial end panel owns input while it is open (its buttons take Enter
+	# and Space; ESC does nothing there).
+	if tutorial_end != "":
+		return
 	if event.is_action_pressed("pause") or (_paused and event.is_action_pressed("ui_cancel")):
 		if _paused:
 			_resume()
@@ -639,7 +692,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _open_pause() -> void:
-	if _paused:
+	if _paused or tutorial_end != "":
 		return
 	_paused = true
 	if hero_node != null:
@@ -668,11 +721,14 @@ func _resume() -> void:
 
 
 func _reset_arena() -> void:
+	_paused = false
 	_build_simulation()
 	_time = 0.0
-	_resume()
 	if hud != null:
-		hud.show_toast("ARENA RESET", UiKit.COLOR_GOLD_LIGHT, 1.5)
+		hud.show_pause(false)
+		hud.show_toast("TUTORIAL RESTARTED" if tutorial_mode else "ARENA RESET", UiKit.COLOR_GOLD_LIGHT, 1.5)
+	if hero_node != null:
+		hero_node.active = true
 
 
 func _exit_to_menu() -> void:
@@ -687,8 +743,178 @@ func _on_settings_changed() -> void:
 
 
 # ---------------------------------------------------------------------------
+# Optional tutorial
+# ---------------------------------------------------------------------------
+
+func _begin_tutorial_step(index: int) -> void:
+	if tutorial_steps.is_empty():
+		tutorial_step = -1
+		return
+	tutorial_step = clampi(index, 0, tutorial_steps.size() - 1)
+	tutorial_step_done = false
+	tutorial_done_t = 0.0
+	_tut_start_x = hero.position.x if hero != null else spawn_point.x
+	_tut_air = false
+	_tut_hit = false
+	_tut_ability_cast = false
+	_tut_dash = false
+	_tut_interact = false
+	_tut_block_hold = 0.0
+
+
+func _update_tutorial(delta: float) -> void:
+	if not tutorial_mode or tutorial_end != "" or tutorial_steps.is_empty():
+		return
+	if tutorial_step < 0 or tutorial_step >= tutorial_steps.size():
+		return
+	# A jump can start and land between two checks: remember any air time.
+	if not hero.on_ground:
+		_tut_air = true
+	if not tutorial_step_done:
+		if _tutorial_goal_met(tutorial_steps[tutorial_step], delta):
+			tutorial_step_done = true
+			tutorial_done_t = maxf(0.15, float(tutorial_data.get("stepDoneSeconds", 0.9)))
+		return
+	tutorial_done_t -= delta
+	if tutorial_done_t > 0.0:
+		return
+	if tutorial_step + 1 < tutorial_steps.size():
+		_begin_tutorial_step(tutorial_step + 1)
+	else:
+		_finish_tutorial("complete")
+
+
+## True when the hero has shown the action the step asks for.
+func _tutorial_goal_met(step: Dictionary, delta: float = 0.0) -> bool:
+	match str(step.get("goal", "")):
+		"move":
+			return absf(hero.position.x - _tut_start_x) >= float(step.get("amount", 100.0))
+		"jump":
+			return _tut_air
+		"attack":
+			return _tut_hit
+		"ability":
+			return _tut_ability_cast
+		"block":
+			if hero.is_blocking():
+				_tut_block_hold += delta
+			return _tut_block_hold >= float(step.get("seconds", 0.5))
+		"dash":
+			return _tut_dash
+		"interact":
+			return _tut_interact
+	return false
+
+
+## kind: "complete" (all steps done) or "skipped" (SKIP TUTORIAL pressed).
+## The arena freezes and the HUD shows the tutorial end panel.
+func _finish_tutorial(kind: String) -> void:
+	if not tutorial_mode or tutorial_end != "":
+		return
+	tutorial_end = kind
+	tutorial_step_done = false
+	ability_armed = false
+	crouching = false
+	if hero_node != null:
+		hero_node.active = false
+	if hud != null:
+		hud.show_tutorial_end(true)
+
+
+func _tutorial_skip() -> void:
+	if not tutorial_mode or tutorial_end != "":
+		return
+	_finish_tutorial("skipped")
+
+
+## REPLAY TUTORIAL on the end panel: fresh arena, back to step 1.
+func _tutorial_replay() -> void:
+	if not tutorial_mode:
+		return
+	_paused = false
+	_build_simulation()
+	_time = 0.0
+	if hud != null:
+		hud.show_pause(false)
+		hud.show_toast("TUTORIAL RESTARTED", UiKit.COLOR_GOLD_LIGHT, 1.4)
+	if hero_node != null:
+		hero_node.active = true
+
+
+## PLAY MISSION 1 on the end panel: hero select in solo mode.
+func _tutorial_play_mission() -> void:
+	if not tutorial_mode:
+		return
+	navigate.emit("character_select", {"mode": "solo"})
+
+
+# ---------------------------------------------------------------------------
 # Read-only helpers for HUD and tests
 # ---------------------------------------------------------------------------
+
+func is_tutorial() -> bool:
+	return tutorial_mode
+
+
+## HUD title: empty in arena mode (the HUD falls back to its own label).
+func hud_title() -> String:
+	if tutorial_mode:
+		return "%s - %s" % [str(tutorial_data.get("title", "TUTORIAL")).to_upper(), str(tutorial_data.get("subtitle", "TRAINING GROUNDS")).to_upper()]
+	return ""
+
+
+func hud_subtitle() -> String:
+	if tutorial_mode:
+		return str(tutorial_data.get("subtitle", "TRAINING GROUNDS")).to_upper()
+	return "ARENA FLOOR 1"
+
+
+func hud_reset_label() -> String:
+	return "RESTART TUTORIAL" if tutorial_mode else "RESET ARENA"
+
+
+func hud_exit_label() -> String:
+	return "LEAVE TUTORIAL" if tutorial_mode else "RETURN TO MENU"
+
+
+## Fills {action} placeholders with the current key / button names.
+func _tutorial_text(raw: String) -> String:
+	var out := raw
+	for action_id in ["move_left", "move_right", "jump", "crouch", "primary_attack", "use_ability", "block", "dash", "use_potion", "interact", "revive", "pause"]:
+		out = out.replace("{%s}" % action_id, Settings.binding_label(action_id))
+	return out
+
+
+## Tutorial state for the HUD guide card, end panel and debug tools. Empty
+## object outside tutorial mode.
+func hud_tutorial_state() -> Dictionary:
+	if not tutorial_mode:
+		return {}
+	var active := not tutorial_steps.is_empty() and tutorial_step >= 0 and tutorial_step < tutorial_steps.size() and tutorial_end == ""
+	var step: Dictionary = tutorial_steps[tutorial_step] if active else {}
+	var end_title := ""
+	var end_text := ""
+	if tutorial_end == "complete":
+		end_title = str(tutorial_data.get("completeTitle", "TUTORIAL COMPLETE")).to_upper()
+		end_text = _tutorial_text(str(tutorial_data.get("completeText", ""))).to_upper()
+	elif tutorial_end == "skipped":
+		end_title = "TUTORIAL SKIPPED"
+		end_text = "YOU CAN START THE TUTORIAL AGAIN FROM THE MAIN MENU."
+	return {
+		"active": true,
+		"step": (tutorial_step + 1) if active else 0,
+		"total": tutorial_steps.size(),
+		"id": str(step.get("id", "")),
+		"goal": str(step.get("goal", "")),
+		"title": str(step.get("title", "")).to_upper(),
+		"text": _tutorial_text(str(step.get("text", ""))).to_upper(),
+		"done": tutorial_step_done and tutorial_end == "",
+		"end": tutorial_end,
+		"endTitle": end_title,
+		"endText": end_text,
+		"subtitle": str(tutorial_data.get("subtitle", "TRAINING GROUNDS")).to_upper(),
+	}
+
 
 func cast_progress() -> float:
 	if engine == null or hero == null:
@@ -862,6 +1088,8 @@ func get_debug_state() -> Dictionary:
 		"focused": focused,
 		"hud": hud.get_debug_state() if hud != null and is_instance_valid(hud) else {},
 		"bindings": labels,
+		"tutorialMode": tutorial_mode,
+		"tutorial": hud_tutorial_state(),
 		"ruleValues": {
 			"critMultiplier": rules.crit_multiplier, "minDamage": rules.min_damage,
 			"maxDefenseReduction": rules.max_defense_reduction, "maxDamageReduction": rules.max_damage_reduction,

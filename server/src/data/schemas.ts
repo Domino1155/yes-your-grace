@@ -586,6 +586,28 @@ export const trainingSchema = z.object({
     .min(1),
   spawns: z.array(z.object({ dummyId: idSchema, x: z.number(), y: z.number() })).min(1),
   pedestals: z.array(z.object({ buffId: idSchema, x: z.number(), y: z.number() })).min(1),
+  // Optional guided tutorial (tutorial mode in the Combat Arena). Steps are
+  // data-driven: `goal` names the action the player must show, and `text`
+  // placeholders such as {jump} are filled with the current key binding.
+  tutorial: z.object({
+    title: z.string().min(1),
+    subtitle: z.string().min(1),
+    stepDoneSeconds: z.number().min(0.1).max(5),
+    completeTitle: z.string().min(1),
+    completeText: z.string().min(1),
+    steps: z
+      .array(
+        z.object({
+          id: idSchema,
+          goal: z.enum(["move", "jump", "attack", "ability", "block", "dash", "interact"]),
+          title: z.string().min(1),
+          text: z.string().min(1),
+          amount: z.number().min(1).optional(),
+          seconds: z.number().min(0.1).optional(),
+        }),
+      )
+      .min(1),
+  }),
 });
 
 // Phase 7: save system rules. One entry per hero in the roster, XP values,

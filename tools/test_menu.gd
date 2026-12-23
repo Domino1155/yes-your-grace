@@ -48,7 +48,7 @@ func _run() -> void:
 	var dbg: Dictionary = menu.get_debug_state()
 	_eq(str(dbg.get("title", "")), EXPECTED_TITLE, "menu title is YES, YOUR GRACE!")
 	var buttons: Dictionary = dbg.get("buttons", {})
-	for key in ["play_solo", "combat_arena", "multiplayer", "settings", "credits"]:
+	for key in ["play_solo", "tutorial", "combat_arena", "multiplayer", "settings", "credits"]:
 		_check(buttons.has(key), "menu has the %s button" % key)
 		if buttons.has(key):
 			var r: Dictionary = buttons[key]
@@ -137,18 +137,22 @@ func _run() -> void:
 		_eq(str(menu.get_debug_state().get("focused", "")), "COMBAT ARENA", "focus moves to COMBAT ARENA")
 
 	# Navigation signals from the menu items.
-	for key in ["play_solo", "combat_arena", "multiplayer", "settings", "credits"]:
+	for key in ["play_solo", "tutorial", "combat_arena", "multiplayer", "settings", "credits"]:
 		var button: Button = menu._buttons.get(key, null)
 		if button != null:
 			button.pressed.emit()
 	await _wait_frames(2)
-	_eq(nav.size(), 5, "every menu item emits a navigation")
-	if nav.size() == 5:
+	_eq(nav.size(), 6, "every menu item emits a navigation")
+	if nav.size() == 6:
 		_eq(str(nav[0][0]), "character_select", "PLAY SOLO opens the character select")
-		_eq(str((nav[1][1] as Dictionary).get("mode", "")), "arena", "COMBAT ARENA opens the arena character select")
-		_eq(str(nav[2][0]), "multiplayer", "MULTIPLAYER opens the party menu")
-		_eq(str(nav[3][0]), "settings", "SETTINGS opens the settings screen")
-		_eq(str(nav[4][0]), "credits", "CREDITS opens the credits screen")
+		_eq(str((nav[0][1] as Dictionary).get("mode", "")), "", "PLAY SOLO keeps the default solo mode")
+		_eq(str(nav[1][0]), "character_select", "TUTORIAL opens the character select")
+		_eq(str((nav[1][1] as Dictionary).get("mode", "")), "tutorial", "TUTORIAL selects tutorial mode")
+		_eq(str(nav[2][0]), "character_select", "COMBAT ARENA opens the character select")
+		_eq(str((nav[2][1] as Dictionary).get("mode", "")), "arena", "COMBAT ARENA selects arena mode")
+		_eq(str(nav[3][0]), "multiplayer", "MULTIPLAYER opens the party menu")
+		_eq(str(nav[4][0]), "settings", "SETTINGS opens the settings screen")
+		_eq(str(nav[5][0]), "credits", "CREDITS opens the credits screen")
 
 	menu.queue_free()
 	await _wait_frames(2)

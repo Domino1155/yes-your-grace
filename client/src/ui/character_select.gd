@@ -9,6 +9,7 @@ extends "res://src/ui/screen_base.gd"
 ##     the keyboard cursor previews a hero; a click selects it (gold frame,
 ##     check badge, SELECTED ribbons, START enabled).
 ## Modes (payload "mode"): "" / "solo" -> Mission 1, "arena" -> combat arena,
+## "tutorial" -> optional guided tutorial in the training arena,
 ## "multiplayer" -> lobby selection (slot count and duplicate rule come from
 ## the payload; balance.json -> rules.allowDuplicateHeroes is the default).
 ## Keyboard / controller: left-right (A/D) previews, Enter / gamepad A confirms
@@ -62,7 +63,7 @@ func setup(payload: Dictionary) -> void:
 	_mode = str(payload.get("mode", ""))
 	if _mode == "":
 		_mode = "solo"
-	if not _mode in ["solo", "arena", "multiplayer"]:
+	if not _mode in ["solo", "arena", "multiplayer", "tutorial"]:
 		_mode = "solo"
 
 
@@ -177,6 +178,8 @@ func _mode_label() -> String:
 	match _mode:
 		"arena":
 			return "COMBAT ARENA - PICK YOUR HERO"
+		"tutorial":
+			return "TUTORIAL - PICK YOUR HERO"
 		"multiplayer":
 			return "LOBBY - PICK YOUR HERO"
 		_:
@@ -189,6 +192,8 @@ func _start_label() -> String:
 	match _mode:
 		"arena":
 			return "ENTER ARENA"
+		"tutorial":
+			return "START TUTORIAL"
 		"multiplayer":
 			return "READY"
 		_:
@@ -313,7 +318,7 @@ func _start() -> void:
 	_starting = true
 	Audio.play_sfx("ui_confirm")
 	var payload: Dictionary = _selection.start_payload(_mode, _mission_id)
-	if _mode == "arena":
+	if _mode == "arena" or _mode == "tutorial":
 		payload["missionName"] = ""
 		go("combat_arena", payload)
 		return

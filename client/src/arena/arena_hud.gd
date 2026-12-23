@@ -3,12 +3,20 @@ extends CanvasLayer
 ## Basic combat HUD for the arena (Phase 2): HP bar, mana bar, buff indicators,
 ## two ability slots with cooldown overlays, potion count placeholder, status
 ## and toast messages, downed overlay and the pause menu overlay.
+## Optional tutorial: a guide card with the current step (SKIP TUTORIAL button
+## in the top-right column) and an end panel with PLAY MISSION 1, REPLAY
+## TUTORIAL and RETURN TO MENU. Both are drawn on the cached HUD canvas; the
+## buttons stay real buttons above it.
 
 signal menu_pressed
 signal resume_requested
 signal reset_requested
 signal exit_requested
 signal settings_requested
+signal tutorial_skip_requested
+signal tutorial_play_requested
+signal tutorial_replay_requested
+signal tutorial_menu_requested
 
 ## The HUD canvas redraws at most this often, and only when something it
 ## shows has changed (see _hud_signature). Drawing the HUD costs several
@@ -43,6 +51,14 @@ var toast_t := 0.0
 var toast_life := 1.8
 var _hint1 := ""
 var _hint2 := ""
+var _tutorial_mode := false
+var _skip_button: Button = null
+var _tut_end_root: Control = null
+var _tut_end_canvas: Control = null
+var _tut_play_button: Button = null
+var _tut_replay_button: Button = null
+var _tut_menu_button: Button = null
+var _tut_end_visible := false
 
 
 func _ready() -> void:
@@ -112,7 +128,18 @@ func _ready() -> void:
 	_place(_settings_hud_button, 552, 77, 80, 17)
 	_settings_hud_button.pressed.connect(func() -> void: settings_requested.emit())
 
+	# Optional tutorial: SKIP TUTORIAL sits under SETTINGS, right-aligned with
+	# MENU (its 8 px label needs 91 px, so it starts at x 542 to end at 634).
+	# Shown only in tutorial mode (bind() turns it on); no keyboard focus.
+	_skip_button = UiKit.make_button("SKIP TUTORIAL", "secondary", 8, 17, 92)
+	_skip_button.focus_mode = Control.FOCUS_NONE
+	_root.add_child(_skip_button)
+	_place(_skip_button, 542, 96, 92, 17)
+	_skip_button.visible = false
+	_skip_button.pressed.connect(func() -> void: tutorial_skip_requested.emit())
+
 	_build_pause()
+	_build_tutorial_end()
 	_refresh_hints()
 
 
@@ -187,8 +214,50 @@ func _build_pause() -> void:
 	UiKit.link_vertical_focus([_resume_button, _pause_settings_button, _reset_button, _exit_button], true)
 
 
+## Tutorial end panel ("TUTORIAL COMPLETE" or "TUTORIAL SKIPPED"): shown on top
+## of the dimmed HUD with three buttons. Built once and hidden outside the
+## tutorial end state.
+func _build_tutorial_end() -> void:
+	_tut_end_root = Control.new()
+	_tut_end_root.name = "TutorialEndOverlay"
+	# STOP: while the end panel is open it owns the mouse, so the HUD buttons
+	# behind it (MENU, audio, SETTINGS) do not react to clicks.
+	_tut_end_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_tut_end_root.visible = false
+	_root.add_child(_tut_end_root)
+	_tut_end_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_tut_end_canvas = Control.new()
+	_tut_end_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tut_end_canvas.draw.connect(_draw_tutorial_end.bind(_tut_end_canvas))
+	_tut_end_root.add_child(_tut_end_canvas)
+	_tut_end_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_tut_play_button = UiKit.make_button("PLAY MISSION 1", "primary", 16, 29, 220)
+	_tut_replay_button = UiKit.make_button("REPLAY TUTORIAL", "secondary", 16, 29, 220)
+	_tut_menu_button = UiKit.make_button("RETURN TO MENU", "secondary", 16, 29, 220)
+	_place(_tut_play_button, 210, 168, 220, 29)
+	_place(_tut_replay_button, 210, 202, 220, 29)
+	_place(_tut_menu_button, 210, 236, 220, 29)
+	_tut_end_root.add_child(_tut_play_button)
+	_tut_end_root.add_child(_tut_replay_button)
+	_tut_end_root.add_child(_tut_menu_button)
+	_wire_hover_focus(_tut_play_button)
+	_wire_hover_focus(_tut_replay_button)
+	_wire_hover_focus(_tut_menu_button)
+	_tut_play_button.pressed.connect(func() -> void: tutorial_play_requested.emit())
+	_tut_replay_button.pressed.connect(func() -> void: tutorial_replay_requested.emit())
+	_tut_menu_button.pressed.connect(func() -> void: tutorial_menu_requested.emit())
+	UiKit.link_vertical_focus([_tut_play_button, _tut_replay_button, _tut_menu_button], true)
+
+
 func bind(arena_node: Node) -> void:
 	arena = arena_node
+	_tutorial_mode = arena != null and arena.has_method("is_tutorial") and bool(arena.call("is_tutorial"))
+	if _skip_button != null:
+		_skip_button.visible = _tutorial_mode and not _tut_end_visible
+	if not _tutorial_mode:
+		show_tutorial_end(false)
 	if arena != null and arena.has_method("hud_reset_label") and _reset_button != null:
 		_reset_button.text = str(arena.call("hud_reset_label"))
 	# Phase 9: the solo mission labels its exit button ABANDON MISSION
@@ -241,10 +310,13 @@ func _subtitle_text() -> String:
 	return "ARENA FLOOR 1"
 
 
-## Pause overlay subtitle (stage-specific when available).
+## Pause overlay subtitle (stage-specific when available). An empty hud_title()
+## means the stage has no own title, so the default arena label is used.
 func _pause_title() -> String:
 	if arena != null and arena.has_method("hud_title"):
-		return str(arena.call("hud_title"))
+		var title := str(arena.call("hud_title"))
+		if title != "":
+			return title
 	return "COMBAT ARENA"
 
 
@@ -265,6 +337,24 @@ func show_pause(show: bool) -> void:
 			button.release_focus()
 	if _canvas != null:
 		_request_redraw()
+
+
+## Shows or hides the tutorial end panel. While shown, SKIP TUTORIAL hides and
+## the first end button (PLAY MISSION 1) takes keyboard focus.
+func show_tutorial_end(show: bool) -> void:
+	_tut_end_visible = show
+	if _tut_end_root != null:
+		_tut_end_root.visible = show
+	if _skip_button != null:
+		_skip_button.visible = _tutorial_mode and not show
+	if show:
+		if _tut_play_button != null:
+			_tut_play_button.grab_focus()
+	else:
+		for button in [_tut_play_button, _tut_replay_button, _tut_menu_button]:
+			if button != null:
+				button.release_focus()
+	_request_redraw()
 
 
 func _process(delta: float) -> void:
@@ -314,6 +404,8 @@ func _hud_signature() -> String:
 	if arena.has_method("hud_cinematic_state"):
 		parts.append(str(arena.call("hud_cinematic_state")))
 	parts.append("toast=%s|%d|%s|%d" % [toast_text, int(roundf(toast_t * 30.0)), str(toast_color), int(roundf(toast_life * 10.0))])
+	if arena.has_method("hud_tutorial_state"):
+		parts.append("tut=%s|end=%s" % [str(arena.call("hud_tutorial_state")), str(_tut_end_visible)])
 	parts.append("pause=%s|mm=%s|ms=%s|fps=%d" % [str(_paused), str(Settings.is_muted("music")), str(Settings.is_muted("sfx")), int(round(Engine.get_frames_per_second())) if Settings.fps_counter else 0])
 	return "|".join(parts)
 
@@ -339,6 +431,10 @@ func _draw_hud(ci: CanvasItem) -> void:
 
 	if hero.downed and not _paused:
 		_draw_downed(ci)
+	if _tut_end_visible:
+		_draw_tutorial_end(ci)
+	elif _tutorial_mode:
+		_draw_tutorial_card(ci)
 	UiKit.draw_fps(ci)
 
 
@@ -480,7 +576,9 @@ func _draw_top_line(ci: CanvasItem, hero: Combatant) -> void:
 ## when the stage provides hud_title(); else the arena floor label).
 func _top_title() -> String:
 	if arena != null and arena.has_method("hud_title"):
-		return str(arena.call("hud_title"))
+		var title := str(arena.call("hud_title"))
+		if title != "":
+			return title
 	return _subtitle_text()
 
 
@@ -747,6 +845,65 @@ func _draw_pause(ci: CanvasItem) -> void:
 	UiKit.draw_text_centered(ci, "UP/DOWN: NAVIGATE   ENTER: SELECT   ESC: RESUME", 320, 278, 8, UiKit.COLOR_MUTED, false, true)
 
 
+# ---------------------------------------------------------------------------
+# Optional tutorial drawing
+# ---------------------------------------------------------------------------
+
+## Greedy word wrap for the HUD pixel font.
+func _wrap_lines(text: String, font_size: int, max_width: float) -> Array:
+	var lines: Array = []
+	var current := ""
+	for word in text.split(" ", false):
+		var candidate := word if current == "" else current + " " + word
+		if current == "" or UiKit.text_size(candidate, font_size, false).x <= max_width:
+			current = candidate
+		else:
+			lines.append(current)
+			current = word
+	if current != "":
+		lines.append(current)
+	return lines
+
+
+## Tutorial guide card: step counter, step title, DONE mark and the step text
+## with the current key bindings filled in. Drawn top-centre between the
+## status panel (ends at x 232) and the top-right button column (x 552).
+func _draw_tutorial_card(ci: CanvasItem) -> void:
+	if arena == null or not arena.has_method("hud_tutorial_state"):
+		return
+	var st: Dictionary = arena.call("hud_tutorial_state")
+	if not bool(st.get("active", false)) or str(st.get("end", "")) != "" or int(st.get("step", 0)) <= 0:
+		return
+	var done := bool(st.get("done", false))
+	var rect := Rect2(238, 62, 300, 76)
+	UiKit.draw_panel(ci, rect, Color(0.05, 0.086, 0.156, 0.92), UiKit.COLOR_GOLD if done else UiKit.COLOR_PANEL_BORDER, true, true)
+	ci.draw_rect(Rect2(rect.position.x + 2, rect.position.y + 4, 3, rect.size.y - 8), UiKit.COLOR_GOLD if done else UiKit.COLOR_GOLD_DEEP)
+	UiKit.draw_text(ci, "TUTORIAL %d/%d  -  %s" % [int(st.get("step", 0)), int(st.get("total", 0)), str(st.get("title", ""))], Vector2(rect.position.x + 12, rect.position.y + 8), 8, UiKit.COLOR_GOLD, true, true)
+	if done:
+		UiKit.draw_text_right(ci, "DONE", rect.end.x - 10, rect.position.y + 8, 8, UiKit.COLOR_GREEN, true, true)
+	ci.draw_rect(Rect2(rect.position.x + 10, rect.position.y + 20, rect.size.x - 20, 1), UiKit.COLOR_GOLD_DEEP)
+	var lines := _wrap_lines(str(st.get("text", "")), 8, rect.size.x - 26)
+	for i in mini(lines.size(), 4):
+		UiKit.draw_text(ci, str(lines[i]), Vector2(rect.position.x + 12, rect.position.y + 27 + i * 10), 8, UiKit.COLOR_GREEN if done else UiKit.COLOR_CREAM, false, false)
+
+
+## Tutorial end panel: end title, short text and a hint line. The three
+## action buttons are real buttons in _tut_end_root above this canvas.
+func _draw_tutorial_end(ci: CanvasItem) -> void:
+	var st := {}
+	if arena != null and arena.has_method("hud_tutorial_state"):
+		st = arena.call("hud_tutorial_state")
+	ci.draw_rect(Rect2(0, 0, 640, 360), Color(0.027, 0.051, 0.094, 0.78))
+	UiKit.draw_panel(ci, Rect2(140, 50, 360, 244), UiKit.COLOR_PANEL, UiKit.COLOR_PANEL_BORDER, true, true)
+	UiKit.draw_text_centered(ci, str(st.get("endTitle", "TUTORIAL COMPLETE")), 320, 64, 24, UiKit.COLOR_GOLD, true, true, 3, Color("2a1608"), Vector2(2, 2))
+	UiKit.draw_text_centered(ci, str(st.get("subtitle", "TRAINING GROUNDS")), 320, 98, 8, UiKit.COLOR_GOLD_LIGHT, false, true)
+	ci.draw_rect(Rect2(268, 112, 104, 1), UiKit.COLOR_GOLD_DEEP)
+	var lines := _wrap_lines(str(st.get("endText", "")), 8, 250.0)
+	for i in mini(lines.size(), 3):
+		UiKit.draw_text_centered(ci, str(lines[i]), 320, 124 + i * 10, 8, UiKit.COLOR_CREAM, false, false)
+	UiKit.draw_text_centered(ci, "UP/DOWN: NAVIGATE   ENTER: SELECT", 320, 278, 8, UiKit.COLOR_MUTED, false, true)
+
+
 func get_debug_state() -> Dictionary:
 	var focus_owner := get_viewport().gui_get_focus_owner()
 	var focused := ""
@@ -767,6 +924,14 @@ func get_debug_state() -> Dictionary:
 		if mute_ctrl != null and mute_ctrl.is_visible_in_tree():
 			var r := mute_ctrl.get_global_rect()
 			buttons[pair[0]] = {"x": r.position.x, "y": r.position.y, "w": r.size.x, "h": r.size.y, "text": mute_ctrl.text}
+	for pair in [["tutorial_skip", _skip_button], ["tutorial_play", _tut_play_button], ["tutorial_replay", _tut_replay_button], ["tutorial_menu", _tut_menu_button]]:
+		var tut_ctrl: Button = pair[1]
+		if tut_ctrl != null and tut_ctrl.is_visible_in_tree():
+			var r := tut_ctrl.get_global_rect()
+			buttons[pair[0]] = {"x": r.position.x, "y": r.position.y, "w": r.size.x, "h": r.size.y, "text": tut_ctrl.text}
+	var tutorial_state := {}
+	if arena != null and arena.has_method("hud_tutorial_state"):
+		tutorial_state = arena.call("hud_tutorial_state")
 	var boss_state := {}
 	var cine_state := {}
 	if arena != null and arena.has_method("hud_boss_state"):
@@ -801,6 +966,8 @@ func get_debug_state() -> Dictionary:
 			"exit": _exit_button.text if _exit_button != null else "",
 		},
 		"teammates": _teammates_debug(),
+		"tutorial": tutorial_state,
+		"tutorialEndVisible": _tut_end_visible,
 	}
 
 

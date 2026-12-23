@@ -249,3 +249,40 @@ test("training arena data is configurable and wired to buffs", () => {
     assert.ok(buffIds.has(pedestal.buffId));
   }
 });
+
+test("optional tutorial: data-driven steps use real input actions", () => {
+  const tutorial = data.training.tutorial;
+  assert.ok(tutorial, "training.json has a tutorial block");
+  assert.ok(tutorial.title.length > 0 && tutorial.subtitle.length > 0);
+  assert.ok(tutorial.completeTitle.length > 0 && tutorial.completeText.length > 0);
+  assert.ok(tutorial.stepDoneSeconds > 0, "completed steps pause briefly before the next step");
+  assert.deepEqual(
+    tutorial.steps.map((s) => s.goal),
+    ["move", "jump", "attack", "ability", "block", "dash", "interact"],
+  );
+  const ids = new Set(tutorial.steps.map((s) => s.id));
+  assert.equal(ids.size, tutorial.steps.length, "every tutorial step has a unique id");
+  const actions = new Set([
+    "move_left", "move_right", "jump", "crouch", "primary_attack", "use_ability",
+    "block", "dash", "use_potion", "interact", "revive", "pause",
+  ]);
+  const placeholders = new Set();
+  for (const step of tutorial.steps) {
+    assert.ok(step.title.length > 0 && step.text.length > 0, `step ${step.id} has a title and text`);
+    for (const match of step.text.matchAll(/\{([a-z_]+)\}/g)) {
+      assert.ok(actions.has(match[1]), `step ${step.id} placeholder {${match[1]}} is a real input action`);
+      placeholders.add(match[1]);
+    }
+  }
+  // The tutorial names the core controls, and its numbers are usable.
+  for (const name of ["move_left", "move_right", "jump", "primary_attack", "use_ability", "block", "dash", "interact"]) {
+    assert.ok(placeholders.has(name), `tutorial text names {${name}}`);
+  }
+  const move = tutorial.steps.find((s) => s.goal === "move");
+  assert.ok(move.amount > 0 && move.amount < data.training.arena.width, "move step distance fits the arena");
+  const block = tutorial.steps.find((s) => s.goal === "block");
+  assert.ok(block.seconds > 0 && block.seconds < 5, "block hold time is short");
+  // The attack step needs dummies in the arena, and the pedestal step needs buffs.
+  assert.ok(data.training.spawns.length >= 1, "the arena has dummies to hit");
+  assert.ok(data.training.pedestals.length >= 1, "the arena has pedestals to interact with");
+});

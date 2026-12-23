@@ -134,5 +134,58 @@
       "x": 370,
       "y": 320
     }
-  ]
+  ],
+  "tutorial": {
+    "title": "TUTORIAL",
+    "subtitle": "TRAINING GROUNDS",
+    "stepDoneSeconds": 0.9,
+    "completeTitle": "TUTORIAL COMPLETE",
+    "completeText": "YOU KNOW THE BASICS. MISSION 1 IS WAITING.",
+    "steps": [
+      {
+        "id": "move",
+        "goal": "move",
+        "title": "MOVE",
+        "amount": 100,
+        "text": "HOLD {move_left} OR {move_right} TO WALK ACROSS THE TRAINING GROUND."
+      },
+      {
+        "id": "jump",
+        "goal": "jump",
+        "title": "JUMP",
+        "text": "PRESS {jump} TO JUMP. A JUMP CLEARS LOGS AND BARRICADES ON THE ROAD."
+      },
+      {
+        "id": "attack",
+        "goal": "attack",
+        "title": "ATTACK",
+        "text": "WALK TO A TRAINING DUMMY, AIM AT IT WITH THE CURSOR AND HIT IT WITH YOUR ATTACK ({primary_attack})."
+      },
+      {
+        "id": "ability",
+        "goal": "ability",
+        "title": "ABILITY",
+        "text": "PRESS {use_ability} TO READY YOUR HERO ABILITY, THEN {primary_attack} TO CAST IT AT THE CURSOR."
+      },
+      {
+        "id": "block",
+        "goal": "block",
+        "title": "BLOCK",
+        "seconds": 0.5,
+        "text": "HOLD {block} TO BLOCK. BLOCKING STOPS ATTACKS AND DRAINS STAMINA."
+      },
+      {
+        "id": "dash",
+        "goal": "dash",
+        "title": "DASH",
+        "text": "PRESS {dash} TO DASH TOWARD THE CURSOR. A DASH SPENDS STAMINA."
+      },
+      {
+        "id": "interact",
+        "goal": "interact",
+        "title": "PEDESTAL",
+        "text": "WALK TO A GLOWING PEDESTAL AND PRESS {interact} TO TAKE ITS BUFF."
+      }
+    ]
+  }
 }

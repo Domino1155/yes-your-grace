@@ -2,7 +2,9 @@ extends "res://src/ui/screen_base.gd"
 
 ## Main menu "Yes, Your Grace!": animated storm-castle backdrop with the five
 ## heroes on the near bank, the pixel title logo and a plain left menu column
-## (PLAY SOLO, COMBAT ARENA, MULTIPLAYER, SETTINGS, CREDITS).
+## (PLAY SOLO, TUTORIAL, COMBAT ARENA, MULTIPLAYER, SETTINGS, CREDITS).
+## TUTORIAL is optional: it opens the hero select in "tutorial" mode and can
+## be skipped at any time inside the training run.
 
 const BackdropScript := preload("res://src/ui/menu_castle_backdrop.gd")
 const HeroSpriteScript := preload("res://src/core/hero_sprite.gd")
@@ -32,25 +34,27 @@ func _ready() -> void:
 	_add_chrome(_draw_chrome)
 
 	var play := MenuStyle.make_menu_button("PLAY SOLO", 16, true, 220)
+	var tutorial := MenuStyle.make_menu_button("TUTORIAL", 16, true, 220)
 	var arena := MenuStyle.make_menu_button("COMBAT ARENA", 16, true, 220)
 	var multi := MenuStyle.make_menu_button("MULTIPLAYER", 16, true, 220)
 	var settings := MenuStyle.make_menu_button("SETTINGS", 16, true, 220)
 	var credits := MenuStyle.make_menu_button("CREDITS", 16, true, 220)
-	var column := [play, arena, multi, settings, credits]
+	var column := [play, tutorial, arena, multi, settings, credits]
 	for i in range(column.size()):
 		var button: Button = column[i]
 		_place(button, 36, 152 + i * 27, 220, 24)
-	_buttons = {"play_solo": play, "combat_arena": arena, "multiplayer": multi, "settings": settings, "credits": credits}
+	_buttons = {"play_solo": play, "tutorial": tutorial, "combat_arena": arena, "multiplayer": multi, "settings": settings, "credits": credits}
 	for key in _buttons:
 		var button: Button = _buttons[key]
 		add_child(button)
 		_wire_hover_focus(button)
 	play.pressed.connect(func() -> void: go("character_select"))
+	tutorial.pressed.connect(func() -> void: go("character_select", {"mode": "tutorial"}))
 	arena.pressed.connect(func() -> void: go("character_select", {"mode": "arena"}))
 	multi.pressed.connect(func() -> void: go("multiplayer"))
 	settings.pressed.connect(func() -> void: go("settings", {"from": "main_menu"}))
 	credits.pressed.connect(func() -> void: go("credits", {"from": "main_menu"}))
-	UiKit.link_vertical_focus([play, arena, multi, settings, credits], true)
+	UiKit.link_vertical_focus([play, tutorial, arena, multi, settings, credits], true)
 	play.grab_focus()
 	# Focus marker layer above the buttons (gold highlight, diamond, underline
 	# and the animated title glint).
