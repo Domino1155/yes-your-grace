@@ -690,3 +690,252 @@ test("room codes are unique and the server stats reflect rooms and missions", ()
   assert.equal(stats.playersInRooms, 12);
   assert.equal(stats.sessions, 12);
 });
+
+// ---------------------------------------------------------------------------
+// Phase 10: CPU companions and the "find a party" list
+// ---------------------------------------------------------------------------
+
+test("Phase 10 CPU companions: the host adds and removes them; seats, heroes and permissions are enforced", () => {
+  const env = setup();
+  const host = env.connect("Ann");
+  host.send({ type: "room.create" });
+  const code = host.last("room.state").room.code;
+  const cpuOf = (state, id) => state.room.players.find((p) => p.id === id);
+
+  // The server picks the next free hero: archer host -> healer, then mage, then templar.
+  host.send({ type: "lobby.addCpu" });
+  let state = host.last("room.state");
+  assert.equal(parseServerMessageV2(state).ok, true);
+  assert.equal(state.room.players.length, 2);
+  assert.deepEqual(state.room.players[0], { id: host.playerId, name: "Ann", heroId: "archer", ready: false, connected: true, isHost: true, slot: 0 }, "human entries do not carry isCpu");
+  assert.deepEqual(cpuOf(state, "cpu_1"), { id: "cpu_1", name: "CPU 1", heroId: "healer", ready: true, connected: true, isHost: false, slot: 1, isCpu: true });
+  host.send({ type: "lobby.addCpu" });
+  host.send({ type: "lobby.addCpu" });
+  state = host.last("room.state");
+  assert.deepEqual(state.room.players.map((p) => [p.id, p.name, p.heroId, p.slot, p.isCpu === true]), [
+    [host.playerId, "Ann", "archer", 0, false],
+    ["cpu_1", "CPU 1", "healer", 1, true],
+    ["cpu_2", "CPU 2", "mage", 2, true],
+    ["cpu_3", "CPU 3", "templar", 3, true],
+  ]);
+  assert.equal(parseServerMessageV2(state).ok, true);
+
+  // Full house: no more CPU companions; the whole party counts as ready.
+  host.clear();
+  host.send({ type: "lobby.addCpu" });
+  assert.equal(host.last("error").code, "room_full");
+  assert.equal(host.of("room.state").length, 0, "a refused add sends no room.state");
+
+  // Remove one, add another: the lowest free CPU number is reused and slots are compact.
+  host.send({ type: "lobby.removeCpu", cpuId: "cpu_2" });
+  state = host.last("room.state");
+  assert.deepEqual(state.room.players.map((p) => [p.id, p.slot]), [[host.playerId, 0], ["cpu_1", 1], ["cpu_3", 2]]);
+  host.send({ type: "lobby.addCpu", heroId: "berserker" });
+  state = host.last("room.state");
+  assert.deepEqual(state.room.players.map((p) => [p.id, p.heroId, p.slot]), [[host.playerId, "archer", 0], ["cpu_1", "healer", 1], ["cpu_3", "templar", 2], ["cpu_2", "berserker", 3]]);
+
+  // Hero rules: a taken hero (host or CPU) and an unknown hero are refused; removing an unknown id fails.
+  host.send({ type: "lobby.removeCpu", cpuId: "cpu_3" });
+  host.clear();
+  host.send({ type: "lobby.addCpu", heroId: "healer" });
+  assert.equal(host.last("error").code, "hero_taken");
+  host.send({ type: "lobby.addCpu", heroId: "archer" });
+  assert.equal(host.last("error").code, "hero_taken");
+  host.send({ type: "lobby.addCpu", heroId: "wizard" });
+  assert.equal(host.last("error").code, "invalid_hero");
+  host.send({ type: "lobby.removeCpu", cpuId: "cpu_9" });
+  assert.equal(host.last("error").code, "bad_request");
+  assert.equal(host.last("error").message, "That CPU companion is not in this party.");
+
+  // A human guest takes the last free seat; companions then leave no room for anyone else.
+  const guest = env.connect("Bob");
+  guest.send({ type: "room.join", code });
+  state = guest.last("room.state");
+  assert.deepEqual(state.room.players.map((p) => [p.id, p.heroId, p.slot, p.isCpu === true]), [
+    [host.playerId, "archer", 0, false],
+    [guest.playerId, "templar", 1, false],
+    ["cpu_1", "healer", 2, true],
+    ["cpu_2", "berserker", 3, true],
+  ]);
+  const late = env.connect("Cid");
+  late.clear();
+  late.send({ type: "room.join", code });
+  assert.equal(late.last("error").code, "room_full");
+
+  // Only the host manages CPU companions; a guest cannot pick a hero a CPU holds.
+  guest.clear();
+  guest.send({ type: "lobby.addCpu" });
+  assert.equal(guest.last("error").code, "not_host");
+  guest.send({ type: "lobby.removeCpu", cpuId: "cpu_1" });
+  assert.equal(guest.last("error").code, "not_host");
+  guest.send({ type: "lobby.selectHero", heroId: "healer" });
+  assert.equal(guest.last("error").code, "hero_taken");
+  assert.match(guest.last("error").message, /CPU 1/);
+  guest.clear();
+  guest.send({ type: "lobby.selectHero", heroId: "mage" });
+  assert.equal(guest.last("error"), undefined, "free heroes can still be picked");
+  assert.equal(guest.last("room.state").room.players.find((p) => p.id === guest.playerId).heroId, "mage");
+  const outsider = env.connect("Dee");
+  outsider.clear();
+  outsider.send({ type: "lobby.addCpu" });
+  assert.equal(outsider.last("error").code, "not_in_room");
+  outsider.send({ type: "lobby.removeCpu", cpuId: "cpu_1" });
+  assert.equal(outsider.last("error").code, "not_in_room");
+});
+
+test("Phase 10 find a party: room.list shows open lobby parties with a free seat only", () => {
+  const env = setup();
+  const ann = env.connect("Ann");
+  ann.send({ type: "room.create" });
+  const code1 = ann.last("room.state").room.code;
+  // Full party: host + three CPU companions (4/4).
+  const ben = env.connect("Ben");
+  ben.send({ type: "room.create" });
+  ben.send({ type: "lobby.addCpu" });
+  ben.send({ type: "lobby.addCpu" });
+  ben.send({ type: "lobby.addCpu" });
+  assert.equal(ben.last("room.state").room.players.length, 4);
+  // Open party: two humans + one CPU companion (3/4).
+  const cid = env.connect("Cid");
+  cid.send({ type: "room.create" });
+  const code3 = cid.last("room.state").room.code;
+  const dee = env.connect("Dee");
+  dee.send({ type: "room.join", code: code3 });
+  cid.send({ type: "lobby.addCpu" });
+  // Party in a running mission: not listed.
+  const eve = env.connect("Eve");
+  eve.send({ type: "room.create" });
+  eve.send({ type: "lobby.ready", ready: true });
+  eve.send({ type: "lobby.start" });
+  // Open party of two humans (2/4).
+  const fay = env.connect("Fay");
+  fay.send({ type: "room.create" });
+  const code5 = fay.last("room.state").room.code;
+  const gus = env.connect("Gus");
+  gus.send({ type: "room.join", code: code5 });
+  env.advance(120);
+
+  const lister = env.connect("Lister");
+  lister.clear();
+  lister.send({ type: "room.list" });
+  const list = lister.last("room.list");
+  assert.ok(list, "room.list answer arrives");
+  assert.equal(parseServerMessageV2(list).ok, true);
+  assert.deepEqual(list.rooms, [
+    { code: code1, hostName: "Ann", players: 1, humans: 1, cpus: 0, maxPlayers: 4 },
+    { code: code3, hostName: "Cid", players: 3, humans: 2, cpus: 1, maxPlayers: 4 },
+    { code: code5, hostName: "Fay", players: 2, humans: 2, cpus: 0, maxPlayers: 4 },
+  ]);
+
+  // The list follows lobby changes: a CPU companion joins Ann's party, Dee leaves Cid's party.
+  ann.send({ type: "lobby.addCpu" });
+  dee.send({ type: "room.leave" });
+  lister.send({ type: "room.list" });
+  assert.deepEqual(lister.last("room.list").rooms, [
+    { code: code1, hostName: "Ann", players: 2, humans: 1, cpus: 1, maxPlayers: 4 },
+    { code: code3, hostName: "Cid", players: 2, humans: 1, cpus: 1, maxPlayers: 4 },
+    { code: code5, hostName: "Fay", players: 2, humans: 2, cpus: 0, maxPlayers: 4 },
+  ]);
+
+  // Joining from the list uses the normal room.join path and gives the guest a free hero.
+  const zed = env.connect("Zed");
+  zed.send({ type: "room.join", code: code1 });
+  const joined = zed.last("room.state");
+  assert.equal(joined.room.code, code1);
+  assert.deepEqual(joined.room.players.map((p) => [p.name, p.heroId, p.slot, p.isCpu === true]), [
+    ["Ann", "archer", 0, false],
+    ["Zed", "templar", 1, false],
+    ["CPU 1", "healer", 2, true],
+  ]);
+  assert.equal(env.rm.stats().cpuCompanions, 5, "stats count the CPU companions in rooms");
+});
+
+test("Phase 10 CPU companions play in the mission: roster, movement, combat, wipe, and retry keeps them", () => {
+  const env = setup();
+  const host = env.connect("Ann");
+  host.send({ type: "room.create" });
+  const code = host.last("room.state").room.code;
+  host.send({ type: "lobby.addCpu" });
+  host.send({ type: "lobby.addCpu" });
+  // The host is ready and the CPUs count as ready: the mission can start alone.
+  host.send({ type: "lobby.ready", ready: true });
+  host.clear();
+  host.send({ type: "lobby.start" });
+  const start = host.last("mission.start");
+  assert.ok(start, "the mission starts with one human and two CPU companions");
+  assert.equal(parseServerMessageV2(start).ok, true);
+  assert.deepEqual(start.players.map((p) => [p.id, p.name, p.heroId]), [[host.playerId, "Ann", "archer"], ["cpu_1", "CPU 1", "healer"], ["cpu_2", "CPU 2", "mage"]]);
+  const room = env.rm.rooms.values().next().value;
+  assert.equal(room.code, code);
+  assert.deepEqual(room.players, [host.playerId], "room.players stays humans-only");
+  assert.equal(room.companions.size, 2, "one companion controller per CPU");
+  const activeState = host.last("room.state");
+  assert.equal(activeState.room.state, "active");
+  assert.deepEqual(activeState.room.players.map((p) => [p.id, p.slot, p.isCpu === true]), [[host.playerId, 0, false], ["cpu_1", 1, true], ["cpu_2", 2, true]]);
+
+  // The companions move on their own (the host sends no input).
+  env.advance(3000);
+  let snap = host.last("snapshot");
+  assert.equal(parseServerMessageV2(snap).ok, true);
+  const cpu1 = snap.players.find((p) => p.id === "cpu_1");
+  assert.ok(cpu1, "CPU companions are in the snapshots");
+  assert.ok(cpu1.x > 500, `CPU 1 walks toward the first wave (x=${cpu1.x})`);
+  assert.equal(snap.players.find((p) => p.id === host.playerId).x, 96, "the idle host stays at the spawn");
+
+  // They reach the first wave and fight: bandits take damage from the companions.
+  env.advance(15000);
+  const events = host.events();
+  assert.equal(events.some((e) => e.type === "damage" && String(e.source_id ?? "").startsWith("cpu_")), true, "a CPU companion damages a bandit");
+  assert.ok(room.sim.enemies.some((st) => st.c.stats.hp < st.c.stats.maxHp() || !st.c.alive), "the bandits are hurt");
+
+  // The lobby-only CPU controls are refused while the mission runs.
+  host.clear();
+  host.send({ type: "lobby.addCpu" });
+  assert.equal(host.last("error").code, "mission_running");
+  host.send({ type: "lobby.removeCpu", cpuId: "cpu_1" });
+  assert.equal(host.last("error").code, "mission_running");
+
+  // A wipe downs every hero, companions included; the retry keeps the same party.
+  for (const p of room.sim.players.values()) p.c.takeDamage(null, { baseDamage: 99999, damageType: "true" }, { source_id: "test" });
+  env.advance(150);
+  const result = host.last("mission.result");
+  assert.ok(result, "mission.result arrives after the wipe");
+  assert.equal(result.result, "failed");
+  assert.equal(result.reason, "all_players_downed");
+  assert.equal(result.stats.downs, 3, "the two CPU companions count as party members");
+  host.clear();
+  host.send({ type: "mission.retry" });
+  const again = host.last("mission.start");
+  assert.ok(again, "retry starts the mission again");
+  assert.deepEqual(again.players.map((p) => p.id), [host.playerId, "cpu_1", "cpu_2"], "the CPU companions stay after a retry");
+  assert.equal(room.companions.size, 2, "fresh companion controllers for the retry");
+});
+
+test("resume takeover: a late close of the old connection does not disconnect the resumed session", () => {
+  const env = setup();
+  const host = env.connect("Ann");
+  host.send({ type: "room.create" });
+  const code = host.last("room.state").room.code;
+  const room = env.rm.rooms.get(code);
+
+  // A reloaded page resumes the session on a new connection with the same token.
+  const inbox = [];
+  const resumed = env.rm.handleHello("conn_new", { send: (m) => inbox.push(m) }, { type: "hello", protocol: 2, name: "Ann", client: "test", resume: host.resumeToken });
+  assert.equal(resumed.resumed, true);
+  assert.equal(resumed.playerId, host.playerId);
+
+  // The previous socket closes late: the session moved on, so this is not a disconnect.
+  env.rm.handleDisconnect(host.playerId, "conn_old");
+  env.advance(200);
+  const session = env.rm.sessions.get(host.playerId);
+  assert.equal(session.connected, true, "the resumed session stays connected");
+  assert.equal(session.connectionId, "conn_new");
+  assert.equal(room.players.includes(host.playerId), true, "the player stays in the room");
+  assert.equal(room.hostId, host.playerId, "the host stays host");
+  assert.equal(room.players.some((id) => !env.rm.sessions.get(id)?.connected), false, "nobody else was dropped");
+
+  // Closing the connection that owns the session does count as a disconnect.
+  env.rm.handleDisconnect(host.playerId, "conn_new");
+  env.advance(200);
+  assert.equal(session.connected, false, "the owner connection close disconnects the player");
+});

@@ -18,6 +18,9 @@ var _chrome: Control
 var _focus_layer: Control = null
 var _heroes: Array = []
 var _hero_box: Control
+# Phase 10: CPU companions for empty seats (host adds; REMOVE buttons on CPU rows).
+var _cpu_box: Control
+var _cpu_buttons := {}
 var _hint_text := ""
 var _hint_color := UiKit.COLOR_MUTED
 var _error_text := ""
@@ -153,6 +156,18 @@ func _build_controls() -> void:
 	_place(_hero_box, 0, 0, 10, 10)
 	add_child(_hero_box)
 
+	_cpu_box = Control.new()
+	_cpu_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_cpu_box, 0, 0, 10, 10)
+	add_child(_cpu_box)
+
+	var add_cpu_btn := UiKit.make_button("ADD CPU", "secondary", 8, 16, 94)
+	_place(add_cpu_btn, 212, 102, 94, 16)
+	add_child(add_cpu_btn)
+	_wire_hover_focus(add_cpu_btn)
+	add_cpu_btn.pressed.connect(_on_add_cpu_pressed)
+	_buttons["add_cpu"] = add_cpu_btn
+
 	var ready_btn := MenuStyle.make_menu_button("READY UP", 16, true, 170)
 	_place(ready_btn, 20, 313, 170, 24)
 	add_child(ready_btn)
@@ -231,6 +246,10 @@ func _on_start_pressed() -> void:
 	Net.start_mission()
 
 
+func _on_add_cpu_pressed() -> void:
+	Net.add_cpu("")
+
+
 func _on_leave_pressed() -> void:
 	Net.leave_party()
 
@@ -256,6 +275,7 @@ func _refresh() -> void:
 			_hero_buttons = {}
 		return
 	_rebuild_hero_buttons()
+	_rebuild_cpu_buttons()
 	var local := Net.local_player()
 	var ready := bool(local.get("ready", false))
 	var ready_btn: Button = _buttons.get("ready", null)
@@ -271,6 +291,11 @@ func _refresh() -> void:
 	if start_btn != null and is_instance_valid(start_btn):
 		start_btn.disabled = not (is_host and all_ready and connected)
 		UiKit.style_button(start_btn, "menu")
+	# Phase 10: the host can add a CPU companion while the lobby has a free seat.
+	var add_btn: Button = _buttons.get("add_cpu", null)
+	if add_btn != null and is_instance_valid(add_btn):
+		var seats_used: int = (Net.room.get("players", []) as Array).size()
+		add_btn.visible = str(Net.room.get("state", "")) == "lobby" and is_host and connected and seats_used < int(Net.room.get("maxPlayers", 4))
 	# Hint line.
 	if not connected:
 		_hint_text = "RECONNECTING TO THE SERVER..."
@@ -316,6 +341,30 @@ func _rebuild_hero_buttons() -> void:
 		_wire_hover_focus(btn)
 		btn.pressed.connect(func() -> void: Net.select_hero(hero_id))
 		_hero_buttons[hero_id] = btn
+
+
+## Phase 10: the host sees a REMOVE button in every CPU companion row.
+func _rebuild_cpu_buttons() -> void:
+	if _cpu_box == null or not is_instance_valid(_cpu_box):
+		return
+	for child in _cpu_box.get_children():
+		_cpu_box.remove_child(child)
+		child.queue_free()
+	_cpu_buttons = {}
+	if Net.room.is_empty() or not Net.is_host() or str(Net.room.get("state", "")) != "lobby":
+		return
+	var players: Array = Net.room.get("players", [])
+	for slot in mini(players.size(), MAX_SLOTS):
+		var p: Dictionary = players[slot]
+		if not bool(p.get("isCpu", false)):
+			continue
+		var cpu_id := str(p.get("id", ""))
+		var btn := UiKit.make_button("REMOVE", "secondary", 8, 16, 74)
+		_place(btn, 232, 136.0 + slot * 44.0 + 5.0, 74, 16)
+		btn.pressed.connect(func() -> void: Net.remove_cpu(cpu_id))
+		_cpu_box.add_child(btn)
+		_wire_hover_focus(btn)
+		_cpu_buttons[cpu_id] = btn
 
 
 func _short_invite_url() -> String:
@@ -366,7 +415,7 @@ func _draw_chrome(ci: CanvasItem) -> void:
 	var players: Array = Net.room.get("players", [])
 	UiKit.draw_text(ci, "PLAYERS %d / %d" % [players.size(), int(Net.room.get("maxPlayers", 4))], Vector2(26, 108), 8, UiKit.COLOR_GOLD, true)
 	for slot in MAX_SLOTS:
-		var row_y := 124.0 + slot * 44.0
+		var row_y := 136.0 + slot * 44.0
 		var row_rect := Rect2(24, row_y, 284, 40)
 		if slot >= players.size():
 			ci.draw_rect(row_rect, Color("0a1526"))
@@ -377,16 +426,17 @@ func _draw_chrome(ci: CanvasItem) -> void:
 		var p: Dictionary = players[slot]
 		var pid := str(p.get("id", ""))
 		var is_me := pid == Net.player_id
+		var is_cpu := bool(p.get("isCpu", false))
 		var connected := bool(p.get("connected", false))
 		var ready := bool(p.get("ready", false))
 		var is_host := bool(p.get("isHost", false))
-		var bg := Color("14243c") if is_me else Color("0a1526")
+		var bg := Color("14243c") if is_me else (Color("0c1a2e") if is_cpu else Color("0a1526"))
 		ci.draw_rect(row_rect, bg)
-		ci.draw_rect(row_rect, UiKit.COLOR_GOLD if is_me else UiKit.COLOR_PANEL_BORDER, false, 1.0)
+		ci.draw_rect(row_rect, UiKit.COLOR_GOLD if is_me else (Color("2c4a72") if is_cpu else UiKit.COLOR_PANEL_BORDER), false, 1.0)
 		# Phase 9: hero portrait, cropped 1:1 from the idle frame.
 		var portrait := _portrait_for(str(p.get("heroId", "")))
 		var prect := Rect2(29.0, row_y + 4.0, 32.0, 32.0)
-		ci.draw_rect(prect.grow(1.0), (UiKit.COLOR_GOLD if is_me else Color("2b4468")) if connected else Color("1a2a44"))
+		ci.draw_rect(prect.grow(1.0), (UiKit.COLOR_GOLD if is_me else (Color("3a5f96") if is_cpu else Color("2b4468"))) if connected else Color("1a2a44"))
 		ci.draw_rect(prect, Color("0a1526"))
 		if portrait["texture"] != null:
 			ci.draw_texture_rect_region(portrait["texture"], prect, portrait["region"], Color(1, 1, 1, 1.0 if connected else 0.45))
@@ -401,13 +451,26 @@ func _draw_chrome(ci: CanvasItem) -> void:
 		UiKit.draw_text(ci, "HERO: %s" % hero_text.substr(0, 22), Vector2(68, row_y + 23), 8, UiKit.COLOR_TEXT if connected else UiKit.COLOR_MUTED)
 		# Badges on the right side of the row.
 		var badge_x := 300.0
-		if is_host:
+		if is_cpu:
+			# The host sees the REMOVE button in this row instead of the CPU badge.
+			if not (Net.is_host() and connected):
+				var cw: float = UiKit.text_size("CPU", 8, true).x
+				var crect := Rect2(badge_x - cw - 9.0, row_y + 3.0, cw + 9.0, 14.0)
+				ci.draw_rect(crect, Color(0.12, 0.2, 0.32, 0.95))
+				ci.draw_rect(crect, Color("5a8fd0"), false, 1.0)
+				UiKit.draw_text_right(ci, "CPU", badge_x - 4.5, row_y + 6, 8, Color("b8d8ff"), true)
+		elif is_host:
 			var hw: float = UiKit.text_size("HOST", 8, true).x
 			var hrect := Rect2(badge_x - hw - 9.0, row_y + 3.0, hw + 9.0, 14.0)
 			ci.draw_rect(hrect, Color(0.35, 0.26, 0.08, 0.95))
 			ci.draw_rect(hrect, UiKit.COLOR_GOLD, false, 1.0)
 			UiKit.draw_text_right(ci, "HOST", badge_x - 4.5, row_y + 6, 8, UiKit.COLOR_GOLD_LIGHT, true)
-		if not connected:
+		if is_cpu:
+			# The host's REMOVE button sits in this corner; other players see READY.
+			if not (Net.is_host() and connected):
+				UiKit.draw_text_right(ci, "READY", badge_x, row_y + 23, 8, Color(0.45, 0.9, 0.55, 0.72 + 0.28 * pulse), true)
+				ci.draw_rect(Rect2(badge_x - 46.0, row_y + 26.0, 4, 4), Color(0.45, 0.9, 0.55, 0.6 + 0.4 * pulse))
+		elif not connected:
 			UiKit.draw_text_right(ci, "RECONNECTING...", badge_x, row_y + 23, 8, Color(UiKit.COLOR_AMBER.r, UiKit.COLOR_AMBER.g, UiKit.COLOR_AMBER.b, 0.5 + 0.5 * pulse), true)
 		elif ready:
 			UiKit.draw_text_right(ci, "READY", badge_x, row_y + 23, 8, Color(0.45, 0.9, 0.55, 0.72 + 0.28 * pulse), true)
@@ -444,8 +507,9 @@ func _draw_chrome(ci: CanvasItem) -> void:
 
 
 func _draw_focus_layer(ci: CanvasItem) -> void:
-	var buttons: Array = [_buttons.get("ready", null), _buttons.get("start", null), _buttons.get("leave", null)]
+	var buttons: Array = [_buttons.get("ready", null), _buttons.get("start", null), _buttons.get("leave", null), _buttons.get("add_cpu", null)]
 	buttons.append_array(_hero_buttons.values())
+	buttons.append_array(_cpu_buttons.values())
 	MenuStyle.draw_focus_for(ci, buttons, _time)
 
 
@@ -460,6 +524,7 @@ func get_debug_state() -> Dictionary:
 				"id": p.get("id", ""), "name": p.get("name", ""), "heroId": p.get("heroId", ""),
 				"heroName": hero.get("name", ""), "ready": p.get("ready", false),
 				"connected": p.get("connected", false), "isHost": p.get("isHost", false),
+				"isCpu": p.get("isCpu", false),
 			})
 	var taken := {}
 	for entry in Net.room.get("players", []):
@@ -481,6 +546,8 @@ func get_debug_state() -> Dictionary:
 		"copied": _copied_text,
 		"buttons": _button_rects(_buttons),
 		"heroButtons": _button_rects(_hero_buttons),
+		"cpuButtons": _button_rects(_cpu_buttons),
+		"seatsFree": maxi(0, int(Net.room.get("maxPlayers", 4)) - (Net.room.get("players", []) as Array).size()),
 		"net": Net.get_debug_state(),
 		"time": _time,
 		"pulse": 0.5 + 0.5 * sin(_time * 3.6),

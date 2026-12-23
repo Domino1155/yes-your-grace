@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadGameData } from "../server/dist/server/src/data/loader.js";
 import { MissionSim } from "../server/dist/server/src/sim/mission.js";
+import { CompanionController } from "../server/dist/server/src/sim/companion.js";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const data = loadGameData(path.join(repoRoot, "shared", "data"));
@@ -878,4 +879,79 @@ test("co-op safety net: two wipes at the same checkpoint soften the retry (-20% 
   const simD = makeFullSim(5004, cp3rd);
   assert.equal(simD.players.get("p1").c.potions, 2);
   assert.equal(simD.players.get("p2").c.potions, 1);
+});
+
+// ---------------------------------------------------------------------------
+// Phase 10: CPU companions (the server drives them with the same 30 Hz inputs)
+// ---------------------------------------------------------------------------
+
+// A lone human host (idle) and CPU companions on the slice encounter (4 waves, 4 civilians).
+function companionParty(humanHero, cpuHeroes) {
+  const players = [{ id: "p1", name: "Ann", heroId: humanHero }];
+  cpuHeroes.forEach((heroId, i) => players.push({ id: `cpu_${i + 1}`, name: `CPU ${i + 1}`, heroId }));
+  const sim = makeSim(players);
+  const controllers = players.slice(1).map((p) => new CompanionController(sim, p.id, p.heroId));
+  const events = [];
+  const step = (onTick = null) => {
+    for (const c of controllers) {
+      if (sim.bossIntroHold) sim.ackBossCutscene(c.id);
+      else sim.queueInput(c.id, c.nextInput());
+    }
+    if (onTick) onTick();
+    sim.step(DT);
+    events.push(...sim.drainEvents());
+  };
+  return { sim, controllers, events, step };
+}
+
+test("Phase 10 CPU companions: a lone host with three companions clears the slice; a companion revives the downed host", () => {
+  const { sim, events, step } = companionParty("archer", ["healer", "mage", "templar"]);
+  let downed = false;
+  for (let i = 0; i < 200 * 30 && sim.state === "active"; i += 1) {
+    step(() => {
+      // The human goes down early; the companions must pick them up.
+      if (!downed && sim.time >= 4) {
+        downed = true;
+        sim.players.get("p1").c.takeDamage(null, { baseDamage: 99999, damageType: "true" }, { source_id: "test" });
+      }
+    });
+  }
+  // The human stayed idle after the revive; only a companion could have revived them.
+  const revived = events.find((e) => e.type === "potion_revive" && e.targetId === "p1");
+  assert.ok(revived, "a CPU companion potion-revives the downed human");
+  assert.ok(String(revived.playerId).startsWith("cpu_"), `reviver was a companion, got ${revived.playerId}`);
+  assert.equal(sim.players.get("p1").c.downed, false, "the human is back on their feet");
+  assert.equal(events.some((e) => e.type === "damage" && String(e.source_id ?? "").startsWith("cpu_")), true, "companions attack the bandits");
+  assert.equal(events.some((e) => e.type === "civilian_rescued"), true, "companions rescue civilians");
+  assert.equal(sim.state, "success", `companions clear the slice (${sim.state}/${sim.failReason})`);
+  assert.equal(sim.waves.every((w) => w.cleared), true, "every wave is cleared");
+  assert.equal(sim.civilians.rescuedCount(), sim.civilians.civilians.length, "every civilian is rescued");
+  const s = snap(sim, "p1");
+  const cpu = s.players.find((p) => p.id === "cpu_1");
+  assert.ok(cpu, "CPU companions are in the snapshot player list");
+  assert.equal(cpu.name, "CPU 1");
+  assert.equal(cpu.heroId, "healer");
+  assert.equal(cpu.connected, true);
+  assert.equal(cpu.downed, false);
+});
+
+test("Phase 10 CPU companions: two-seat co-op (lone host + one CPU healer) clears the slice", () => {
+  const { sim, events, step } = companionParty("archer", ["healer"]);
+  for (let i = 0; i < 240 * 30 && sim.state === "active"; i += 1) step();
+  assert.equal(events.some((e) => e.type === "damage" && String(e.source_id ?? "") === "cpu_1"), true, "the companion fights the bandits");
+  assert.equal(sim.state, "success", `the healer clears the slice with an idle human (${sim.state}/${sim.failReason})`);
+  assert.equal(sim.players.get("p1").c.stats.hp, 90, "the idle host is never hurt");
+});
+
+test("Phase 10 CPU companions: a companion holds Revive on a downed host when it has no potion left", () => {
+  const { sim, events, step } = companionParty("archer", ["healer"]);
+  sim.players.get("cpu_1").c.potions = 0;
+  step();
+  sim.players.get("p1").c.takeDamage(null, { baseDamage: 99999, damageType: "true" }, { source_id: "test" });
+  for (let i = 0; i < 20 * 30 && sim.state === "active"; i += 1) step();
+  assert.ok(events.find((e) => e.type === "revive_started" && e.playerId === "cpu_1" && e.targetId === "p1"), "the companion starts a Revive hold");
+  const completed = events.find((e) => e.type === "revive_completed" && e.playerId === "cpu_1" && e.targetId === "p1");
+  assert.ok(completed, "the Revive hold completes");
+  assert.equal(sim.players.get("p1").c.downed, false, "the human is revived");
+  assert.equal(events.some((e) => e.type === "potion_revive"), false, "no potion was used");
 });

@@ -12,6 +12,7 @@ signal connection_changed
 signal welcome_received(info: Dictionary)
 signal room_state_changed(room: Dictionary)
 signal room_closed(reason: String, message: String)
+signal room_list_received(rooms: Array)
 signal mission_started(start: Dictionary)
 signal snapshot_received(snap: Dictionary)
 signal mission_result_received(result: Dictionary)
@@ -41,6 +42,8 @@ var latency_ms := -1.0
 
 # Room / mission state (authoritative copies of the last server messages).
 var room: Dictionary = {}
+## Phase 10: last "find a party" list (room.list answer) and the lobby CPU companions.
+var room_list: Array = []
 var start_payload: Dictionary = {}
 var last_snapshot: Dictionary = {}
 var last_result: Dictionary = {}
@@ -380,6 +383,9 @@ func _handle_message(msg: Dictionary) -> void:
 			last_next_status = {}
 			next_confirm_sent = false
 			room_closed.emit(str(msg.get("reason", "")), str(msg.get("message", "")))
+		"room.list":
+			room_list = msg.get("rooms", [])
+			room_list_received.emit(room_list)
 		"mission.start":
 			start_payload = msg
 			last_result = {}
@@ -437,6 +443,29 @@ func set_ready(ready: bool) -> void:
 
 func start_mission() -> void:
 	_send_json({"type": "lobby.start"})
+
+
+## Phase 10: ask the server for the open lobby parties that have a free seat.
+func request_room_list() -> void:
+	if status != "connected":
+		return
+	_send_json({"type": "room.list"})
+
+
+## Phase 10: the host adds a CPU companion to the next empty seat. An empty
+## hero id lets the server pick the next free hero.
+func add_cpu(hero_id: String = "") -> void:
+	var msg := {"type": "lobby.addCpu"}
+	if hero_id != "":
+		msg["heroId"] = hero_id
+	_send_json(msg)
+
+
+## Phase 10: the host removes a CPU companion from the party.
+func remove_cpu(cpu_id: String) -> void:
+	if not is_in_room():
+		return
+	_send_json({"type": "lobby.removeCpu", "cpuId": cpu_id})
 
 
 func retry_mission() -> void:
@@ -711,6 +740,7 @@ func get_debug_state() -> Dictionary:
 			players.append({
 				"id": p.get("id", ""), "name": p.get("name", ""), "heroId": p.get("heroId", ""),
 				"ready": p.get("ready", false), "connected": p.get("connected", false), "isHost": p.get("isHost", false),
+				"isCpu": p.get("isCpu", false),
 			})
 	var snap_info := {}
 	if not last_snapshot.is_empty():
@@ -729,6 +759,7 @@ func get_debug_state() -> Dictionary:
 		"latencyMs": latency_ms,
 		"room": {"code": room.get("code", ""), "state": room.get("state", ""), "hostId": room.get("hostId", ""), "players": players},
 		"inviteUrl": invite_url(),
+		"roomList": room_list.duplicate(true),
 		"snapshotsReceived": snapshots_received,
 		"eventsReceived": events_received,
 		"reconnects": reconnects,

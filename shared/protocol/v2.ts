@@ -102,6 +102,23 @@ export interface LobbyStartV2 {
   type: "lobby.start";
 }
 
+/** Phase 10: ask the server for the open lobby parties (the "find a party" list). */
+export interface RoomListRequestV2 {
+  type: "room.list";
+}
+
+/** Phase 10: the host adds a CPU companion to the next empty seat (hero picked by the server when omitted). */
+export interface LobbyAddCpuV2 {
+  type: "lobby.addCpu";
+  heroId?: string;
+}
+
+/** Phase 10: the host removes a CPU companion from the party. */
+export interface LobbyRemoveCpuV2 {
+  type: "lobby.removeCpu";
+  cpuId: string;
+}
+
 /**
  * Player input. Sent at 30 Hz (and on change). `move` is held; `revive` is
  * held; `jump`, `primary`, `ability`, `potion`, `interact` are press edges
@@ -158,6 +175,9 @@ export type ClientMessageV2 =
   | LobbySelectHeroV2
   | LobbyReadyV2
   | LobbyStartV2
+  | RoomListRequestV2
+  | LobbyAddCpuV2
+  | LobbyRemoveCpuV2
   | InputV2
   | MissionRetryV2
   | MissionLeaveV2
@@ -212,6 +232,25 @@ export interface RoomPlayer {
   connected: boolean;
   isHost: boolean;
   slot: number;
+  /** True for a server-side CPU companion filling an empty seat (absent for human players). */
+  isCpu?: boolean;
+}
+
+/** One open lobby party in the "find a party" list (Phase 10). */
+export interface RoomListEntryV2 {
+  code: string;
+  hostName: string;
+  /** Seats in use: humans + CPU companions. */
+  players: number;
+  humans: number;
+  cpus: number;
+  maxPlayers: number;
+}
+
+/** Phase 10: answer to `room.list` with the open lobby parties that have a free seat. */
+export interface RoomListV2 {
+  type: "room.list";
+  rooms: RoomListEntryV2[];
 }
 
 export interface RoomStateV2 {
@@ -527,6 +566,7 @@ export type ServerMessageV2 =
   | ErrorV2
   | RoomStateV2
   | RoomClosedV2
+  | RoomListV2
   | MissionStartV2
   | SnapshotV2
   | MissionResultV2
@@ -589,6 +629,9 @@ const EMPTY_KEYS = new Set(["type"]);
 const ROOM_JOIN_KEYS = new Set(["type", "code"]);
 const SELECT_HERO_KEYS = new Set(["type", "heroId"]);
 const READY_KEYS = new Set(["type", "ready"]);
+const ADD_CPU_KEYS = new Set(["type", "heroId"]);
+const REMOVE_CPU_KEYS = new Set(["type", "cpuId"]);
+const CPU_ID_PATTERN = /^cpu_[1-9][0-9]{0,2}$/;
 const INPUT_KEYS = new Set([
   "type",
   "seq",
@@ -688,6 +731,26 @@ function parseReady(record: JsonRecord, issues: string[]): ParseResult<LobbyRead
   return { ok: true, value: { type: "lobby.ready", ready: record.ready as boolean } };
 }
 
+function parseAddCpu(record: JsonRecord, issues: string[]): ParseResult<LobbyAddCpuV2> {
+  checkKeys(record, ADD_CPU_KEYS, issues);
+  let heroId: string | undefined;
+  if (record.heroId !== undefined) {
+    if (typeof record.heroId !== "string" || !HERO_ID_PATTERN.test(record.heroId)) issues.push("heroId: Expected a hero id.");
+    else heroId = record.heroId;
+  }
+  if (issues.length > 0) return fail(issues);
+  const value: LobbyAddCpuV2 = { type: "lobby.addCpu" };
+  if (heroId !== undefined) value.heroId = heroId;
+  return { ok: true, value };
+}
+
+function parseRemoveCpu(record: JsonRecord, issues: string[]): ParseResult<LobbyRemoveCpuV2> {
+  checkKeys(record, REMOVE_CPU_KEYS, issues);
+  if (typeof record.cpuId !== "string" || !CPU_ID_PATTERN.test(record.cpuId)) issues.push("cpuId: Expected a CPU companion id (cpu_1, cpu_2, ...).");
+  if (issues.length > 0) return fail(issues);
+  return { ok: true, value: { type: "lobby.removeCpu", cpuId: record.cpuId as string } };
+}
+
 function parseInput(record: JsonRecord, issues: string[]): ParseResult<InputV2> {
   checkKeys(record, INPUT_KEYS, issues);
   if (!isIntegerInRange(record.seq, 0, MAX_SEQUENCE)) issues.push(`seq: Expected an integer from 0 to ${MAX_SEQUENCE}.`);
@@ -747,6 +810,13 @@ export function parseClientMessageV2(raw: unknown): ParseResult<ClientMessageV2>
     case "lobby.start":
       checkKeys(raw, EMPTY_KEYS, issues);
       return issues.length > 0 ? fail(issues) : { ok: true, value: { type: "lobby.start" } };
+    case "room.list":
+      checkKeys(raw, EMPTY_KEYS, issues);
+      return issues.length > 0 ? fail(issues) : { ok: true, value: { type: "room.list" } };
+    case "lobby.addCpu":
+      return parseAddCpu(raw, issues);
+    case "lobby.removeCpu":
+      return parseRemoveCpu(raw, issues);
     case "input":
       return parseInput(raw, issues);
     case "mission.retry":
@@ -772,6 +842,7 @@ const SERVER_TYPES = new Set([
   "error",
   "room.state",
   "room.closed",
+  "room.list",
   "mission.start",
   "snapshot",
   "mission.result",
@@ -828,6 +899,36 @@ export function parseServerMessageV2(raw: unknown): ParseResult<ServerMessageV2>
       if (!["lobby", "loading", "active", "results"].includes(String(room.state))) issues.push("room.state: Unknown phase.");
       if (typeof room.hostId !== "string") issues.push("room.hostId: Expected a string.");
       if (!Array.isArray(room.players)) issues.push("room.players: Expected an array.");
+      else {
+        for (const entry of room.players) {
+          if (isRecord(entry) && entry.isCpu !== undefined && typeof entry.isCpu !== "boolean") {
+            issues.push("room.players[].isCpu: Expected a boolean.");
+            break;
+          }
+        }
+      }
+      break;
+    }
+    case "room.list": {
+      if (!Array.isArray(raw.rooms)) {
+        issues.push("rooms: Expected an array.");
+        break;
+      }
+      for (const entry of raw.rooms) {
+        if (
+          !isRecord(entry) ||
+          typeof entry.code !== "string" ||
+          !ROOM_CODE_PATTERN.test(entry.code) ||
+          typeof entry.hostName !== "string" ||
+          !isIntegerInRange(entry.players, 0, MAX_PLAYERS) ||
+          !isIntegerInRange(entry.humans, 0, MAX_PLAYERS) ||
+          !isIntegerInRange(entry.cpus, 0, MAX_PLAYERS) ||
+          !isIntegerInRange(entry.maxPlayers, 1, MAX_PLAYERS)
+        ) {
+          issues.push("rooms[]: Expected { code, hostName, players, humans, cpus, maxPlayers }.");
+          break;
+        }
+      }
       break;
     }
     case "room.closed":

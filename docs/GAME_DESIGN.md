@@ -406,6 +406,7 @@ Pacing rules:
 - Difficulty rises across the mission: swordsmen → mixed archers → brutes → commanders → boss.
 - Co-op checkpoints (2026-12-23): the party checkpoint is saved at the start of each section. Retry after a wipe restarts the party at the current section (section 0 restarts at the start of the mission). After 2 wipes at the same checkpoint the next retry gives soft help: enemy HP ×0.8 and +1 potion per hero (up to 3). A new section saves a fresh checkpoint and resets the wipe count. Mission failure offers Retry Mission and Return to Main Menu.
 - Win rule (solo and co-op, 2026-12-23): a mission is won when every wave is cleared (the boss is defeated) and all 4 civilians are rescued.
+- CPU companions (co-op, 2026-12-23): the host can fill empty seats with up to three server-side companions (default hero order archiver, healer, mage, templar, berserker, skipped when the hero is taken). They are full party members in the mission (revive, heal, shield, potions, combat) and can be removed in the lobby.
 
 ### 8.3 Environment beats
 
@@ -531,8 +532,8 @@ All five starting heroes are unlocked at launch. No hero is locked behind Missio
 
 ## 11. Multiplayer Co-op Rules
 
-- Party size: 1–4 players. The party creator becomes the host for lobby management and mission start.
-- Room codes are short, unambiguous and server-generated. Players can join by room code or invitation URL.
+- Party size: 1–4 players. The party creator becomes the host for lobby management and mission start. Empty seats can be filled with CPU companions: the host adds and removes them in the lobby (`ADD CPU` / `REMOVE`), and they count as ready, connected party members for the mission.
+- Room codes are short, unambiguous and server-generated. Players can join by room code or invitation URL, or pick an open party from the **FIND A PARTY** list in the multiplayer menu (open lobby rooms with a free seat, refreshed while the list is open).
 - Lobby shows each player's name, chosen hero, ready status, host marker and connection status.
 - Hero uniqueness default is enforced by the server as described in Section 4.7.
 - The host can start when every connected player is ready and each has a valid hero. If the host leaves the lobby, the earliest joined remaining player becomes host. If the lobby becomes empty, it closes.

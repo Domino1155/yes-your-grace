@@ -61,6 +61,9 @@ export interface ConnectionHubStats {
   pongsSent: number;
 }
 
+/** App-level close code: another connection resumed this player's session. */
+const SESSION_REPLACED_CLOSE = 4001;
+
 const STATUS_TEXT: Record<number, string> = {
   400: "Bad Request",
   403: "Forbidden",
@@ -287,7 +290,7 @@ export class ConnectionHub {
       });
     }
     if (state.protocol === 2 && state.playerId) {
-      this.rooms?.handleDisconnect(state.playerId);
+      this.rooms?.handleDisconnect(state.playerId, state.id);
     }
   }
 
@@ -444,6 +447,21 @@ export class ConnectionHub {
       state.authenticated = true;
       state.playerId = result.playerId;
       state.displayName = result.name;
+      // A resumed session takes over from any older connection of the same player (a
+      // reloaded page whose previous socket is still open). Close the old socket and
+      // detach it, so its late close event cannot disconnect the session that now owns it.
+      if (result.resumed) {
+        for (const other of this.clients.values()) {
+          if (other !== state && other.playerId === result.playerId) {
+            other.playerId = null;
+            try {
+              other.socket.close(SESSION_REPLACED_CLOSE, "session_resumed_elsewhere");
+            } catch {
+              other.socket.terminate();
+            }
+          }
+        }
+      }
       const welcome: ServerMessageV2 = {
         type: "welcome",
         protocol: PROTOCOL_VERSION_V2,

@@ -3,12 +3,16 @@ extends "res://src/ui/screen_base.gd"
 ## Phase 5 multiplayer menu: player name, Create Party, Join Party with a room
 ## code, Enter Room Code (the code field on the same panel) and Back to Main
 ## Menu. Talks to the authoritative server through the Net autoload.
+## Phase 10: FIND A PARTY opens a second view that lists the open lobby
+## parties with a free seat (refreshed every 2 s); press a party to join it.
 ## Dressed in the main-menu style: storm-castle backdrop, gold title with
 ## diamonds, plain-text menu items with the animated gold highlight and the
 ## main-menu footer strip.
 
 const CODE_LENGTH := 6
 const CODE_ALPHABET := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+const LIST_POLL_SECONDS := 2.0
+const LIST_MAX_ROWS := 5
 
 var _buttons := {}
 var _name_edit: LineEdit
@@ -28,6 +32,15 @@ var _time := 0.0
 var _inflight_action := ""
 var _retry_after_leave := ""
 var _leave_retries := 0
+# Phase 10: "menu" is the create/join panel, "list" is the find-a-party list.
+var _view := "menu"
+var _list_box: Control = null
+var _list_buttons := {}
+var _list_refresh_btn: Button = null
+var _list_back_btn: Button = null
+var _list_poll_timer := 0.0
+var _list_signature := ""
+var _list_loading := false
 
 
 func _ready() -> void:
@@ -41,6 +54,7 @@ func _ready() -> void:
 	Net.server_error.connect(_on_server_error)
 	Net.room_closed.connect(_on_room_closed)
 	Net.room_state_changed.connect(_on_room_state)
+	Net.room_list_received.connect(_on_room_list)
 
 	_auto_join_code = Net.invited_room_code()
 	if not _auto_join_code.is_empty():
@@ -65,6 +79,12 @@ func _process(delta: float) -> void:
 	_time += delta
 	if _focus_layer != null and is_instance_valid(_focus_layer):
 		_focus_layer.queue_redraw()
+	# Phase 10: keep the find-a-party list fresh while it is open.
+	if _view == "list" and Net.status == "connected":
+		_list_poll_timer -= delta
+		if _list_poll_timer <= 0.0:
+			_list_poll_timer = LIST_POLL_SECONDS
+			Net.request_room_list()
 
 
 func _build_controls() -> void:
@@ -78,11 +98,11 @@ func _build_controls() -> void:
 	_name_edit.text = Net.display_name
 	_name_edit.text_changed.connect(_on_name_changed)
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_create_pressed())
-	_place(_name_edit, 175, 104, 290, 24)
+	_place(_name_edit, 175, 92, 290, 24)
 	add_child(_name_edit)
 
 	var create_btn := MenuStyle.make_menu_button("CREATE PARTY", 16, true, 290)
-	_place(create_btn, 175, 136, 290, 24)
+	_place(create_btn, 175, 124, 290, 24)
 	add_child(create_btn)
 	_wire_hover_focus(create_btn)
 	create_btn.pressed.connect(_on_create_pressed)
@@ -97,23 +117,49 @@ func _build_controls() -> void:
 	UiKit.style_line_edit(_code_edit)
 	_code_edit.text_changed.connect(_on_code_changed)
 	_code_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
-	_place(_code_edit, 175, 201, 140, 24)
+	_place(_code_edit, 175, 174, 140, 24)
 	add_child(_code_edit)
 
 	var join_btn := MenuStyle.make_menu_button("JOIN PARTY", 16, true, 150)
-	_place(join_btn, 330, 201, 150, 24)
+	_place(join_btn, 330, 174, 150, 24)
 	add_child(join_btn)
 	_wire_hover_focus(join_btn)
 	join_btn.pressed.connect(_on_join_pressed)
 	_buttons["join_party"] = join_btn
 
+	var find_btn := MenuStyle.make_menu_button("FIND A PARTY", 16, true, 290)
+	_place(find_btn, 175, 208, 290, 24)
+	add_child(find_btn)
+	_wire_hover_focus(find_btn)
+	find_btn.pressed.connect(_on_find_pressed)
+	_buttons["find_party"] = find_btn
+
 	var back_btn := MenuStyle.make_menu_button("BACK TO MAIN MENU", 16, true, 290)
-	_place(back_btn, 175, 270, 290, 24)
+	_place(back_btn, 175, 268, 290, 24)
 	add_child(back_btn)
 	_wire_hover_focus(back_btn)
 	back_btn.pressed.connect(_go_back)
 	_buttons["back"] = back_btn
-	UiKit.link_vertical_focus([create_btn, _code_edit, join_btn, back_btn], true)
+
+	# Phase 10: find-a-party view (row buttons are built from the room.list answer).
+	_list_box = Control.new()
+	_list_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_list_box, 0, 0, 10, 10)
+	add_child(_list_box)
+	_list_refresh_btn = MenuStyle.make_menu_button("REFRESH", 8, false, 140)
+	_place(_list_refresh_btn, 175, 268, 140, 24)
+	_list_refresh_btn.visible = false
+	add_child(_list_refresh_btn)
+	_wire_hover_focus(_list_refresh_btn)
+	_list_refresh_btn.pressed.connect(_on_refresh_pressed)
+	_list_back_btn = MenuStyle.make_menu_button("BACK", 8, false, 140)
+	_place(_list_back_btn, 325, 268, 140, 24)
+	_list_back_btn.visible = false
+	add_child(_list_back_btn)
+	_wire_hover_focus(_list_back_btn)
+	_list_back_btn.pressed.connect(_close_list)
+
+	UiKit.link_vertical_focus([create_btn, _code_edit, join_btn, find_btn, back_btn], true)
 	create_btn.grab_focus()
 
 
@@ -171,7 +217,10 @@ func _repaint() -> void:
 func _refresh_status() -> void:
 	match Net.status:
 		"connected":
-			_set_status("ONLINE - READY TO CREATE OR JOIN A PARTY", UiKit.COLOR_GREEN)
+			if _view == "list":
+				_set_status("ONLINE - CHOOSE AN OPEN PARTY", UiKit.COLOR_GREEN)
+			else:
+				_set_status("ONLINE - READY TO CREATE OR JOIN A PARTY", UiKit.COLOR_GREEN)
 		"connecting":
 			_set_status("CONNECTING TO THE GAME SERVER...", UiKit.COLOR_AMBER)
 		"reconnecting":
@@ -187,7 +236,11 @@ func _on_connection_changed() -> void:
 		_execute(action)
 		return
 	if Net.status == "connected":
-		_set_status("ONLINE - READY TO CREATE OR JOIN A PARTY", UiKit.COLOR_GREEN)
+		if _view == "list":
+			_list_poll_timer = 0.0
+			_set_status("ONLINE - CHOOSE AN OPEN PARTY", UiKit.COLOR_GREEN)
+		else:
+			_set_status("ONLINE - READY TO CREATE OR JOIN A PARTY", UiKit.COLOR_GREEN)
 		if _auto_join_armed and _pending_action.is_empty() and not Net.is_in_room():
 			_try_auto_join()
 		return
@@ -196,6 +249,9 @@ func _on_connection_changed() -> void:
 
 func _on_server_error(code: String, message: String) -> void:
 	_pending_action = ""
+	if _view == "list":
+		# A join from the list failed (full or closed): refresh the list soon.
+		_list_poll_timer = 0.15
 	match code:
 		"room_not_found":
 			_auto_join_armed = false
@@ -262,6 +318,164 @@ func _execute(action: String) -> void:
 			_inflight_action = "join"
 			_set_status("JOINING ROOM %s..." % code, UiKit.COLOR_AMBER)
 			Net.join_party(code)
+		"list":
+			_open_list()
+
+
+# ---------------------------------------------------------------------------
+# Phase 10: find a party
+# ---------------------------------------------------------------------------
+
+func _on_find_pressed() -> void:
+	_leave_retries = 0
+	var name_text := _current_name()
+	Net.set_display_name(name_text)
+	Net.ensure_connected(name_text)
+	_auto_join_armed = false
+	_run_when_connected("list")
+
+
+func _open_list() -> void:
+	_view = "list"
+	_list_signature = "<none>"
+	_list_loading = true
+	_set_menu_controls_visible(false)
+	_set_list_controls_visible(true)
+	_rebuild_list_rows([])
+	_set_status("SEARCHING FOR OPEN PARTIES...", UiKit.COLOR_AMBER)
+	_list_poll_timer = LIST_POLL_SECONDS
+	Net.request_room_list()
+
+
+func _close_list() -> void:
+	if _view != "list":
+		return
+	_view = "menu"
+	_pending_action = ""
+	_set_list_controls_visible(false)
+	_set_menu_controls_visible(true)
+	_list_loading = false
+	_refresh_status()
+	var find_btn: Button = _buttons.get("find_party", null)
+	if find_btn != null and is_instance_valid(find_btn) and find_btn.is_visible_in_tree():
+		find_btn.grab_focus()
+	_repaint()
+
+
+func _on_refresh_pressed() -> void:
+	if Net.status != "connected":
+		_list_poll_timer = 0.0
+		_refresh_status()
+		return
+	_list_loading = true
+	_list_poll_timer = LIST_POLL_SECONDS
+	_set_status("REFRESHING OPEN PARTIES...", UiKit.COLOR_AMBER)
+	Net.request_room_list()
+
+
+func _set_menu_controls_visible(show_controls: bool) -> void:
+	for key in ["create_party", "join_party", "find_party", "back"]:
+		var btn: Button = _buttons.get(key, null)
+		if btn != null and is_instance_valid(btn):
+			btn.visible = show_controls
+	if _name_edit != null and is_instance_valid(_name_edit):
+		_name_edit.visible = show_controls
+	if _code_edit != null and is_instance_valid(_code_edit):
+		_code_edit.visible = show_controls
+
+
+func _set_list_controls_visible(show_controls: bool) -> void:
+	if _list_box != null and is_instance_valid(_list_box):
+		_list_box.visible = show_controls
+	if _list_refresh_btn != null and is_instance_valid(_list_refresh_btn):
+		_list_refresh_btn.visible = show_controls
+	if _list_back_btn != null and is_instance_valid(_list_back_btn):
+		_list_back_btn.visible = show_controls
+
+
+func _on_room_list(rooms: Array) -> void:
+	if _view != "list":
+		return
+	_list_loading = false
+	if _status_text.begins_with("SEARCHING") or _status_text.begins_with("REFRESHING"):
+		# The poll answered: replace the searching line with the ready line.
+		_status_text = "ONLINE - CHOOSE AN OPEN PARTY"
+		_status_color = UiKit.COLOR_GREEN
+	var signature := ""
+	for entry in rooms:
+		if entry is Dictionary:
+			var r: Dictionary = entry
+			signature += "%s|%s|%d|%d|%d|%d;" % [
+				str(r.get("code", "")), str(r.get("hostName", "")), int(r.get("players", 0)),
+				int(r.get("humans", 0)), int(r.get("cpus", 0)), int(r.get("maxPlayers", 4)),
+			]
+	if signature == _list_signature:
+		_repaint()
+		return
+	_list_signature = signature
+	_rebuild_list_rows(rooms)
+	_repaint()
+
+
+func _rebuild_list_rows(rooms: Array) -> void:
+	if _list_box == null or not is_instance_valid(_list_box):
+		return
+	var focused_code := ""
+	for code in _list_buttons:
+		var old: Button = _list_buttons[code]
+		if is_instance_valid(old) and old.has_focus():
+			focused_code = code
+	for child in _list_box.get_children():
+		_list_box.remove_child(child)
+		child.queue_free()
+	_list_buttons = {}
+	var count := mini(rooms.size(), LIST_MAX_ROWS)
+	for i in count:
+		var entry: Dictionary = rooms[i]
+		var code := str(entry.get("code", ""))
+		var host := str(entry.get("hostName", "HOST")).substr(0, 12).to_upper()
+		var players := int(entry.get("players", 0))
+		var max_players := int(entry.get("maxPlayers", 4))
+		var cpus := int(entry.get("cpus", 0))
+		var label := "%s - %s - %d/%d" % [code, host, players, max_players]
+		if cpus > 0:
+			label += " - %d CPU" % cpus
+		var btn := MenuStyle.make_menu_button(label, 8, true, 290)
+		_place(btn, 175, 100 + i * 33, 290, 24)
+		_list_box.add_child(btn)
+		_wire_hover_focus(btn)
+		btn.pressed.connect(func() -> void: _join_listed(code))
+		_list_buttons[code] = btn
+	var chain: Array = _list_buttons.values()
+	chain.append(_list_refresh_btn)
+	chain.append(_list_back_btn)
+	UiKit.link_vertical_focus(chain, true)
+	var target: Button = _list_buttons.get(focused_code, null)
+	if target == null and not _list_buttons.is_empty():
+		target = _list_buttons.values()[0]
+	if target == null:
+		target = _list_refresh_btn
+	if target != null and is_instance_valid(target) and target.is_visible_in_tree():
+		target.grab_focus.call_deferred()
+
+
+func _join_listed(code: String) -> void:
+	if code.is_empty():
+		return
+	_leave_retries = 0
+	_auto_join_armed = false
+	if _code_edit != null and is_instance_valid(_code_edit):
+		_code_edit.text = code
+	Net.set_display_name(_current_name())
+	if Net.status != "connected":
+		Net.ensure_connected(_current_name())
+		_pending_action = "join"
+		_set_status("CONNECTING TO THE GAME SERVER...", UiKit.COLOR_AMBER)
+		return
+	_inflight_action = "join"
+	_last_join_attempt = code
+	_set_status("JOINING ROOM %s..." % code, UiKit.COLOR_AMBER)
+	Net.join_party(code)
 
 
 func _try_auto_join() -> void:
@@ -293,27 +507,49 @@ func _on_join_pressed() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		_go_back()
+		if _view == "list":
+			_close_list()
+		else:
+			_go_back()
 		get_viewport().set_input_as_handled()
 
 
 func _draw_chrome(ci: CanvasItem) -> void:
 	MenuStyle.draw_title(ci, "MULTIPLAYER", "PARTY PLAY - 1 TO 4 HEROES")
-	UiKit.draw_panel(ci, Rect2(150, 80, 340, 250), UiKit.COLOR_PANEL, UiKit.COLOR_PANEL_BORDER, true, true)
-	UiKit.draw_text_centered(ci, "YOUR NAME", 320, 90, 8, UiKit.COLOR_MUTED)
-	UiKit.draw_divider(ci, 175, 465, 174)
-	UiKit.draw_text_centered(ci, "ROOM CODE", 320, 184, 8, UiKit.COLOR_MUTED)
-	UiKit.draw_text_centered(ci, "OR OPEN AN INVITE LINK (PAGE?ROOM=CODE) TO JOIN AUTOMATICALLY", 320, 234, 8, UiKit.COLOR_MUTED)
-	UiKit.draw_text_centered(ci, "CODE USES A-Z AND 2-9 (NO 0, 1, I, L, O)", 320, 248, 8, UiKit.COLOR_MUTED)
+	UiKit.draw_panel(ci, Rect2(150, 76, 340, 252), UiKit.COLOR_PANEL, UiKit.COLOR_PANEL_BORDER, true, true)
+	if _view == "list":
+		UiKit.draw_text(ci, "FIND A PARTY - OPEN PARTIES", Vector2(166, 86), 8, UiKit.COLOR_GOLD, true)
+		if _list_loading:
+			UiKit.draw_text_right(ci, "REFRESHING...", 474, 86, 8, UiKit.COLOR_AMBER, true)
+		else:
+			UiKit.draw_text_right(ci, "LIVE", 474, 86, 8, UiKit.COLOR_GREEN, true)
+		if Net.room_list.is_empty():
+			if _list_loading:
+				UiKit.draw_text_centered(ci, "SEARCHING FOR OPEN PARTIES...", 320, 140, 8, UiKit.COLOR_CREAM, true)
+			else:
+				UiKit.draw_text_centered(ci, "NO OPEN PARTIES RIGHT NOW", 320, 140, 8, UiKit.COLOR_CREAM, true)
+				UiKit.draw_text_centered(ci, "CREATE A PARTY OR PRESS REFRESH", 320, 156, 8, UiKit.COLOR_MUTED)
+	else:
+		UiKit.draw_text_centered(ci, "YOUR NAME", 320, 82, 8, UiKit.COLOR_MUTED)
+		UiKit.draw_divider(ci, 175, 465, 160)
+		UiKit.draw_text_centered(ci, "ROOM CODE", 320, 163, 8, UiKit.COLOR_MUTED)
+		UiKit.draw_text_centered(ci, "OR OPEN AN INVITE LINK (PAGE?ROOM=CODE) TO JOIN AUTOMATICALLY", 320, 244, 8, UiKit.COLOR_MUTED)
+		UiKit.draw_text_centered(ci, "CODE USES A-Z AND 2-9 (NO 0, 1, I, L, O)", 320, 255, 8, UiKit.COLOR_MUTED)
 	# Status bar.
-	UiKit.draw_panel(ci, Rect2(160, 300, 320, 22), Color("0a1526"), UiKit.COLOR_PANEL_BORDER, false, false, false)
-	UiKit.draw_text_centered(ci, _status_text, 320, 307, 8, _status_color)
+	UiKit.draw_panel(ci, Rect2(160, 302, 320, 22), Color("0a1526"), UiKit.COLOR_PANEL_BORDER, false, false, false)
+	UiKit.draw_text_centered(ci, _status_text, 320, 308, 8, _status_color)
 	# Footer strip: version left, hints right (same as the main menu).
 	MenuStyle.draw_footer(ci, "ESC: BACK   F11: FULLSCREEN")
 
 
 func _draw_focus_layer(ci: CanvasItem) -> void:
-	MenuStyle.draw_focus_for(ci, [_buttons.get("create_party", null), _buttons.get("join_party", null), _buttons.get("back", null)], _time)
+	if _view == "list":
+		var list_buttons: Array = _list_buttons.values()
+		list_buttons.append(_list_refresh_btn)
+		list_buttons.append(_list_back_btn)
+		MenuStyle.draw_focus_for(ci, list_buttons, _time)
+		return
+	MenuStyle.draw_focus_for(ci, [_buttons.get("create_party", null), _buttons.get("join_party", null), _buttons.get("find_party", null), _buttons.get("back", null)], _time)
 
 
 func get_debug_state() -> Dictionary:
@@ -324,7 +560,7 @@ func get_debug_state() -> Dictionary:
 	if _name_edit != null and is_instance_valid(_name_edit):
 		name_text = _name_edit.text
 	return {
-		"view": "menu",
+		"view": _view,
 		"statusText": _status_text,
 		"roomCode": code_text,
 		"name": name_text,
@@ -332,6 +568,10 @@ func get_debug_state() -> Dictionary:
 		"pendingAction": _pending_action,
 		"invitedCode": Net.invited_room_code(),
 		"buttons": _button_rects(_buttons),
+		"listedRooms": Net.room_list.duplicate(true),
+		"listButtons": _button_rects(_list_buttons),
+		"listRefresh": _rect_info(_list_refresh_btn) if _list_refresh_btn != null and is_instance_valid(_list_refresh_btn) else {},
+		"listBack": _rect_info(_list_back_btn) if _list_back_btn != null and is_instance_valid(_list_back_btn) else {},
 		"lineEdits": {
 			"name": _rect_info(_name_edit) if _name_edit != null and is_instance_valid(_name_edit) else {},
 			"code": _rect_info(_code_edit) if _code_edit != null and is_instance_valid(_code_edit) else {},

@@ -194,3 +194,58 @@ test("server message parser accepts every v2 message type and rejects malformed 
   assert.equal(parseServerMessageV2({ ...snapshot, mission: { checkpoint: "outer_camp" } }).ok, false);
   assert.equal(parseServerMessageV2({ type: "unknown" }).ok, false);
 });
+
+test("Phase 10: CPU companion messages and the room.list answer are strictly validated", () => {
+  // Client -> server: room.list takes no keys.
+  let parsed = parseClientMessageV2({ type: "room.list" });
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.deepEqual(parsed.value, { type: "room.list" });
+  assert.equal(parseClientMessageV2({ type: "room.list", extra: 1 }).ok, false);
+
+  // Client -> server: lobby.addCpu with an optional hero id.
+  parsed = parseClientMessageV2({ type: "lobby.addCpu" });
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.deepEqual(parsed.value, { type: "lobby.addCpu" });
+  parsed = parseClientMessageV2({ type: "lobby.addCpu", heroId: "healer" });
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.deepEqual(parsed.value, { type: "lobby.addCpu", heroId: "healer" });
+  for (const heroId of ["", "Healer", "hero space", "hero!", 5, null, "a".repeat(41)]) {
+    assert.equal(parseClientMessageV2({ type: "lobby.addCpu", heroId }).ok, false, `addCpu hero ${JSON.stringify(heroId)}`);
+  }
+  assert.equal(parseClientMessageV2({ type: "lobby.addCpu", extra: true }).ok, false);
+
+  // Client -> server: lobby.removeCpu takes a cpu_N id.
+  parsed = parseClientMessageV2({ type: "lobby.removeCpu", cpuId: "cpu_1" });
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.deepEqual(parsed.value, { type: "lobby.removeCpu", cpuId: "cpu_1" });
+  assert.equal(parseClientMessageV2({ type: "lobby.removeCpu", cpuId: "cpu_123" }).ok, true);
+  for (const cpuId of ["", "cpu_", "cpu_0", "cpu_01", "cpu_1x", "cpu_1234", "CPU_1", "p_1234", 1, null]) {
+    assert.equal(parseClientMessageV2({ type: "lobby.removeCpu", cpuId }).ok, false, `removeCpu id ${JSON.stringify(cpuId)}`);
+  }
+  assert.equal(parseClientMessageV2({ type: "lobby.removeCpu" }).ok, false);
+  assert.equal(parseClientMessageV2({ type: "lobby.removeCpu", cpuId: "cpu_1", extra: 1 }).ok, false);
+
+  // Server -> client: room.list entries.
+  const entry = { code: "AB2CDE", hostName: "Ann", players: 2, humans: 1, cpus: 1, maxPlayers: 4 };
+  assert.equal(parseServerMessageV2({ type: "room.list", rooms: [] }).ok, true);
+  assert.equal(parseServerMessageV2({ type: "room.list", rooms: [entry] }).ok, true);
+  assert.equal(parseServerMessageV2({ type: "room.list", rooms: [{ ...entry, code: "abc" }] }).ok, false);
+  assert.equal(parseServerMessageV2({ type: "room.list", rooms: [{ ...entry, players: 5 }] }).ok, false);
+  assert.equal(parseServerMessageV2({ type: "room.list", rooms: [{ ...entry, cpus: 1.5 }] }).ok, false);
+  assert.equal(parseServerMessageV2({ type: "room.list", rooms: [{ ...entry, hostName: 7 }] }).ok, false);
+  assert.equal(parseServerMessageV2({ type: "room.list", rooms: [{ ...entry, maxPlayers: 0 }] }).ok, false);
+  assert.equal(parseServerMessageV2({ type: "room.list", rooms: "none" }).ok, false);
+  assert.equal(parseServerMessageV2({ type: "room.list" }).ok, false);
+
+  // room.state: CPU entries carry isCpu: true; human entries omit it; other types are refused.
+  const roomState = (players) => ({
+    type: "room.state",
+    room: { code: "AB2CDE", state: "lobby", hostId: "p_1", missionId: "mission_1_bandit_territory", allowDuplicateHeroes: false, maxPlayers: 4, since: 0, players },
+  });
+  const human = { id: "p_1", name: "Ann", heroId: "archer", ready: false, connected: true, isHost: true, slot: 0 };
+  const cpu = { id: "cpu_1", name: "CPU 1", heroId: "healer", ready: true, connected: true, isHost: false, slot: 1, isCpu: true };
+  assert.equal(parseServerMessageV2(roomState([human])).ok, true);
+  assert.equal(parseServerMessageV2(roomState([human, cpu])).ok, true);
+  assert.equal(parseServerMessageV2(roomState([human, { ...cpu, isCpu: "yes" }])).ok, false);
+  assert.equal(parseServerMessageV2(roomState([human, { ...cpu, isCpu: 1 }])).ok, false);
+});

@@ -27,11 +27,13 @@ import {
   type MissionProgressV2,
   type MissionResultV2,
   type MissionStartV2,
+  type RoomListEntryV2,
   type RoomStateV2,
   type ServerMessageV2,
   type V2ErrorCode,
 } from "../../../shared/protocol/v2.js";
 import { MissionSim, checkpointInfoFrom, type MissionCheckpoint } from "../sim/mission.js";
+import { CompanionController } from "../sim/companion.js";
 
 export interface GatewayTransport {
   send(message: ServerMessageV2): void;
@@ -65,6 +67,13 @@ export interface Session {
 
 export type RoomPhase = "lobby" | "active" | "results";
 
+/** A server-side CPU companion filling an empty party seat (Phase 10). */
+export interface CpuCompanion {
+  id: string;
+  name: string;
+  heroId: string;
+}
+
 export interface Room {
   code: string;
   state: RoomPhase;
@@ -75,7 +84,12 @@ export interface Room {
   maxPlayers: number;
   createdAt: number;
   since: number;
+  /** Human sessions in seat order. CPU companions are kept in `cpus` after them. */
   players: string[];
+  /** CPU companions for empty seats; they always count as ready and connected. */
+  cpus: CpuCompanion[];
+  /** Per-mission controllers of the CPU companions (empty when no CPU is seated). */
+  companions: Map<string, CompanionController>;
   sim: MissionSim | null;
   seed: number;
   lastTickAt: number | null;
@@ -179,11 +193,13 @@ export class RoomManager {
     let active = 0;
     let results = 0;
     let playersInRooms = 0;
+    let cpuCompanions = 0;
     for (const room of this.rooms.values()) {
       if (room.state === "lobby") lobby += 1;
       else if (room.state === "active") active += 1;
       else results += 1;
       playersInRooms += room.players.length;
+      cpuCompanions += room.cpus.length;
     }
     return {
       rooms: this.rooms.size,
@@ -191,6 +207,7 @@ export class RoomManager {
       activeMissions: active,
       resultsRooms: results,
       playersInRooms,
+      cpuCompanions,
       sessions: this.sessions.size,
       ...this.totals,
     };
@@ -280,9 +297,12 @@ export class RoomManager {
     this.broadcastRoomState(room);
   }
 
-  handleDisconnect(playerId: string): void {
+  handleDisconnect(playerId: string, connectionId?: string): void {
     const session = this.sessions.get(playerId);
     if (!session) return;
+    // A resumed session may still have an older socket closing late; only the close of
+    // the connection that currently owns the session counts as a disconnect.
+    if (connectionId !== undefined && session.connectionId !== connectionId) return;
     if (!session.transport && !session.connected) return;
     const now = this.now();
     session.connected = false;
@@ -357,18 +377,31 @@ export class RoomManager {
         allowDuplicateHeroes: room.allowDuplicateHeroes,
         maxPlayers: room.maxPlayers,
         since: room.since,
-        players: room.players.map((id, index) => {
-          const s = this.sessions.get(id);
-          return {
-            id,
-            name: s?.name ?? "Player",
-            heroId: s?.heroId ?? "",
-            ready: Boolean(s?.ready),
-            connected: Boolean(s?.connected),
-            isHost: id === room.hostId,
-            slot: index,
-          };
-        }),
+        players: [
+          ...room.players.map((id, index) => {
+            const s = this.sessions.get(id);
+            return {
+              id,
+              name: s?.name ?? "Player",
+              heroId: s?.heroId ?? "",
+              ready: Boolean(s?.ready),
+              connected: Boolean(s?.connected),
+              isHost: id === room.hostId,
+              slot: index,
+            };
+          }),
+          // CPU companions fill the empty seats after the human players.
+          ...room.cpus.map((cpu, index) => ({
+            id: cpu.id,
+            name: cpu.name,
+            heroId: cpu.heroId,
+            ready: true,
+            connected: true,
+            isHost: false,
+            slot: room.players.length + index,
+            isCpu: true,
+          })),
+        ],
       },
     };
   }
@@ -487,6 +520,15 @@ export class RoomManager {
       case "lobby.start":
         this.startMission(session);
         return;
+      case "lobby.addCpu":
+        this.addCpu(session, message.heroId);
+        return;
+      case "lobby.removeCpu":
+        this.removeCpu(session, message.cpuId);
+        return;
+      case "room.list":
+        this.sendRoomList(session);
+        return;
       case "input":
         this.handleInput(session, message);
         return;
@@ -529,6 +571,8 @@ export class RoomManager {
       createdAt: now,
       since: now,
       players: [session.playerId],
+      cpus: [],
+      companions: new Map(),
       sim: null,
       seed: 0,
       lastTickAt: null,
@@ -568,15 +612,11 @@ export class RoomManager {
       this.sendError(session.playerId, "mission_running", "This party has already started its mission.");
       return;
     }
-    if (room.players.length >= room.maxPlayers) {
+    if (room.players.length + room.cpus.length >= room.maxPlayers) {
       this.sendError(session.playerId, "room_full", `Party ${code} is full (${room.maxPlayers} players maximum).`);
       return;
     }
-    const taken = new Set<string>();
-    for (const id of room.players) {
-      const s = this.sessions.get(id);
-      if (s?.heroId) taken.add(s.heroId);
-    }
+    const taken = this.takenHeroes(room);
     const heroId = room.allowDuplicateHeroes ? this.heroIds()[0] ?? "archer" : this.defaultHeroId(taken);
     session.heroId = heroId;
     session.ready = false;
@@ -619,10 +659,123 @@ export class RoomManager {
           return;
         }
       }
+      const cpu = room.cpus.find((c) => c.heroId === heroId);
+      if (cpu) {
+        this.sendError(session.playerId, "hero_taken", `CPU companion ${cpu.name} already has that hero. Remove it or pick another hero.`);
+        return;
+      }
     }
     if (session.heroId !== heroId) session.ready = false;
     session.heroId = heroId;
     this.broadcastRoomState(room);
+  }
+
+  /** Heroes already picked by players or CPU companions in the room. */
+  private takenHeroes(room: Room): Set<string> {
+    const taken = new Set<string>();
+    for (const id of room.players) {
+      const s = this.sessions.get(id);
+      if (s?.heroId) taken.add(s.heroId);
+    }
+    for (const cpu of room.cpus) taken.add(cpu.heroId);
+    return taken;
+  }
+
+  /** Phase 10: the host adds a CPU companion into the next empty seat. */
+  private addCpu(session: Session, heroId?: string): void {
+    const room = session.roomCode ? this.rooms.get(session.roomCode) : undefined;
+    if (!room) {
+      this.sendError(session.playerId, "not_in_room", "Join or create a party first.");
+      return;
+    }
+    if (room.state !== "lobby") {
+      this.sendError(session.playerId, "mission_running", "CPU companions can only be added in the lobby.");
+      return;
+    }
+    if (room.hostId !== session.playerId) {
+      this.sendError(session.playerId, "not_host", "Only the party host can add CPU companions.");
+      return;
+    }
+    if (room.players.length + room.cpus.length >= room.maxPlayers) {
+      this.sendError(session.playerId, "room_full", `The party is full (${room.maxPlayers} seats maximum).`);
+      return;
+    }
+    let chosen = heroId ?? "";
+    if (chosen !== "") {
+      if (!this.heroIds().includes(chosen)) {
+        this.sendError(session.playerId, "invalid_hero", `Hero "${chosen}" does not exist.`);
+        return;
+      }
+      if (!room.allowDuplicateHeroes && this.takenHeroes(room).has(chosen)) {
+        this.sendError(session.playerId, "hero_taken", "That hero is already taken. Choose another.");
+        return;
+      }
+    } else {
+      chosen = room.allowDuplicateHeroes ? this.heroIds()[0] ?? "archer" : this.defaultCpuHero(this.takenHeroes(room));
+    }
+    let n = 1;
+    while (room.cpus.some((c) => c.id === `cpu_${n}`)) n += 1;
+    const cpu: CpuCompanion = { id: `cpu_${n}`, name: `CPU ${n}`, heroId: chosen };
+    room.cpus.push(cpu);
+    this.logger?.info("CPU companion added", { roomCode: room.code, cpuId: cpu.id, heroId: cpu.heroId });
+    this.broadcastRoomState(room);
+  }
+
+  /** Phase 10: the host removes a CPU companion from the party. */
+  private removeCpu(session: Session, cpuId: string): void {
+    const room = session.roomCode ? this.rooms.get(session.roomCode) : undefined;
+    if (!room) {
+      this.sendError(session.playerId, "not_in_room", "Join or create a party first.");
+      return;
+    }
+    if (room.state !== "lobby") {
+      this.sendError(session.playerId, "mission_running", "CPU companions can only be removed in the lobby.");
+      return;
+    }
+    if (room.hostId !== session.playerId) {
+      this.sendError(session.playerId, "not_host", "Only the party host can remove CPU companions.");
+      return;
+    }
+    const index = room.cpus.findIndex((c) => c.id === cpuId);
+    if (index < 0) {
+      this.sendError(session.playerId, "bad_request", "That CPU companion is not in this party.");
+      return;
+    }
+    const [cpu] = room.cpus.splice(index, 1);
+    this.logger?.info("CPU companion removed", { roomCode: room.code, cpuId: cpu?.id ?? cpuId });
+    this.broadcastRoomState(room);
+  }
+
+  /**
+   * Default hero for a CPU companion: ranged and support first (archer, healer,
+   * mage) so any party has damage from range and a healer, then the front line.
+   */
+  private defaultCpuHero(taken: Set<string>): string {
+    const ids = this.heroIds();
+    const preferred = ["archer", "healer", "mage", "templar", "berserker"];
+    for (const id of preferred) {
+      if (ids.includes(id) && !taken.has(id)) return id;
+    }
+    return this.defaultHeroId(taken);
+  }
+
+  /** Phase 10: open lobby parties with at least one free seat (the "find a party" list). */
+  listRooms(): RoomListEntryV2[] {
+    const out: RoomListEntryV2[] = [];
+    for (const room of this.rooms.values()) {
+      if (room.state !== "lobby") continue;
+      const humans = room.players.length;
+      const cpus = room.cpus.length;
+      const players = humans + cpus;
+      if (players >= room.maxPlayers) continue;
+      const host = this.sessions.get(room.hostId);
+      out.push({ code: room.code, hostName: host?.name ?? "Host", players, humans, cpus, maxPlayers: room.maxPlayers });
+    }
+    return out;
+  }
+
+  private sendRoomList(session: Session): void {
+    this.send(session, { type: "room.list", rooms: this.listRooms() });
   }
 
   private setReady(session: Session, ready: boolean): void {
@@ -686,6 +839,10 @@ export class RoomManager {
       }
       roster.push(entry);
     }
+    // Phase 10: CPU companions fill the remaining seats after the human players.
+    for (const cpu of room.cpus) {
+      roster.push({ id: cpu.id, name: cpu.name, heroId: cpu.heroId });
+    }
     if (roster.length === 0) {
       this.sendError(this.connectedPlayers(room)[0]?.playerId ?? "", "not_ready", "No connected players in the party.");
       return;
@@ -702,9 +859,16 @@ export class RoomManager {
         waiting.ready = false;
       }
     }
-    room.players = roster.map((r) => r.id);
+    // room.players stays humans-only; the CPU companions live in room.cpus and join the sim roster.
+    const cpuIds = new Set(room.cpus.map((c) => c.id));
+    room.players = roster.filter((r) => !cpuIds.has(r.id)).map((r) => r.id);
     const sim = new MissionSim(this.data, { encounterId: room.encounterId, missionId: room.missionId, seed, players: roster, tickRate: 30, snapshotRate: 20, checkpoint: checkpoint ?? undefined });
     room.sim = sim;
+    // CPU companions are driven with the same inputs a client sends (see driveCompanions).
+    room.companions = new Map();
+    for (const cpu of room.cpus) {
+      if (sim.players.has(cpu.id)) room.companions.set(cpu.id, new CompanionController(sim, cpu.id, cpu.heroId));
+    }
     room.seed = seed;
     room.state = "active";
     room.since = now;
@@ -809,6 +973,7 @@ export class RoomManager {
       while (room.tickAccumulatorMs >= tickMs - 0.001 && steps < 12) {
         room.tickAccumulatorMs -= tickMs;
         steps += 1;
+        this.driveCompanions(room, sim);
         sim.step(tickMs / 1000);
         room.snapshotAccumulatorMs += tickMs;
         if (room.snapshotAccumulatorMs >= room.snapshotIntervalMs - 0.001) {
@@ -820,6 +985,20 @@ export class RoomManager {
       if (sim.state !== "active") {
         this.finishMission(room, nowMs);
       }
+    }
+  }
+
+  /**
+   * Phase 10: feeds every CPU companion its next 30 Hz input. During the boss
+   * arrival cutscene the CPU confirms at once (it has no video to watch), so
+   * the hold waits only for the human players.
+   */
+  private driveCompanions(room: Room, sim: MissionSim): void {
+    if (room.companions.size === 0) return;
+    for (const [cpuId, controller] of room.companions) {
+      if (!sim.players.has(cpuId)) continue;
+      if (sim.bossIntroHold) sim.ackBossCutscene(cpuId);
+      else sim.queueInput(cpuId, controller.nextInput());
     }
   }
 
