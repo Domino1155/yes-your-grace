@@ -31,6 +31,7 @@ var _save: Dictionary = {}
 var _profile: Dictionary = {}
 var _hero_ids: Array = []
 var _mission_ids: Array = []
+var _mission_medals: Dictionary = {}  # mission id -> medals block (missions.json)
 var _storage_path := DESKTOP_PATH
 var _storage_source := "memory"
 var _loaded_from_storage := false
@@ -68,12 +69,17 @@ func _ensure_loaded() -> void:
 		if entry is Dictionary:
 			_hero_ids.append(str(entry.get("heroId", entry.get("id", ""))))
 	_mission_ids = []
+	_mission_medals = {}
 	var missions: Dictionary = HeroData.load_missions()
 	var mission_list: Variant = missions.get("missions", [])
 	if mission_list is Array:
 		for entry in mission_list:
 			if entry is Dictionary:
-				_mission_ids.append(str(entry.get("id", "")))
+				var mission_id := str(entry.get("id", ""))
+				_mission_ids.append(mission_id)
+				var medals: Variant = entry.get("medals", null)
+				if MedalRules.has_rules(medals):
+					_mission_medals[mission_id] = medals
 	_read_storage()
 
 
@@ -101,7 +107,7 @@ func _read_storage() -> void:
 	if not raw.is_empty():
 		parsed = JSON.parse_string(raw)
 	if parsed is Dictionary:
-		_profile = PlayerProfile.normalize(parsed, _save, _hero_ids, _mission_ids, _now_ms())
+		_profile = PlayerProfile.normalize(parsed, _save, _hero_ids, _mission_ids, _now_ms(), _mission_medals)
 		_loaded_from_storage = true
 	else:
 		_profile = PlayerProfile.default_profile(_save, _now_ms())
@@ -206,6 +212,28 @@ func best_seconds(mission_id: String) -> float:
 	return 0.0
 
 
+## Replay rewards: saved record of one hero for one mission ({} when none).
+func hero_record(mission_id: String, hero_id: String) -> Dictionary:
+	_ensure_loaded()
+	return PlayerProfile.hero_record(_profile, mission_id, hero_id)
+
+
+## Replay rewards: this hero's best clear time on the mission (0.0 when none).
+func best_seconds_for_hero(mission_id: String, hero_id: String) -> float:
+	_ensure_loaded()
+	var record := PlayerProfile.hero_record(_profile, mission_id, hero_id)
+	return float(record.get("bestSeconds", 0.0))
+
+
+## Replay rewards: the medals block of a mission from missions.json ({} when none).
+func mission_medals(mission_id: String) -> Dictionary:
+	_ensure_loaded()
+	var medals: Variant = _mission_medals.get(mission_id, {})
+	if medals is Dictionary:
+		return (medals as Dictionary).duplicate(true)
+	return {}
+
+
 # ---------------------------------------------------------------------------
 # Profile changes
 # ---------------------------------------------------------------------------
@@ -279,14 +307,19 @@ func add_future_unlock(id: String, count: int = 1) -> int:
 ## Records a finished solo mission: potions kept, XP, level, completion, future
 ## items, stats. `run` holds `result` ("success"/"failed") and the run counters
 ## (`banditsDefeated`, `civiliansRescued`, `containersOpened`,
-## `pickupsCollected`, `deaths`). Returns the progress summary.
-func record_mission(mission_id: String, run: Dictionary, seconds: float, potions: int, future_unlocks: Dictionary = {}) -> Dictionary:
+## `pickupsCollected`, `deaths`). `hero_id` + `medals` (the mission's medals
+## block; defaults to the one in missions.json) save the per-hero record:
+## best time, medals and rank. Returns the progress summary.
+func record_mission(mission_id: String, run: Dictionary, seconds: float, potions: int, future_unlocks: Dictionary = {}, hero_id: String = "", medals: Variant = null) -> Dictionary:
 	_ensure_loaded()
-	var recorded := PlayerProfile.record_mission(_profile, _save, mission_id, run, seconds, potions, future_unlocks)
+	var rules: Variant = medals
+	if rules == null:
+		rules = _mission_medals.get(mission_id, null)
+	var recorded := PlayerProfile.record_mission(_profile, _save, mission_id, run, seconds, potions, future_unlocks, hero_id, rules)
 	_profile = recorded["profile"]
 	_profile["updatedAt"] = _now_ms()
 	_commit()
-	return {
+	var summary := {
 		"xpGained": int(recorded["xpGained"]),
 		"xp": int(_profile.get("xp", 0)),
 		"level": int(_profile.get("level", 1)),
@@ -295,6 +328,10 @@ func record_mission(mission_id: String, run: Dictionary, seconds: float, potions
 		"levelUp": bool(recorded["levelUp"]),
 		"potions": int(_profile.get("potions", 0)),
 	}
+	for key in ["heroId", "medals", "score", "rank", "rankTitle", "bestSeconds", "newBestTime", "newBestScore", "heroRecord"]:
+		if recorded.has(key):
+			summary[key] = recorded[key]
+	return summary
 
 
 ## Resets the profile to a new one (defaults from progression.json).

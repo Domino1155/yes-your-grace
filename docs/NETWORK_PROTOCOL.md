@@ -73,6 +73,7 @@ The implemented v1 contract is small on purpose. It proves the riskiest integrat
 | `GET`, `HEAD` | `/healthz` | `200` JSON status. Other methods return `405`. |
 | `GET`, `HEAD` | `/` and static files | Exported Godot Web build from `POC_STATIC_DIR`. |
 | `GET` upgrade | `/ws` | WebSocket upgrade handled by `ConnectionHub`. |
+| `GET`, `POST`, `OPTIONS` | `/leaderboard/weekly` | Replay rewards (2026-12-23): weekly best-time list for Mission 1 (see §8.0.4). `GET` reads the list, `POST` submits a solo full clear, `OPTIONS` answers the CORS preflight. |
 
 `GET /healthz` response:
 
@@ -356,6 +357,19 @@ Because Godot GDScript cannot import TypeScript, the proof client keeps its smal
 - **Mission roster:** `mission.start.players` lists the connected humans first, then the CPU companions (`cpu_1` …). The server feeds each companion its 30 Hz input (`CompanionController`); clients treat them like any other remote player (snapshots, events, revive rules). `room.players`, sessions, profiles, `mission.result.progress`, Next Mission counts and room-full checks cover humans only; the companions stay in the room and in the roster after a wipe retry.
 - **Find a party:** `room.list` returns the lobby rooms (`state === "lobby"`) that have a free seat, with their human and CPU counts. The client polls it every 2.0 s while the FIND A PARTY view is open. Joining a listed party is a normal `room.join` with the listed `code` (`room_not_found` / `room_full` are still possible if the room changed in between).
 - **Resume takeover:** when a resumed `hello` attaches a session to a new connection, the server closes and detaches any older connection of the same player (close code 4001, `session_resumed_elsewhere`). A close event from a connection that no longer owns the session does not disconnect the player (`handleDisconnect(playerId, connectionId)`).
+
+### 8.0.4 Replay rewards: medals, rank and weekly best times (implemented 2026-12-23)
+
+- **Client → server:** `leaderboard.get { missionId?, heroId? }` (optional mission, default Mission 1; optional hero filter). Strictly validated; unknown mission or hero answers with a `bad_request` error.
+- **Server → client:** `leaderboard.weekly { missionId, heroId, weekId, weekStartMs, weekEndMs, entries[], total, you }`. Each entry is `{ place, name, heroId, seconds, rank, score }`; `you` is `{ place, seconds, heroId }` for the requesting player or `null`. The list is the week's best time per player (top 10), one entry per identity, for the requested mission.
+- **Identity:** the session's profile key when `hello` sent one, otherwise `player:<playerId>`.
+- **Mission result progress:** each `mission.result.progress[]` entry may now also carry `heroId`, `rank`, `rankTitle`, `score`, `bestSeconds` (best time of this hero on this mission after the run), `newBestTime` and `newBestScore` (booleans). They are present for missions with medal rules (Mission 1) and absent otherwise.
+- **When the weekly list is recorded:** on an online mission success in `RoomManager.finishMission` (only missions with `medals` rules, only when all civilians are rescued). The player's slower run does not replace their weekly entry.
+- **Solo HTTP route:** the server also serves `/leaderboard/weekly` for solo play on the same origin (`server/src/http/leaderboardApi.ts`):
+  - `GET /leaderboard/weekly?missionId=<id>&heroId=<id>&key=<profileKey>` → `{ ok: true, weekly }` with the same shape as `leaderboard.weekly`.
+  - `POST /leaderboard/weekly` body `{ missionId, heroId, seconds, name, profileKey, stats: { civiliansRescued, containersOpened, downs } }` → `{ ok: true, entry, improved, weekly }`. `missionId` defaults to Mission 1; `heroId` is required; body limit 4096 bytes; `seconds` must be 30–7200; counts are clamped to the mission totals; `civiliansRescued` must equal the mission total (full clear only); missions without medal rules answer 400; unknown mission 404; unknown hero 400. `profileKey` (8–64 chars `[A-Za-z0-9_-]`) is the identity; without it the identity is `guest:<lowercase name>`.
+  - CORS: `Access-Control-Allow-Origin: *`, methods `GET, POST, OPTIONS`, headers `content-type`.
+- **Persistence:** `WeeklyBestStore` writes JSON (`WEEKLY_BEST_STORE`, default `var/weekly_best.json`) and keeps the current week and the previous week; older weeks are pruned. Week boundaries are ISO weeks in UTC (Monday 00:00:00 UTC to the next Monday 00:00:00 UTC).
 
 ### 8.1 Rates and message content (implemented as listed in §8)
 

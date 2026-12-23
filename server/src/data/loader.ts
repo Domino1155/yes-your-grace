@@ -614,6 +614,57 @@ function validateCrossReferences(data: GameData): string[] {
       );
     }
 
+    // Replay rewards: medal thresholds and rank ladder.
+    if (mission.medals) {
+      const medals = mission.medals;
+      const maxScore = medals.points.gold * 4;
+      if (medals.points.silver >= medals.points.gold || medals.points.bronze >= medals.points.silver) {
+        issues.push(`${prefix} medals.points must fall from gold to silver to bronze.`);
+      }
+      for (let i = 0; i < medals.ranks.length; i += 1) {
+        const rank = medals.ranks[i];
+        const previous = i > 0 ? medals.ranks[i - 1] : undefined;
+        if (!rank) continue;
+        if (i === 0 && rank.minScore > maxScore) {
+          issues.push(`${prefix} medals.ranks[0].minScore is above the maximum medal score ${maxScore}.`);
+        }
+        if (previous && rank.minScore >= previous.minScore) {
+          issues.push(`${prefix} medals.ranks must have strictly falling minScore values.`);
+        }
+      }
+      if (medals.ranks[medals.ranks.length - 1]?.minScore !== 0) {
+        issues.push(`${prefix} medals.ranks must end at minScore 0 so every clear gets a rank.`);
+      }
+      for (const id of duplicates(medals.ranks.map((r) => r.id))) {
+        issues.push(`${prefix} has duplicate medal rank id "${id}".`);
+      }
+      const cats = medals.categories;
+      const wants: Array<[string, "lower" | "higher"]> = [
+        ["time", "lower"],
+        ["downs", "lower"],
+        ["civilians", "higher"],
+        ["containers", "higher"],
+      ];
+      for (const [key, direction] of wants) {
+        const cat = cats[key as keyof typeof cats];
+        if (cat.direction !== direction) {
+          issues.push(`${prefix} medals.categories.${key}.direction must be "${direction}".`);
+        }
+        const ordered = direction === "lower" ? cat.gold <= cat.silver && cat.silver <= cat.bronze : cat.gold >= cat.silver && cat.silver >= cat.bronze;
+        if (!ordered) {
+          issues.push(`${prefix} medals.categories.${key} thresholds must run from gold to bronze (${direction} is better).`);
+        }
+      }
+      const containerTotal = mission.sections.reduce((sum, s) => sum + s.loot.length, 0);
+      if (cats.time.gold <= 0) issues.push(`${prefix} medals.categories.time.gold must be above 0 seconds.`);
+      if (cats.civilians.gold > mission.civilians.length || cats.civilians.gold < 1) {
+        issues.push(`${prefix} medals.categories.civilians.gold must be 1..${mission.civilians.length}.`);
+      }
+      if (cats.containers.gold > containerTotal || cats.containers.gold < 1) {
+        issues.push(`${prefix} medals.categories.containers.gold must be 1..${containerTotal}.`);
+      }
+    }
+
     let totalEnemies = 0;
     for (const section of mission.sections) {
       for (const wave of section.waves) {

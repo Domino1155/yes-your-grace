@@ -226,6 +226,7 @@ func _ready() -> void:
 	Net.snapshot_received.connect(_on_snapshot)
 	Net.mission_result_received.connect(_on_result)
 	Net.mission_next_status_received.connect(_on_next_status)
+	Net.weekly_best_received.connect(_on_weekly_best)
 	Net.connection_changed.connect(_on_connection_changed)
 	next_flow = MissionProgression.new()
 
@@ -1456,9 +1457,18 @@ func _show_result_overlay(won: bool) -> void:
 	if won:
 		_toast("MISSION COMPLETE!", Color("8de08a"))
 		Audio.play_victory()
+		# Replay rewards: ask the server for this week's best-time list (only
+		# for missions that have medal rules; Mission 2 has none yet).
+		if Net.status == "connected" and _weekly_applicable():
+			Net.request_weekly_best(str(start.get("missionId", "")))
 	else:
 		_toast("MISSION FAILED", UiKit.COLOR_RED)
 		Audio.play_defeat()
+
+
+## Replay rewards: the server answered leaderboard.get with this week's list.
+func _on_weekly_best(_weekly: Dictionary) -> void:
+	_request_hud_redraw()
 
 
 # ---------------------------------------------------------------------------
@@ -2666,6 +2676,55 @@ func _draw_result_overlay(ci: CanvasItem) -> void:
 		if bool(mine.get("levelUp", false)):
 			p_line = "LEVEL UP!  " + p_line
 		UiKit.draw_text_centered(ci, p_line, 320.0, 188.0, 8, UiKit.COLOR_GOLD_LIGHT, true)
+	# Replay rewards: this hero's rank and best time for the finished mission.
+	if success and not mine.is_empty() and str(mine.get("rank", "")) != "":
+		var r_line := "HERO RANK %s (%s)  -  BEST TIME %s" % [str(mine.get("rank", "")), str(mine.get("rankTitle", "")), _format_duration(float(mine.get("bestSeconds", 0.0)))]
+		if bool(mine.get("newBestTime", false)):
+			r_line += "  -  NEW BEST!"
+		UiKit.draw_text_centered(ci, r_line, 320.0, 199.0, 8, UiKit.COLOR_CREAM, true)
+	if success:
+		_draw_weekly_list(ci)
+
+
+## Replay rewards: true when the finished mission has medal rules (and so a
+## weekly best-time list). Mission 2 has no rules yet.
+func _weekly_applicable() -> bool:
+	var wanted := str(start.get("missionId", ""))
+	var m := HeroData.mission_by_id(wanted)
+	if wanted != "" and str(m.get("id", "")) != wanted:
+		return false
+	return MedalRules.has_rules(m.get("medals", null))
+
+
+## Replay rewards: this week's online best-time list (from leaderboard.weekly).
+func _draw_weekly_list(ci: CanvasItem) -> void:
+	if not _weekly_applicable():
+		return
+	ci.draw_rect(Rect2(176, 211, 288, 1), UiKit.COLOR_PANEL_BORDER)
+	var weekly := Net.weekly_best
+	if weekly.is_empty():
+		UiKit.draw_text_centered(ci, "WEEKLY BEST: LOADING THIS WEEK'S LIST...", 320.0, 218.0, 8, UiKit.COLOR_MUTED)
+		return
+	var entries: Array = weekly.get("entries", []) if weekly.get("entries", []) is Array else []
+	var m_name := str(HeroData.mission_by_id(str(start.get("missionId", ""))).get("name", "MISSION 1")).to_upper()
+	UiKit.draw_text(ci, "WEEKLY BEST  -  %s" % m_name, Vector2(186.0, 217.0), 8, UiKit.COLOR_GOLD, true)
+	UiKit.draw_text_right(ci, "WEEK %s" % str(weekly.get("weekId", "")), 454.0, 217.0, 8, UiKit.COLOR_MUTED)
+	if entries.is_empty():
+		UiKit.draw_text_centered(ci, "NO TIMES YET THIS WEEK  -  BE THE FIRST", 320.0, 236.0, 8, UiKit.COLOR_CREAM)
+		return
+	for i in mini(entries.size(), 5):
+		if not (entries[i] is Dictionary):
+			continue
+		var e: Dictionary = entries[i]
+		var ry := 230.0 + float(i) * 11.0
+		UiKit.draw_text(ci, "%d. %s (%s)" % [int(e.get("place", i + 1)), str(e.get("name", "HERO")).to_upper(), str(e.get("heroId", "")).to_upper()], Vector2(186.0, ry), 8, UiKit.COLOR_CREAM if i > 0 else UiKit.COLOR_GOLD_LIGHT, i == 0)
+		UiKit.draw_text_right(ci, "%s  %s" % [_format_duration(float(e.get("seconds", 0.0))), str(e.get("rank", ""))], 454.0, ry, 8, UiKit.COLOR_GOLD_LIGHT, i == 0)
+	var shown := float(mini(entries.size(), 5))
+	var you: Variant = weekly.get("you", null)
+	if you is Dictionary:
+		UiKit.draw_text_centered(ci, "YOUR WEEKLY PLACE: #%d  -  %s" % [int((you as Dictionary).get("place", 0)), _format_duration(float((you as Dictionary).get("seconds", 0.0)))], 320.0, 230.0 + shown * 11.0 + 2.0, 8, Color("8de08a"), true)
+	var total := int(weekly.get("total", entries.size()))
+	UiKit.draw_text_centered(ci, "%d %s THIS WEEK  -  THE LIST STARTS AGAIN MONDAY" % [total, "PLAYER" if total == 1 else "PLAYERS"], 320.0, 230.0 + shown * 11.0 + 13.0, 8, UiKit.COLOR_MUTED)
 
 
 ## Phase 7: this player's entry of the mission.result `progress` list (if any).
@@ -2786,6 +2845,7 @@ func get_debug_state() -> Dictionary:
 		"resultOverlay": result_overlay,
 		"confirmLeave": confirm_leave,
 		"nextStatus": next_status,
+		"weekly": Net.weekly_best.duplicate(true),
 		"nextConfirm": next_flow.to_debug() if next_flow != null else {},
 		"nextPending": next_pending,
 		"mute": {"music": Settings.is_muted("music"), "sfx": Settings.is_muted("sfx")},

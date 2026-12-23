@@ -467,6 +467,41 @@ const sectionSchema = z.object({
   ),
 });
 
+/** Replay rewards: one medal category from the numbers a mission run already records. */
+const medalCategorySchema = z.object({
+  label: z.string().min(1),
+  /** "lower" (time, downs) gives gold when the value is <= threshold; "higher" when >= threshold. */
+  direction: z.enum(["lower", "higher"]),
+  gold: z.number().min(0),
+  silver: z.number().min(0),
+  bronze: z.number().min(0),
+});
+
+/** Replay rewards: medals from time, civilians, containers and downs, plus a rank per hero. */
+const medalsSchema = z.object({
+  version: z.literal(1),
+  points: z.object({
+    gold: z.number().int().min(1),
+    silver: z.number().int().min(1),
+    bronze: z.number().int().min(1),
+  }),
+  ranks: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[A-Z][A-Z0-9_-]{0,7}$/),
+        title: z.string().min(1),
+        minScore: z.number().int().min(0),
+      }),
+    )
+    .min(1),
+  categories: z.object({
+    time: medalCategorySchema,
+    civilians: medalCategorySchema,
+    containers: medalCategorySchema,
+    downs: medalCategorySchema,
+  }),
+});
+
 const missionSchema = z.object({
   id: idSchema,
   order: z.number().int().min(1),
@@ -511,6 +546,8 @@ const missionSchema = z.object({
     title: z.string().min(1),
     summary: z.string().min(1),
   }),
+  /** Replay rewards (optional): medals from recorded run numbers and a rank per hero. */
+  medals: medalsSchema.optional(),
 });
 
 export const missionsSchema = z.object({

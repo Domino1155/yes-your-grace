@@ -120,6 +120,17 @@ export interface LobbyRemoveCpuV2 {
 }
 
 /**
+ * Replay rewards: ask for this week's best-time list. Both fields are
+ * optional: no missionId asks for the server's default mission (Mission 1),
+ * no heroId lists all heroes.
+ */
+export interface LeaderboardGetV2 {
+  type: "leaderboard.get";
+  missionId?: string;
+  heroId?: string;
+}
+
+/**
  * Player input. Sent at 30 Hz (and on change). `move` is held; `revive` is
  * held; `jump`, `primary`, `ability`, `potion`, `interact` are press edges
  * for the current tick. `aimX`/`aimY` is the cursor world position.
@@ -182,7 +193,8 @@ export type ClientMessageV2 =
   | MissionRetryV2
   | MissionLeaveV2
   | MissionNextConfirmV2
-  | MissionBossCutsceneV2;
+  | MissionBossCutsceneV2
+  | LeaderboardGetV2;
 
 // ---------------------------------------------------------------------------
 // Server -> client
@@ -538,6 +550,43 @@ export interface MissionProgressV2 {
   potions: number;
   unlockedHeroes: string[];
   futureUnlocks: Record<string, number>;
+  /** Replay rewards: this hero's record after the run (present when the mission has medal rules). */
+  heroId?: string;
+  rank?: string;
+  rankTitle?: string;
+  score?: number;
+  bestSeconds?: number;
+  newBestTime?: boolean;
+  newBestScore?: boolean;
+}
+
+/** One line of the weekly best-time list. */
+export interface WeeklyBestEntryV2 {
+  place: number;
+  name: string;
+  heroId: string;
+  seconds: number;
+  /** Hero rank id of that run ("S".."D"). */
+  rank: string;
+  score: number;
+}
+
+/** Replay rewards: this week's best-time list for one mission (best time first). */
+export interface WeeklyBestListV2 {
+  type: "leaderboard.weekly";
+  missionId: string;
+  /** Hero filter that was applied, or null for all heroes. */
+  heroId: string | null;
+  /** ISO week id, for example "2026-W52". */
+  weekId: string;
+  /** Monday 00:00 UTC of the week (epoch ms). */
+  weekStartMs: number;
+  /** Next Monday 00:00 UTC (epoch ms). */
+  weekEndMs: number;
+  entries: WeeklyBestEntryV2[];
+  total: number;
+  /** The asking player's own line this week, when they have one. */
+  you: { place: number; seconds: number; heroId: string } | null;
 }
 
 export interface MissionResultV2 {
@@ -570,7 +619,8 @@ export type ServerMessageV2 =
   | MissionStartV2
   | SnapshotV2
   | MissionResultV2
-  | MissionNextStatusV2;
+  | MissionNextStatusV2
+  | WeeklyBestListV2;
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; issues: string[] };
 
@@ -631,6 +681,10 @@ const SELECT_HERO_KEYS = new Set(["type", "heroId"]);
 const READY_KEYS = new Set(["type", "ready"]);
 const ADD_CPU_KEYS = new Set(["type", "heroId"]);
 const REMOVE_CPU_KEYS = new Set(["type", "cpuId"]);
+const LEADERBOARD_GET_KEYS = new Set(["type", "missionId", "heroId"]);
+const MISSION_ID_PATTERN = /^[a-z0-9][a-z0-9_]{0,63}$/;
+const RANK_ID_PATTERN = /^[A-Z][A-Z0-9_-]{0,7}$/;
+const MAX_WEEK_ID_LENGTH = 16;
 const CPU_ID_PATTERN = /^cpu_[1-9][0-9]{0,2}$/;
 const INPUT_KEYS = new Set([
   "type",
@@ -751,6 +805,25 @@ function parseRemoveCpu(record: JsonRecord, issues: string[]): ParseResult<Lobby
   return { ok: true, value: { type: "lobby.removeCpu", cpuId: record.cpuId as string } };
 }
 
+function parseLeaderboardGet(record: JsonRecord, issues: string[]): ParseResult<LeaderboardGetV2> {
+  checkKeys(record, LEADERBOARD_GET_KEYS, issues);
+  let missionId: string | undefined;
+  if (record.missionId !== undefined) {
+    if (typeof record.missionId !== "string" || !MISSION_ID_PATTERN.test(record.missionId)) issues.push("missionId: Expected a mission id.");
+    else missionId = record.missionId;
+  }
+  let heroId: string | undefined;
+  if (record.heroId !== undefined) {
+    if (typeof record.heroId !== "string" || !HERO_ID_PATTERN.test(record.heroId)) issues.push("heroId: Expected a hero id.");
+    else heroId = record.heroId;
+  }
+  if (issues.length > 0) return fail(issues);
+  const value: LeaderboardGetV2 = { type: "leaderboard.get" };
+  if (missionId !== undefined) value.missionId = missionId;
+  if (heroId !== undefined) value.heroId = heroId;
+  return { ok: true, value };
+}
+
 function parseInput(record: JsonRecord, issues: string[]): ParseResult<InputV2> {
   checkKeys(record, INPUT_KEYS, issues);
   if (!isIntegerInRange(record.seq, 0, MAX_SEQUENCE)) issues.push(`seq: Expected an integer from 0 to ${MAX_SEQUENCE}.`);
@@ -831,6 +904,8 @@ export function parseClientMessageV2(raw: unknown): ParseResult<ClientMessageV2>
     case "mission.boss_cutscene":
       checkKeys(raw, EMPTY_KEYS, issues);
       return issues.length > 0 ? fail(issues) : { ok: true, value: { type: "mission.boss_cutscene" } };
+    case "leaderboard.get":
+      return parseLeaderboardGet(raw, issues);
     default:
       return fail(["type: Expected a Realmbreakers v2 message type."]);
   }
@@ -847,6 +922,7 @@ const SERVER_TYPES = new Set([
   "snapshot",
   "mission.result",
   "mission.next_status",
+  "leaderboard.weekly",
 ]);
 
 /**
@@ -973,7 +1049,14 @@ export function parseServerMessageV2(raw: unknown): ParseResult<ServerMessageV2>
               typeof entry.levelUp !== "boolean" ||
               !isIntegerInRange(entry.potions, 0, MAX_POTIONS) ||
               !Array.isArray(entry.unlockedHeroes) ||
-              !isRecord(entry.futureUnlocks)
+              !isRecord(entry.futureUnlocks) ||
+              (entry.heroId !== undefined && typeof entry.heroId !== "string") ||
+              (entry.rank !== undefined && (typeof entry.rank !== "string" || !RANK_ID_PATTERN.test(entry.rank))) ||
+              (entry.rankTitle !== undefined && typeof entry.rankTitle !== "string") ||
+              (entry.score !== undefined && !isIntegerInRange(entry.score, 0, 1000)) ||
+              (entry.bestSeconds !== undefined && (!isFiniteNumber(entry.bestSeconds) || entry.bestSeconds < 0)) ||
+              (entry.newBestTime !== undefined && typeof entry.newBestTime !== "boolean") ||
+              (entry.newBestScore !== undefined && typeof entry.newBestScore !== "boolean")
             ) {
               issues.push("progress[]: Expected { playerId, xpGained, xp, level, levelUp, potions, unlockedHeroes, futureUnlocks }.");
               break;
@@ -982,6 +1065,47 @@ export function parseServerMessageV2(raw: unknown): ParseResult<ServerMessageV2>
         }
       }
       break;
+    case "leaderboard.weekly": {
+      if (typeof raw.missionId !== "string") issues.push("missionId: Expected a string.");
+      if (raw.heroId !== null && typeof raw.heroId !== "string") issues.push("heroId: Expected a string or null.");
+      if (typeof raw.weekId !== "string" || raw.weekId.length < 1 || raw.weekId.length > MAX_WEEK_ID_LENGTH) {
+        issues.push("weekId: Expected an ISO week id.");
+      }
+      if (!isIntegerInRange(raw.weekStartMs, 0, Number.MAX_SAFE_INTEGER)) issues.push("weekStartMs: Expected an integer.");
+      if (!isIntegerInRange(raw.weekEndMs, 0, Number.MAX_SAFE_INTEGER)) issues.push("weekEndMs: Expected an integer.");
+      if (!isIntegerInRange(raw.total, 0, MAX_SEQUENCE)) issues.push("total: Expected an integer.");
+      if (!Array.isArray(raw.entries)) issues.push("entries: Expected an array.");
+      else {
+        for (const entry of raw.entries) {
+          if (
+            !isRecord(entry) ||
+            !isIntegerInRange(entry.place, 1, MAX_SEQUENCE) ||
+            typeof entry.name !== "string" ||
+            typeof entry.heroId !== "string" ||
+            !isFiniteNumber(entry.seconds) ||
+            (entry.seconds as number) < 0 ||
+            typeof entry.rank !== "string" ||
+            !RANK_ID_PATTERN.test(entry.rank) ||
+            !isIntegerInRange(entry.score, 0, 1000)
+          ) {
+            issues.push("entries[]: Expected { place, name, heroId, seconds, rank, score }.");
+            break;
+          }
+        }
+      }
+      if (raw.you !== null) {
+        if (
+          !isRecord(raw.you) ||
+          !isIntegerInRange(raw.you.place, 1, MAX_SEQUENCE) ||
+          !isFiniteNumber(raw.you.seconds) ||
+          (raw.you.seconds as number) < 0 ||
+          typeof raw.you.heroId !== "string"
+        ) {
+          issues.push("you: Expected { place, seconds, heroId } or null.");
+        }
+      }
+      break;
+    }
     case "mission.next_status":
       if (typeof raw.active !== "boolean") issues.push("active: Expected a boolean.");
       if (typeof raw.missionId !== "string") issues.push("missionId: Expected a string.");

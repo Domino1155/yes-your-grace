@@ -666,6 +666,71 @@
           "BREAK SUPPLY CRATES AND PRESS {interact} TO OPEN CHESTS AND RESCUE VILLAGERS."
         ],
         "enterLine": "CHOOSE BEGIN MISSION TO ENTER THE BANDIT TERRITORY."
+      },
+      "medals": {
+        "version": 1,
+        "points": {
+          "gold": 3,
+          "silver": 2,
+          "bronze": 1
+        },
+        "ranks": [
+          {
+            "id": "S",
+            "title": "LEGEND",
+            "minScore": 11
+          },
+          {
+            "id": "A",
+            "title": "VETERAN",
+            "minScore": 9
+          },
+          {
+            "id": "B",
+            "title": "RAIDER",
+            "minScore": 6
+          },
+          {
+            "id": "C",
+            "title": "FIGHTER",
+            "minScore": 3
+          },
+          {
+            "id": "D",
+            "title": "RECRUIT",
+            "minScore": 0
+          }
+        ],
+        "categories": {
+          "time": {
+            "label": "TIME",
+            "direction": "lower",
+            "gold": 600,
+            "silver": 780,
+            "bronze": 1020
+          },
+          "civilians": {
+            "label": "CIVILIANS",
+            "direction": "higher",
+            "gold": 4,
+            "silver": 3,
+            "bronze": 2
+          },
+          "containers": {
+            "label": "CONTAINERS",
+            "direction": "higher",
+            "gold": 14,
+            "silver": 10,
+            "bronze": 6
+          },
+          "downs": {
+            "label": "DOWNS",
+            "direction": "lower",
+            "gold": 0,
+            "silver": 1,
+            "bronze": 2
+          }
+        }
       }
     },
     {

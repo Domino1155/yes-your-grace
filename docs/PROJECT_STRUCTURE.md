@@ -25,6 +25,7 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   ├── PHASE_1_REPORT.md             Phase 1 implemented, tested, not tested, outstanding, decisions
 │   ├── PHASE_2_REPORT.md             Phase 2 combat framework: implemented, tested, not covered, decisions
 │   ├── PHASE_11_REPORT.md            Mission 2 Blackthorn Fortress: mission chain, enemies, hazards, boss, tests, limits
+│   ├── PHASE_12_REPORT.md            Mission 1 replay rewards: medals, rank, profile records, weekly list, tests, limits
 │   ├── adr/                          Architecture decision records (reserved)
 │   └── evidence/                     Screenshots, browser results and automated check output
 │                                     (phase-0-*, phase-1-* and phase-2-*)
@@ -47,7 +48,8 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   └── levels/                       Reserved: collision, markers, camera bounds (Phase 6)
 ├── tests/                            Implemented: automated Node tests (`npm test` in server/)
 │   ├── protocol.test.mjs             Shared v1 contract validation tests
-│   └── data.test.mjs                 Data validation, heroes/abilities, training data, Mission 1 and Rusk alignment tests
+│   ├── data.test.mjs                 Data validation, heroes/abilities, training data, Mission 1 and Rusk alignment tests
+│   └── replay-rewards.test.mjs       Replay rewards (2026-12-23): medals, profile records, weekly list, protocol, HTTP route, online flow
 ├── server/                           Node.js 24 + TypeScript authoritative server (Phase 0)
 │   ├── package.json, package-lock.json, tsconfig.json
 │   ├── .env.example
@@ -65,10 +67,13 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   │   │   └── ...
 │   │   ├── scripts/validateData.ts   Implemented: npm run validate:data
 │   │   ├── http/staticServer.ts      Implemented: safe static build server (also serves the Phase 1 game)
+│   │   ├── http/leaderboardApi.ts    Implemented 2026-12-23: GET/POST/OPTIONS /leaderboard/weekly (weekly best-time list)
 │   │   ├── net/ConnectionHub.ts      Implemented: upgrade checks (v1/v2), handshake, rate limit, ping/pong, resume
 │   │   ├── lobby/RoomManager.ts      Implemented Phase 5: rooms, codes, host, ready state, mission launch, retry, results, grace, resume
 │   │   ├── sim/                      Implemented Phase 5: authoritative mission simulation (mission.ts, combat.ts, ai.ts, civilians.ts)
-│   │   └── persistence/              Reserved: PostgreSQL access (Phase 7)
+│   │   │   └── medals.ts             Implemented 2026-12-23: medal and rank rules (mirror of client medal_rules.gd)
+│   │   └── persistence/              Implemented Phase 7: JSON profile store (ProfileStore.ts)
+│   │       └── WeeklyBestStore.ts    Implemented 2026-12-23: weekly best-time list (ISO week UTC, top 10, prune old weeks)
 │   └── dist/                         Generated: dist/server/src + dist/shared/protocol (ignored)
 ├── client/                           Godot 4.8 project (Compatibility, single-thread Web)
 │   ├── project.godot                 Implemented: main scene app.tscn, Settings autoload, pixel display, 11 input actions
@@ -86,6 +91,7 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
 │   │   ├── autoload/settings.gd      Implemented: settings, bindings, runtime InputMap, audio buses, localStorage/ConfigFile
 │   │   ├── core/
 │   │   │   ├── ui_kit.gd             Implemented: pixel UI kit and drawing helpers
+│   │   │   ├── medal_rules.gd        Implemented 2026-12-23: medal tiers, points, ranks (mirror of server sim/medals.ts)
 │   │   │   ├── hero_puppet.gd        Implemented: procedural placeholder hero puppets
 │   │   │   └── web_bridge.gd         Implemented: window.__realmbreakers bridge and event queue
 │   │   ├── data/hero_data.gd         Implemented: loader for res://data/heroes.json, balance.json, buffs.json, training.json
@@ -137,6 +143,7 @@ The repository is a monorepo: the Godot Web client, the Node.js/TypeScript serve
     ├── apply_input_map.gd            Implemented: writes the 11 Phase 1 input actions to project.godot
     ├── verify_input_map.gd           Implemented: checks the 11 Phase 1 actions and defaults
     ├── test_combat.gd                Implemented Phase 2: headless combat framework tests (885 checks)
+    ├── test_replay_rewards.gd        Implemented 2026-12-23: headless replay rewards tests (214 checks: rules, profile, Mission 1 scene)
     └── sync_client_data.mjs          Implemented: copies shared/data/*.json to client/data/
 ```
 

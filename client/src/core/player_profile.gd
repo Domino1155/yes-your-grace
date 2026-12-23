@@ -83,6 +83,7 @@ static func default_profile(save: Dictionary, now_ms: int) -> Dictionary:
 		"level": 1,
 		"unlockedHeroes": unlocked,
 		"completedMissions": {},
+		"records": {},
 		"stats": _empty_stats(),
 		"futureUnlocks": {},
 		"updatedAt": now_ms,
@@ -104,7 +105,8 @@ static func level_for_xp(xp: int, levels: Array) -> int:
 ## Normalizes any stored value into a valid profile: potions are clamped to
 ## 0..maxPotions, unknown heroes, missions and future unlocks are dropped, and
 ## every number is non-negative. Mirrors ProfileStore.normalizeProfile.
-static func normalize(raw: Variant, save: Dictionary, hero_ids: Array, mission_ids: Array, now_ms: int) -> Dictionary:
+## `mission_medals` maps a mission id to its `medals` block (missions.json).
+static func normalize(raw: Variant, save: Dictionary, hero_ids: Array, mission_ids: Array, now_ms: int, mission_medals: Dictionary = {}) -> Dictionary:
 	var base := default_profile(save, now_ms)
 	if not (raw is Dictionary):
 		return base
@@ -143,6 +145,29 @@ static func normalize(raw: Variant, save: Dictionary, hero_ids: Array, mission_i
 				"bestSeconds": snappedf(_float_at_least(rec.get("bestSeconds", 0.0), 0.0), 0.01),
 			}
 
+	var records: Dictionary = {}
+	var raw_records: Variant = source.get("records", null)
+	if raw_records is Dictionary:
+		for mission_id in (raw_records as Dictionary).keys():
+			var mkey := str(mission_id)
+			if not mission_ids.has(mkey):
+				continue
+			var hero_records: Variant = (raw_records as Dictionary)[mission_id]
+			if not (hero_records is Dictionary):
+				continue
+			var rules: Variant = mission_medals.get(mkey, null)
+			var mission_records: Dictionary = {}
+			for hero_id in (hero_records as Dictionary).keys():
+				var hkey := str(hero_id)
+				if not hero_ids.has(hkey):
+					continue
+				var value: Variant = (hero_records as Dictionary)[hero_id]
+				if not (value is Dictionary):
+					continue
+				mission_records[hkey] = MedalRules.normalize_record(value, rules)
+			if not mission_records.is_empty():
+				records[mkey] = mission_records
+
 	var stats := _empty_stats()
 	var raw_stats: Variant = source.get("stats", null)
 	if raw_stats is Dictionary:
@@ -174,6 +199,7 @@ static func normalize(raw: Variant, save: Dictionary, hero_ids: Array, mission_i
 		"level": level_for_xp(xp, _as_array(save.get("levels", []))),
 		"unlockedHeroes": unlocked,
 		"completedMissions": completed,
+		"records": records,
 		"stats": stats,
 		"futureUnlocks": future,
 		"updatedAt": _int_at_least(source.get("updatedAt", now_ms), now_ms),
@@ -198,10 +224,21 @@ static func xp_for_run(save: Dictionary, run: Dictionary) -> int:
 	return maxi(0, xp)
 
 
+## Reads the saved record of one hero for one mission ({} when there is none).
+static func hero_record(profile: Dictionary, mission_id: String, hero_id: String) -> Dictionary:
+	var records: Dictionary = _as_dict(profile.get("records", {}))
+	var mission_records: Dictionary = _as_dict(records.get(mission_id, {}))
+	return _as_dict(mission_records.get(hero_id, {})).duplicate(true)
+
+
 ## Records one finished mission in the profile. Returns
-## `{profile, xpGained, levelBefore, levelAfter, levelUp}`. `future_unlocks`
-## holds the future items the player picked up during this run (added once).
-static func record_mission(profile: Dictionary, save: Dictionary, mission_id: String, run: Dictionary, seconds: float, potions: int, future_unlocks: Dictionary) -> Dictionary:
+## `{profile, xpGained, levelBefore, levelAfter, levelUp}` plus, for a
+## successful run of a hero on a mission with medal rules, `{heroId, medals,
+## score, rank, rankTitle, bestSeconds, newBestTime, newBestScore, heroRecord}`.
+## `future_unlocks` holds the future items the player picked up during this run
+## (added once). `hero_id` + `medals` (the mission's medals block) save the
+## per-hero record: best time, medals and rank.
+static func record_mission(profile: Dictionary, save: Dictionary, mission_id: String, run: Dictionary, seconds: float, potions: int, future_unlocks: Dictionary, hero_id: String = "", medals: Variant = null) -> Dictionary:
 	var next: Dictionary = profile.duplicate(true)
 	var levels: Array = _as_array(save.get("levels", []))
 	var level_before := level_for_xp(int(next.get("xp", 0)), levels)
@@ -211,6 +248,7 @@ static func record_mission(profile: Dictionary, save: Dictionary, mission_id: St
 	next["level"] = level_for_xp(int(next["xp"]), levels)
 	var duration := maxf(0.0, seconds)
 	var completed: Dictionary = _as_dict(next.get("completedMissions", {}))
+	var record_result: Dictionary = {}
 	if str(run.get("result", "failed")) == "success":
 		var prev: Dictionary = completed.get(mission_id, {})
 		var count := _int_at_least(prev.get("count", 0), 0) + 1
@@ -220,6 +258,35 @@ static func record_mission(profile: Dictionary, save: Dictionary, mission_id: St
 			if prev_best > 0.0:
 				best = minf(prev_best, duration)
 		completed[mission_id] = {"count": count, "bestSeconds": snappedf(best, 0.01)}
+		# Replay rewards: per-hero best time, medals and rank.
+		if hero_id != "" and MedalRules.has_rules(medals):
+			var evaluated := MedalRules.evaluate(medals, {
+				"seconds": duration,
+				"civiliansRescued": int(run.get("civiliansRescued", 0)),
+				"containersOpened": int(run.get("containersOpened", 0)),
+				"downs": int(run.get("deaths", run.get("downs", 0))),
+			})
+			if not evaluated.is_empty():
+				var records: Dictionary = _as_dict(next.get("records", {})).duplicate(true)
+				var mission_records: Dictionary = _as_dict(records.get(mission_id, {})).duplicate(true)
+				var merged := MedalRules.merge_record(mission_records.get(hero_id, {}), duration, evaluated)
+				var record: Dictionary = merged["record"]
+				mission_records[hero_id] = record
+				records[mission_id] = mission_records
+				next["records"] = records
+				# The summary carries this run's medals and rank (shown on the result
+				# screen); heroRecord keeps the hero's best record saved in the profile.
+				record_result = {
+					"heroId": hero_id,
+					"medals": (evaluated["medals"] as Dictionary).duplicate(),
+					"score": int(evaluated["score"]),
+					"rank": str(evaluated["rank"]),
+					"rankTitle": str(evaluated["rankTitle"]),
+					"bestSeconds": float(record["bestSeconds"]),
+					"newBestTime": bool(merged["newBestTime"]),
+					"newBestScore": bool(merged["newBestScore"]),
+					"heroRecord": record.duplicate(true),
+				}
 	next["completedMissions"] = completed
 	var stats: Dictionary = _as_dict(next.get("stats", _empty_stats()))
 	if str(run.get("result", "failed")) == "success":
@@ -249,13 +316,16 @@ static func record_mission(profile: Dictionary, save: Dictionary, mission_id: St
 		if count > 0:
 			future[key] = _int_at_least(future.get(key, 0), 0) + count
 	next["futureUnlocks"] = future
-	return {
+	var summary := {
 		"profile": next,
 		"xpGained": xp_gained,
 		"levelBefore": level_before,
 		"levelAfter": int(next["level"]),
 		"levelUp": int(next["level"]) > level_before,
 	}
+	for key in record_result.keys():
+		summary[key] = record_result[key]
+	return summary
 
 
 static func valid_key(key: String) -> bool:
@@ -295,5 +365,6 @@ static func to_debug(profile: Dictionary) -> Dictionary:
 		"level": int(profile.get("level", 1)),
 		"unlockedHeroes": _as_array(profile.get("unlockedHeroes", [])).duplicate(),
 		"completedMissions": _as_dict(profile.get("completedMissions", {})).duplicate(true),
+		"records": _as_dict(profile.get("records", {})).duplicate(true),
 		"futureUnlocks": future.duplicate(true),
 	}

@@ -492,8 +492,24 @@ func _draw_info(ci: CanvasItem) -> void:
 	UiKit.draw_text_right(ci, "RIGHT CLICK", INFO_X1, 133, 8, UiKit.COLOR_GOLD_LIGHT, true, false)
 	UiKit.draw_text_right(ci, _ability_tag(ability), INFO_X1, 144, 8, Color("9cc8ff"), false, false)
 	var alines := _wrap_text(str(ability.get("description", "")), UiKit.font_regular(), 8, INFO_W)
-	for i in mini(alines.size(), 6):
-		UiKit.draw_text(ci, str(alines[i]), Vector2(INFO_X0, 158 + i * 10), 8, UiKit.COLOR_TEXT, false, false)
+	# Long ability texts (5+ lines) use a tighter line pitch so the record line below fits.
+	var a_lines: int = mini(alines.size(), 6)
+	var a_pitch := 9.0 if a_lines > 4 else 10.0
+	for i in a_lines:
+		UiKit.draw_text(ci, str(alines[i]), Vector2(INFO_X0, 158.0 + float(i) * a_pitch), 8, UiKit.COLOR_TEXT, false, false)
+	# Replay rewards: this hero's saved record for the mission (best rank and best time).
+	if _mode != "tutorial" and _mission_id != "":
+		var rec := Profile.hero_record(_mission_id, str(hero.get("id", "")))
+		var a_end := 158.0 + float(mini(alines.size(), 5)) * a_pitch
+		var rec_y := maxf(200.0, minf(a_end + 7.0, 209.0))
+		if rec_y - 5.0 >= a_end + 2.0:
+			UiKit.draw_divider(ci, INFO_X0, INFO_X1, rec_y - 5.0)
+		if rec.is_empty() or int(rec.get("clears", 0)) <= 0:
+			UiKit.draw_text(ci, "NO CLEAR WITH THIS HERO YET", Vector2(INFO_X0, rec_y), 8, UiKit.COLOR_MUTED, false, false)
+		else:
+			var best_s := float(rec.get("bestSeconds", 0.0))
+			var rec_txt := "BEST: RANK %s (%s)  -  %s" % [str(rec.get("rank", "D")), str(rec.get("rankTitle", "")), MedalRules.format_time(best_s) if best_s > 0.0 else "-"]
+			UiKit.draw_text(ci, rec_txt, Vector2(INFO_X0, rec_y), 8, UiKit.COLOR_GOLD_LIGHT, true, false)
 
 
 # ---------------------------------------------------------------------------

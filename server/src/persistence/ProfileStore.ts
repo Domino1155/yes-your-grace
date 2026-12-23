@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { GameData } from "../data/loader.js";
+import { evaluateMedals, hasMedalRules, mergeHeroRecord, normalizeHeroRecord, type HeroRecord, type MedalRules } from "../sim/medals.js";
 
 export interface ProfileCompletion {
   count: number;
@@ -37,6 +38,8 @@ export interface PlayerProfile {
   level: number;
   unlockedHeroes: string[];
   completedMissions: Record<string, ProfileCompletion>;
+  /** Replay rewards: per mission, per hero best time, medals and rank. */
+  records: Record<string, Record<string, HeroRecord>>;
   stats: ProfileStats;
   futureUnlocks: Record<string, number>;
   updatedAt: number;
@@ -53,6 +56,8 @@ export interface MissionRecordInput {
     containersOpened: number;
     pickupsCollected: number;
     deaths?: number;
+    /** Team downs of the finished mission (online results carry `downs`, not `deaths`). */
+    downs?: number;
   };
   potions: number;
   futureUnlocks?: Record<string, number>;
@@ -64,6 +69,10 @@ export interface MissionRecordResult {
   levelBefore: number;
   levelAfter: number;
   levelUp: boolean;
+  /** Replay rewards: the hero record after a successful run (absent for failed runs or without medal rules). */
+  heroRecord?: HeroRecord;
+  newBestTime?: boolean;
+  newBestScore?: boolean;
 }
 
 export interface ProfileStoreOptions {
@@ -123,6 +132,7 @@ export function defaultProfile(data: GameData, nowMs: number): PlayerProfile {
     level: 1,
     unlockedHeroes: save.heroes.filter((h) => h.unlocked).map((h) => h.heroId),
     completedMissions: {},
+    records: {},
     stats: {
       missionsCompleted: 0,
       missionsFailed: 0,
@@ -173,6 +183,22 @@ export function normalizeProfile(raw: unknown, data: GameData, nowMs: number): P
     }
   }
 
+  // Replay rewards: per mission, per hero records (best time, medals, rank).
+  const records: Record<string, Record<string, HeroRecord>> = {};
+  if (source.records && typeof source.records === "object") {
+    for (const [missionId, heroEntries] of Object.entries(source.records as Record<string, unknown>)) {
+      if (!knownMissions.has(missionId) || !heroEntries || typeof heroEntries !== "object") continue;
+      const mission = data.missions.missions.find((m) => m.id === missionId);
+      const rules = mission && hasMedalRules(mission.medals) ? (mission.medals as MedalRules) : null;
+      const missionRecords: Record<string, HeroRecord> = {};
+      for (const [heroId, value] of Object.entries(heroEntries as Record<string, unknown>)) {
+        if (!knownHeroes.has(heroId) || !value || typeof value !== "object") continue;
+        missionRecords[heroId] = normalizeHeroRecord(value, rules);
+      }
+      if (Object.keys(missionRecords).length > 0) records[missionId] = missionRecords;
+    }
+  }
+
   const rawStats = source.stats && typeof source.stats === "object" ? (source.stats as Record<string, unknown>) : {};
   const stats: ProfileStats = {
     missionsCompleted: intAtLeast(rawStats.missionsCompleted, 0),
@@ -202,6 +228,7 @@ export function normalizeProfile(raw: unknown, data: GameData, nowMs: number): P
     level: levelForXp(xp, save.levels),
     unlockedHeroes,
     completedMissions,
+    records,
     stats,
     futureUnlocks,
     updatedAt: intAtLeast(source.updatedAt, nowMs),
@@ -307,6 +334,7 @@ export class ProfileStore {
     profile.xp += xpGained;
     profile.level = levelForXp(profile.xp, save.levels);
     const seconds = Math.round(finiteAtLeast(input.seconds, 0) * 100) / 100;
+    let recordUpdate: { record: HeroRecord; newBestTime: boolean; newBestScore: boolean } | null = null;
     if (input.result === "success") {
       const prev = profile.completedMissions[input.missionId];
       const count = (prev?.count ?? 0) + 1;
@@ -314,6 +342,24 @@ export class ProfileStore {
       profile.completedMissions[input.missionId] = { count, bestSeconds: best };
       profile.stats.missionsCompleted += 1;
       profile.stats.bossesDefeated += 1;
+      // Replay rewards: per-hero best time, medals and rank (only for a known hero and a mission with medal rules).
+      const mission = this.data.missions.missions.find((m) => m.id === input.missionId);
+      const rules = mission && hasMedalRules(mission.medals) ? (mission.medals as MedalRules) : null;
+      const knownHeroes = new Set(this.data.heroes.heroes.map((h) => h.id));
+      const heroId = typeof input.heroId === "string" ? input.heroId : "";
+      const evaluated = rules && knownHeroes.has(heroId)
+        ? evaluateMedals(rules, {
+            seconds,
+            civiliansRescued: intAtLeast(input.stats.civiliansRescued, 0),
+            containersOpened: intAtLeast(input.stats.containersOpened, 0),
+            downs: intAtLeast(input.stats.deaths ?? input.stats.downs ?? 0, 0),
+          })
+        : null;
+      if (rules && evaluated) {
+        const missionRecords = profile.records[input.missionId] ?? (profile.records[input.missionId] = {});
+        recordUpdate = mergeHeroRecord(missionRecords[heroId], seconds, evaluated);
+        missionRecords[heroId] = recordUpdate.record;
+      }
     } else {
       profile.stats.missionsFailed += 1;
     }
@@ -333,7 +379,14 @@ export class ProfileStore {
       profile.updatedAt = this.now();
       this.store(clean, profile);
     }
-    return { profile, xpGained, levelBefore, levelAfter: profile.level, levelUp: profile.level > levelBefore };
+    return {
+      profile,
+      xpGained,
+      levelBefore,
+      levelAfter: profile.level,
+      levelUp: profile.level > levelBefore,
+      ...(recordUpdate ? { heroRecord: recordUpdate.record, newBestTime: recordUpdate.newBestTime, newBestScore: recordUpdate.newBestScore } : {}),
+    };
   }
 
   /** Deletes a stored profile (used by tests and profile resets). */

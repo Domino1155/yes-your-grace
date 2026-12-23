@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Document version | 1.3 (Mission 2 content drop) |
+| Document version | 1.4 (Mission 1 replay rewards) |
 | Date | 2026-12-23 |
-| Current phase | **Phase 10 — released for approval (1.0.0)**; Mission 2 content drop delivered for review (2026-12-23, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)) |
+| Current phase | **Phase 10 — released for approval (1.0.0)**; Mission 2 content drop delivered for review (2026-12-23, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)); Mission 1 replay rewards delivered for review (2026-12-23, see [PHASE_12_REPORT.md](PHASE_12_REPORT.md)) |
 | Next phase | Not started (waits for review) |
 | Related documents | [Narrative Bible](NARRATIVE_BIBLE.md), [Game Design Document](GAME_DESIGN.md), [Network Protocol](NETWORK_PROTOCOL.md), [Technical Architecture](TECHNICAL_ARCHITECTURE.md), [Art Direction](ART_DIRECTION.md), [Phase 0 Report](PHASE_0_REPORT.md), [Phase 1 Report](PHASE_1_REPORT.md), [Phase 2 Report](PHASE_2_REPORT.md), [Phase 3 Report](PHASE_3_REPORT.md), [Phase 4 Report](PHASE_4_REPORT.md), [Phase 5 Report](PHASE_5_REPORT.md), [Phase 6 Report](PHASE_6_REPORT.md), [Phase 7 Report](PHASE_7_REPORT.md) |
 
@@ -26,6 +26,7 @@ This document is the controlled phase plan for the master roadmap. Work does not
 | 9 | UI, audio and presentation polish | **Complete — pending approval** | [Phase 9 Report](PHASE_9_REPORT.md) |
 | 10 | Balancing, testing, optimisation and deployment | **Delivered for approval** (1.0.0) | [Phase 10 Report](PHASE_10_REPORT.md) |
 | M2 | Mission 2 — Blackthorn Fortress (content drop) | **Complete — pending approval** | [Mission 2 Report](PHASE_11_REPORT.md) |
+| R1 | Mission 1 replay rewards — medals, rank, best times, weekly list (content drop) | **Complete — pending approval** | [Replay Rewards Report](PHASE_12_REPORT.md) |
 
 ## Rules for Every Phase
 
@@ -334,6 +335,24 @@ Delivered:
 - **Limits:** hazards are solo only (server simulation ignores them); the online slice uses the existing online world, not the fortress backdrop; sprites are palette variants; no Mission 2 video cutscenes; `tools/test_phase6.gd` mission_scene group still stale; hosted copies not updated.
 
 Gate: Mission 2 playable from Mission 1's NEXT MISSION, new enemies and mechanic working, tests and browser evidence delivered. Status: **delivered for review**.
+
+---
+
+## Mission 1 Replay Rewards (content drop, 2026-12-23)
+
+Not a numbered phase: Mission 1 replay rewards on the existing pipeline (after the Mission 2 drop, requested as a new, cheap–medium feature). Full report: [PHASE_12_REPORT.md](PHASE_12_REPORT.md).
+
+Delivered:
+
+- **Medal rules (Mission 1, `missions[].medals`):** time 10:00 / 13:00 / 17:00 (gold / silver / bronze; lower is better), civilians 4 / 3 / 2, containers 14 / 10 / 6, downs 0 / 1 / 2 (lower is better); gold 3, silver 2, bronze 1 points; rank S LEGEND 11+, A VETERAN 9+, B RAIDER 6+, C FIGHTER 3+, D RECRUIT 0+. Only numbers the game already records are used. Mission 2 has no rules yet.
+- **Profile records:** per-hero `records[missionId][heroId]` (clears, best time, score, rank, rank title, medals) in the solo profile and the server `ProfileStore`; best time and best rank are kept across replays.
+- **Weekly best-time list:** server store `WeeklyBestStore` (ISO week UTC, Monday 00:00 reset, one best time per player per mission per week, top 10, your place, old weeks pruned); recorded by the server on an online full-clear success and by a solo `POST /leaderboard/weekly` (same origin; GET reads the list; clamps and full-clear checks on the server).
+- **Transport:** protocol v2 `leaderboard.get` → `leaderboard.weekly`; `mission.result.progress[]` optional rank/best-time fields; HTTP `GET`/`POST`/`OPTIONS /leaderboard/weekly` with CORS `*`.
+- **UI:** hero select record line; Mission 1 briefing record line and medal targets; solo Mission Success overlay medal block, rank, `NEW BEST!` and weekly hint line; online results rank line and weekly top 5 (missions with medal rules only).
+- **Checks:** server `npm test` 125/125 (13 new); `tools/test_replay_rewards.gd` 214 passed / 0 failed; `tools/test_mission2.gd` 585 passed / 0 failed; `tools/test_phase7.gd` 386 passed / 38 failed (same as `main` before this change); data validation OK; Web export exit 0; browser (Chromium, local Web export, same-origin server) hero select, briefing, success overlay (faster and slower replay), saved record after reload, weekly GET/POST.
+- **Limits:** Mission 2 has no medal rules yet; the saved record keeps the best time and the best rank from possibly different runs; the solo weekly POST trusts the reported numbers within server clamps; the online results weekly list was not viewed in the browser; `tools/test_phase7.gd` stale checks remain; hosted copies not updated.
+
+Gate: Mission 1 replays award medals and a rank, best times are saved per hero, and the weekly list fills online, with tests and browser evidence delivered. Status: **delivered for review**.
 
 ---
 

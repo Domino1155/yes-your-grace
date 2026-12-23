@@ -525,6 +525,7 @@ The progression model stores:
 - Unlocked heroes.
 - Per-hero progression (level/experience fields reserved for later; Phase 7 starts with level 1, 0 XP).
 - Completed missions, completion counts, first/last completion time and best time.
+- Per-hero mission records for Mission 1 (`records[missionId][heroId]`: clears, best time, score, rank, rank title, medals) — see §10.4.
 - Highest unlocked content flags.
 - Future unlockables.
 
@@ -544,6 +545,29 @@ All five starting heroes are unlocked at launch. No hero is locked behind Missio
 - Optional account linking (email or an external identity provider) can be added later without changing the progression schema.
 - Clients never send "I completed the mission" or "give me a potion" as truth. The server records mission results from its own simulation.
 - The working inventory for a mission is copied from the database at mission start. Potion use and pickups change the working copy. The final inventory, mission completion and unlocks are committed in one database transaction when the mission ends (success, failure or final disconnect). A repeated result submission is idempotent.
+
+---
+
+### 10.4 Replay rewards: medals, rank and weekly best times (2026-12-23)
+
+- **Goal:** give Mission 1 a reason to be replayed. Only numbers the game already records are used: clear time, civilians rescued, containers opened and downs (times a hero was downed).
+- **Scope:** Mission 1 (`mission_1_bandit_territory`) only; the rules live in `missions[].medals` in `shared/data/missions.json`. Mission 2 has no `medals` block yet, so no medals, record or weekly list for it. Only a full clear of the full Mission 1 layout is recorded.
+- **Medals (per category, inclusive thresholds):**
+
+| Category | Gold | Silver | Bronze | Best direction |
+| --- | --- | --- | --- | --- |
+| TIME | 10:00 or faster (600 s) | 13:00 or faster (780 s) | 17:00 or faster (1020 s) | lower |
+| CIVILIANS | 4 rescued | 3 rescued | 2 rescued | higher |
+| CONTAINERS | 14 opened | 10 opened | 6 opened | higher |
+| DOWNS | 0 | 1 | 2 | lower |
+
+- A run outside the bronze limit gets no medal in that category (0 points). Points: gold 3, silver 2, bronze 1 (maximum 12).
+- **Rank of a run:** S LEGEND 11+, A VETERAN 9+, B RAIDER 6+, C FIGHTER 3+, D RECRUIT 0+.
+- **Profile record per hero:** `records[missionId][heroId] = { clears, bestSeconds, score, rank, rankTitle, medals }`. `clears` counts completed runs; `bestSeconds` is the fastest clear; `score`, `rank`, `rankTitle` and `medals` come from the best-scoring run of that hero. A slower replay keeps the record. The solo profile and the server `ProfileStore` store the same fields; the server computes the same rules in `server/src/sim/medals.ts`, the client mirrors them in `client/src/core/medal_rules.gd`.
+- **Weekly best-time list:** online, one entry per player per mission per ISO week (UTC; resets Monday 00:00 UTC, week id like `2026-W52`). A player's slower run does not replace their weekly entry. The list shows the top 10 (place, name, hero, time, rank, score), the total count and your own place and time; old weeks are pruned. Online runs enter the list from the server's own mission result (full clear only); solo full clears post to `POST /leaderboard/weekly` on the same origin. The server clamps times to 30–7200 s and counts to the mission totals and rejects runs that did not rescue all 4 civilians.
+- **Where it shows:** hero select info panel (`BEST: RANK S (LEGEND) - 07:30` or `NO CLEAR WITH THIS HERO YET`); Mission 1 briefing (best record line and medal targets); solo Mission Success overlay (best time + `NEW BEST!` on the completion row, medal block for TIME / CIVILIANS / CONTAINERS / DOWNS, `RANK A - VETERAN`, weekly hint line `WEEKLY BEST: YOU #1 OF 3 - TOP NAME (HERO) 07:30`); online results (hero rank, best time, NEW BEST, weekly top 5 and your place; missions with medal rules only).
+- **Offline behaviour:** a failed or unavailable weekly request never blocks the result screen. The hint line shows `WEEKLY BEST: SENDING THIS RUN...` while posting, then the place line or the usual replay hint. A desktop or headless run without `--server=` / `--ws=` does not send requests.
+- **Full details, tests and limits:** [PHASE_12_REPORT.md](PHASE_12_REPORT.md).
 
 ---
 
@@ -627,6 +651,7 @@ Phase 0 delivers design, the narrative bible, architecture, the network protocol
 | 2026-12-21 | **Abilities:** right click uses the hero's ability at the cursor area, clamped to range. Every ability requires a cooldown and its mana cost. Ability 2 (`L`), Aim Down and teammate selection (`Tab`) are removed from the plan. | Approved; implemented in Phase 2 |
 | 2026-12-21 | **Healer:** Radiant Bolt (left click) damages enemies only and never heals allies. The ability is **Heal** (right click): an AOE heal for allies at the cursor. Replaces single-target Healing and Shield Bubble. | Approved; implemented in Phase 2 (data and arena) |
 | 2026-12-21 | **Templar:** the ability is **Shield** (right click on himself or an ally): a temporary damage-absorbing shield. Replaces Shield Block. | Approved; implemented in Phase 2 (data and arena) |
+| 2026-12-23 | **Mission 1 replay rewards:** medals in four categories (time, civilians, containers, downs) and an S–D rank per run; best time and best rank/medals saved per hero in the profile; weekly online best-time list (one entry per player per week, Monday 00:00 UTC reset). Uses only numbers already recorded. Mission 1 data (`medals` block); Mission 2 has none yet. | Implemented (2026-12-23); delivered for review — see [PHASE_12_REPORT.md](PHASE_12_REPORT.md) §8 |
 
 Follow-up status:
 

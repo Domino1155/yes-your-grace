@@ -145,6 +145,13 @@ var future_defs: Dictionary = {}     # future unlock id -> def (progression.json
 var _profile_future_run: Dictionary = {}  # future items picked up this run, saved on mission success
 var _profile_recorded := false      # true after the current run was saved on mission success
 var profile_result: Dictionary = {}  # last mission success progress: {xpGained, xp, level, levelBefore, levelUp, potions}
+# --- Replay rewards: medals, rank and the online weekly best-time list ---------
+var _weekly_http: HTTPRequest = null
+var _weekly: Dictionary = {}          # last weekly best-time list answer (server "weekly" JSON)
+var _weekly_status := "idle"          # idle | loading | ok | offline
+var _weekly_entry: Dictionary = {}    # this run's line from the POST answer
+var _weekly_improved := false         # true when this run improved the player's weekly time
+var _weekly_pending_kind := ""        # "list" | "submit" for the request in flight
 var pending_pickup_id := 0
 var section_states: Array = []       # mission sections in encounter order
 var current_section_id := ""
@@ -200,6 +207,7 @@ func _ready() -> void:
 	_build_simulation()
 	_build_briefing()
 	_build_overlays()
+	_build_weekly_request()
 	if not Settings.settings_changed.is_connected(_on_settings_changed):
 		Settings.settings_changed.connect(_on_settings_changed)
 	set_process(true)
@@ -207,6 +215,9 @@ func _ready() -> void:
 		# Back from the pre-mission cutscene video: the story was just shown,
 		# so skip the briefing and the start story card and begin right away.
 		_start_mission_now(false)
+	else:
+		# Replay rewards: load this week's best-time list while the briefing shows.
+		_request_weekly_list()
 
 
 func _exit_tree() -> void:
@@ -1929,14 +1940,201 @@ func _record_profile_success() -> void:
 	var kept := hero.potions if hero != null else Profile.potions()
 	# Future unlock items were already saved to the profile when picked up, so the
 	# run record must not add them a second time.
-	profile_result = Profile.record_mission(mission_id, run, _victory_time, kept, {})
+	# Replay rewards: pass the hero id and the mission's medals block so the
+	# profile saves this hero's best time, medals and rank.
+	profile_result = Profile.record_mission(mission_id, run, _victory_time, kept, {}, hero_id, Profile.mission_medals(mission_id))
 	_profile_future_run.clear()
+	# Replay rewards: enter this week's online best-time list when the server is there.
+	_submit_weekly_best()
 	loot_events.append({
 		"type": "profile_recorded", "xpGained": int(profile_result.get("xpGained", 0)),
 		"xp": int(profile_result.get("xp", 0)), "level": int(profile_result.get("level", 1)),
 		"levelUp": bool(profile_result.get("levelUp", false)), "potions": int(profile_result.get("potions", 0)),
 		"at": snappedf(wave_clock, 0.01),
 	})
+
+
+# ---------------------------------------------------------------------------
+# Replay rewards: medals, rank and the online weekly best-time list
+# ---------------------------------------------------------------------------
+
+func _build_weekly_request() -> void:
+	_weekly_http = HTTPRequest.new()
+	_weekly_http.name = "WeeklyBestRequest"
+	_weekly_http.timeout = 4.0
+	add_child(_weekly_http)
+	_weekly_http.request_completed.connect(_on_weekly_request_completed)
+
+
+## Base URL of the game server for the weekly list. The Fly.io deployment
+## serves this game page and the API together, so the page origin works.
+## `?ws=` / `?server=` (or --ws= / --server= on desktop) point at another server.
+## A desktop or headless run without --ws= / --server= stays offline (no
+## request goes out; tests and local runs never post to a stray localhost).
+func _weekly_base_url() -> String:
+	var raw := ""
+	if OS.has_feature("web"):
+		var resolved: Variant = JavaScriptBridge.eval(
+			"(() => {" +
+			"  const query = new URLSearchParams(window.location.search);" +
+			"  const ws = query.get('ws');" +
+			"  if (ws && (ws.startsWith('wss://') || ws.startsWith('ws://'))) return ws;" +
+			"  const server = query.get('server');" +
+			"  if (server && (server.startsWith('https://') || server.startsWith('http://'))) return server;" +
+			"  return window.location.origin;" +
+			"})()",
+			true
+		)
+		raw = str(resolved) if resolved != null else ""
+	else:
+		for argument in OS.get_cmdline_user_args():
+			if argument.begins_with("--ws="):
+				raw = argument.trim_prefix("--ws=")
+			elif argument.begins_with("--server="):
+				raw = argument.trim_prefix("--server=")
+	if raw.begins_with("wss://"):
+		raw = "https://" + raw.substr(6)
+	elif raw.begins_with("ws://"):
+		raw = "http://" + raw.substr(5)
+	while raw.ends_with("/"):
+		raw = raw.substr(0, raw.length() - 1)
+	if not (raw.begins_with("http://") or raw.begins_with("https://")):
+		return ""
+	return raw
+
+
+func _queue_overlay_redraw() -> void:
+	if _over_canvas != null and is_instance_valid(_over_canvas):
+		_over_canvas.queue_redraw()
+	if _brief_canvas != null and is_instance_valid(_brief_canvas):
+		_brief_canvas.queue_redraw()
+
+
+## Asks the server for this week's best-time list (Mission 1, all heroes).
+func _request_weekly_list() -> void:
+	if not _full or _weekly_http == null:
+		return
+	if _weekly_status == "loading":
+		return
+	var base := _weekly_base_url()
+	if base == "":
+		_weekly_status = "offline"
+		_queue_overlay_redraw()
+		return
+	var url := "%s/leaderboard/weekly?missionId=%s&key=%s" % [base, mission_id.uri_encode(), Profile.profile_key().uri_encode()]
+	_weekly_pending_kind = "list"
+	_weekly_status = "loading"
+	var err := _weekly_http.request(url, [], HTTPClient.METHOD_GET)
+	if err != OK:
+		_weekly_pending_kind = ""
+		_weekly_status = "offline"
+	_queue_overlay_redraw()
+
+
+## Sends this successful run to the weekly list (the server keeps each
+## player's best time of the week and sends back the updated list).
+func _submit_weekly_best() -> void:
+	if not _full or _weekly_http == null:
+		return
+	var base := _weekly_base_url()
+	if base == "":
+		_weekly_status = "offline"
+		return
+	var run_name := Net.display_name.strip_edges()
+	if run_name == "":
+		run_name = hero_name.to_upper()
+	var payload := {
+		"missionId": mission_id,
+		"heroId": hero_id,
+		"seconds": snappedf(_victory_time, 0.01),
+		"name": run_name,
+		"profileKey": Profile.profile_key(),
+		"stats": {
+			"civiliansRescued": int(stats.get("civiliansRescued", 0)),
+			"containersOpened": int(stats.get("containersOpened", 0)),
+			"downs": int(stats.get("deaths", 0)),
+		},
+	}
+	_weekly_pending_kind = "submit"
+	_weekly_status = "loading"
+	var err := _weekly_http.request(base + "/leaderboard/weekly", ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(payload))
+	if err != OK:
+		_weekly_pending_kind = ""
+		_weekly_status = "offline"
+	_queue_overlay_redraw()
+
+
+func _on_weekly_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var kind := _weekly_pending_kind
+	_weekly_pending_kind = ""
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		_weekly_status = "offline"
+		_queue_overlay_redraw()
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not (parsed is Dictionary) or not bool((parsed as Dictionary).get("ok", false)):
+		_weekly_status = "offline"
+		_queue_overlay_redraw()
+		return
+	var data: Dictionary = parsed
+	var weekly: Variant = data.get("weekly", null)
+	if weekly is Dictionary:
+		_weekly = (weekly as Dictionary).duplicate(true)
+	if kind == "submit":
+		var entry: Variant = data.get("entry", null)
+		_weekly_entry = (entry as Dictionary).duplicate(true) if entry is Dictionary else {}
+		_weekly_improved = bool(data.get("improved", false))
+	_weekly_status = "ok"
+	_queue_overlay_redraw()
+
+
+## Briefing: the saved record of this hero on this mission.
+func _briefing_record_line() -> String:
+	var record := Profile.hero_record(mission_id, hero_id)
+	if record.is_empty() or int(record.get("clears", 0)) <= 0:
+		return "NO CLEAR WITH %s YET  -  SET A TIME AND A RANK" % hero_name.to_upper()
+	return "YOUR BEST WITH %s: RANK %s (%s)  -  BEST TIME %s" % [
+		hero_name.to_upper(), str(record.get("rank", "D")), str(record.get("rankTitle", "")),
+		_format_time(float(record.get("bestSeconds", 0.0))) if float(record.get("bestSeconds", 0.0)) > 0.0 else "-",
+	]
+
+
+## Briefing: the medal targets of this mission (gold / silver / bronze).
+func _briefing_medals_line() -> String:
+	var rules: Variant = mission.get("medals", null)
+	if not MedalRules.has_rules(rules):
+		return ""
+	var cats: Dictionary = (rules as Dictionary).get("categories", {})
+	var parts: Array = []
+	for key in MedalRules.CATEGORIES:
+		var cat: Dictionary = cats.get(key, {}) if cats.get(key, {}) is Dictionary else {}
+		if cat.is_empty():
+			continue
+		if key == "time":
+			parts.append("TIME %s/%s/%s" % [_format_time(float(cat.get("gold", 0.0))), _format_time(float(cat.get("silver", 0.0))), _format_time(float(cat.get("bronze", 0.0)))])
+		else:
+			parts.append("%s %d/%d/%d" % [str(cat.get("label", key.to_upper())), int(cat.get("gold", 0)), int(cat.get("silver", 0)), int(cat.get("bronze", 0))])
+	return "MEDALS G/S/B: " + " - ".join(parts)
+
+
+## Success overlay hint line: this week's best-time list when the server answered.
+func _success_hint_line() -> String:
+	var default_line := "NEXT MISSION  -  OR REPLAY / RETURN TO THE MAIN MENU"
+	if _weekly_status == "loading":
+		return "WEEKLY BEST: SENDING THIS RUN..."
+	if _weekly_status != "ok" or _weekly.is_empty():
+		return default_line
+	var entries: Array = _weekly.get("entries", []) if _weekly.get("entries", []) is Array else []
+	if entries.is_empty():
+		return default_line
+	var top: Dictionary = entries[0] if entries[0] is Dictionary else {}
+	if top.is_empty():
+		return default_line
+	var top_line := "%s (%s) %s" % [str(top.get("name", "HERO")).to_upper(), str(top.get("heroId", "")).to_upper(), _format_time(float(top.get("seconds", 0.0)))]
+	var you: Variant = _weekly.get("you", null)
+	if you is Dictionary:
+		return "WEEKLY BEST: YOU #%d OF %d  -  TOP %s" % [int((you as Dictionary).get("place", 0)), int(_weekly.get("total", entries.size())), top_line]
+	return "WEEKLY BEST THIS WEEK: %s" % top_line
 
 
 func _on_next_mission_pressed() -> void:
@@ -2044,37 +2242,46 @@ func _draw_success(ci: CanvasItem) -> void:
 	var panel := Rect2(56, 34, 528, 286)
 	UiKit.draw_panel(ci, panel, Color(0.055, 0.09, 0.16, 0.98), UiKit.COLOR_PANEL_BORDER, true, true)
 	ci.draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 3), UiKit.COLOR_GOLD_DEEP)
-	UiKit.draw_text_centered(ci, "MISSION SUCCESS", 320, 48, 24, UiKit.COLOR_GOLD_LIGHT, true, true, 3, Color("2a1608"), Vector2(2, 2))
-	UiKit.draw_text_centered(ci, "%s  -  %s" % [mission_chapter.to_upper(), mission_name.to_upper()], 320, 82, 8, UiKit.COLOR_GOLD, true, true)
-	UiKit.draw_divider(ci, 112, 528, 95)
+	UiKit.draw_text_centered(ci, "MISSION SUCCESS", 320, 46, 24, UiKit.COLOR_GOLD_LIGHT, true, true, 3, Color("2a1608"), Vector2(2, 2))
+	UiKit.draw_text_centered(ci, "%s  -  %s" % [mission_chapter.to_upper(), mission_name.to_upper()], 320, 78, 8, UiKit.COLOR_GOLD, true, true)
+	UiKit.draw_divider(ci, 112, 528, 89)
 	var col_x := 112.0
 	var val_x := 236.0
-	var y := 102.0
+	var y := 96.0
 	UiKit.draw_text(ci, "BOSS DEFEATED", Vector2(col_x, y), 8, UiKit.COLOR_MUTED, false, false)
 	UiKit.draw_text(ci, _boss_defeated_label(), Vector2(val_x, y), 8, UiKit.COLOR_CREAM, true, false)
-	y += 13.0
+	y += 12.0
+	# Replay rewards: the hero's best time on this mission, with NEW BEST on an improvement.
 	UiKit.draw_text(ci, "COMPLETION STATUS", Vector2(col_x, y), 8, UiKit.COLOR_MUTED, false, false)
-	UiKit.draw_text(ci, "COMPLETE  -  CLEAR #%d" % int(stats.get("completionCount", 1)), Vector2(val_x, y), 8, UiKit.COLOR_GREEN, true, false)
-	y += 13.0
+	var clear_txt := "COMPLETE  -  CLEAR #%d" % int(stats.get("completionCount", 1))
+	var best_now := float(profile_result.get("bestSeconds", 0.0))
+	if best_now > 0.0:
+		clear_txt += "  -  BEST %s" % _format_time(best_now)
+		if bool(profile_result.get("newBestTime", false)):
+			clear_txt += "  -  NEW BEST!"
+	UiKit.draw_text(ci, clear_txt, Vector2(val_x, y), 8, UiKit.COLOR_GREEN, true, false)
+	y += 12.0
 	UiKit.draw_text(ci, "MISSION TIME", Vector2(col_x, y), 8, UiKit.COLOR_MUTED, false, false)
 	UiKit.draw_text(ci, _format_time(_victory_time), Vector2(val_x, y), 8, UiKit.COLOR_CREAM, true, false)
 	UiKit.draw_text(ci, "SECTION %02d/%d  -  %s" % [int(stats.get("sectionsEntered", 0)), section_states.size(), section_name(current_section_id).to_upper()], Vector2(val_x + 70.0, y), 8, UiKit.COLOR_CREAM, false, false)
-	y += 14.0
+	y += 13.0
 	UiKit.draw_text(ci, "%s DEFEATED %d" % [_enemy_plural(), int(stats.get("banditsDefeated", 0))], Vector2(col_x, y), 8, UiKit.COLOR_TEXT, false, false)
 	UiKit.draw_text(ci, "CIVILIANS RESCUED %d/%d" % [int(stats.get("civiliansRescued", 0)), civilian_mgr.civilians.size() if civilian_mgr != null else 0], Vector2(col_x + 150.0, y), 8, UiKit.COLOR_TEXT, false, false)
 	y += 12.0
 	UiKit.draw_text(ci, "CONTAINERS OPENED %d/%d" % [int(stats.get("containersOpened", 0)), container_states.size()], Vector2(col_x, y), 8, UiKit.COLOR_TEXT, false, false)
 	UiKit.draw_text(ci, "LOOT COLLECTED %d" % int(stats.get("pickupsCollected", 0)), Vector2(col_x + 150.0, y), 8, UiKit.COLOR_TEXT, false, false)
-	UiKit.draw_divider(ci, 112, 528, 170)
-	# Clue for the next chapter of the story.
+	UiKit.draw_divider(ci, 112, 528, 154)
+	# Clue for the next chapter of the story (kept to two lines: the medal block follows).
 	var clue_title := str(boss.get("clueTitle", "A CLUE IN THE ASHES"))
 	var clue_line := str(boss.get("clueLine", ""))
 	if clue_line == "":
 		clue_line = str((mission.get("completion", {}) as Dictionary).get("summary", ""))
-	UiKit.draw_text(ci, clue_title, Vector2(col_x, 177), 8, UiKit.COLOR_GOLD, true, false)
+	UiKit.draw_text(ci, clue_title, Vector2(col_x, 159), 8, UiKit.COLOR_GOLD, true, false)
 	var clue_lines := _wrap_text(clue_line, UiKit.font_regular(), 8, 416.0)
-	for i in mini(clue_lines.size(), 3):
-		UiKit.draw_text(ci, str(clue_lines[i]), Vector2(col_x, 188.0 + float(i) * 9.0), 8, UiKit.COLOR_TEXT, false, false)
+	for i in mini(clue_lines.size(), 2):
+		UiKit.draw_text(ci, str(clue_lines[i]), Vector2(col_x, 169.0 + float(i) * 10.0), 8, UiKit.COLOR_TEXT, false, false)
+	# Replay rewards: the four medals and the rank of this hero from this run.
+	_draw_success_medals(ci, Vector2(col_x, 193.0))
 	# Phase 7: saved progression from this run (profile XP, level and potions).
 	var xp_gained := int(profile_result.get("xpGained", 0))
 	var level_now := int(profile_result.get("level", Profile.level()))
@@ -2084,7 +2291,32 @@ func _draw_success(ci: CanvasItem) -> void:
 		prog_line = "LEVEL UP!  " + prog_line
 	# Sits below the button row (ends at y 285) and above the hint line (y 300).
 	UiKit.draw_text_centered(ci, prog_line, 320, 289, 8, UiKit.COLOR_GOLD_LIGHT, true, true)
-	UiKit.draw_text_centered(ci, "NEXT MISSION  -  OR REPLAY / RETURN TO THE MAIN MENU", 320, 300, 8, UiKit.COLOR_GOLD, false, true)
+	UiKit.draw_text_centered(ci, _success_hint_line(), 320, 300, 8, UiKit.COLOR_GOLD, false, true)
+
+
+## Replay rewards: the four medal categories (label above, tier below) and
+## the hero rank of this run, drawn from the saved run record.
+func _draw_success_medals(ci: CanvasItem, origin: Vector2) -> void:
+	var medals: Variant = profile_result.get("medals", null)
+	if not (medals is Dictionary):
+		return
+	var medal_dict: Dictionary = medals
+	var rules: Variant = mission.get("medals", null)
+	var cats: Dictionary = (rules as Dictionary).get("categories", {}) if MedalRules.has_rules(rules) else {}
+	var offsets := [0.0, 66.0, 136.0, 202.0]
+	for i in MedalRules.CATEGORIES.size():
+		var key: String = MedalRules.CATEGORIES[i]
+		var cat: Dictionary = cats.get(key, {}) if cats.get(key, {}) is Dictionary else {}
+		var tier := str(medal_dict.get(key, "none"))
+		var tier_txt := MedalRules.tier_label(tier)
+		var cx: float = origin.x + float(offsets[i])
+		UiKit.draw_text(ci, str(cat.get("label", key.to_upper())), Vector2(cx, origin.y), 8, UiKit.COLOR_MUTED, false, false)
+		UiKit.draw_pixel_diamond(ci, Vector2(cx + 3.0, origin.y + 15.0), MedalRules.tier_color(tier), 3)
+		UiKit.draw_text(ci, tier_txt if tier_txt != "" else "-", Vector2(cx + 9.0, origin.y + 11.0), 8, UiKit.COLOR_CREAM if tier_txt != "" else UiKit.COLOR_MUTED, tier_txt != "", false)
+	UiKit.draw_text_right(ci, "RANK", 528.0, origin.y, 8, UiKit.COLOR_MUTED, false, false)
+	var rank_id := str(profile_result.get("rank", ""))
+	if rank_id != "":
+		UiKit.draw_text_right(ci, "%s - %s" % [rank_id, str(profile_result.get("rankTitle", ""))], 528.0, origin.y + 11.0, 8, UiKit.COLOR_GOLD_LIGHT, true, false)
 
 
 ## Phase 9: Mission Failed screen. Shows why the run ended and the summary of
@@ -2311,7 +2543,13 @@ func _draw_briefing(ci: CanvasItem) -> void:
 		UiKit.draw_text(ci, "STICK: MOVE AND CROUCH   BUTTONS: ATTACK JUMP ABILITY BLOCK DASH POTION USE   AIM IS AUTOMATIC", Vector2(82, 243), 8, UiKit.COLOR_MUTED, false, false)
 	else:
 		UiKit.draw_text(ci, "A/D MOVE  SPACE JUMP  S CROUCH  LMB ATTACK  RMB BLOCK  R ABILITY  Q POTION  %s INTERACT" % Settings.binding_label("interact"), Vector2(82, 243), 8, UiKit.COLOR_MUTED, false, false)
-	UiKit.draw_text_centered(ci, _briefing_enter_line() if _full else "CHOOSE BEGIN MISSION TO ENTER THE FOREST TRAIL.", 320, 268, 8, UiKit.COLOR_GOLD, false, true)
+	UiKit.draw_text_centered(ci, _briefing_enter_line() if _full else "CHOOSE BEGIN MISSION TO ENTER THE FOREST TRAIL.", 320, 266, 8, UiKit.COLOR_GOLD, false, true)
+	if _full:
+		# Replay rewards: this hero's saved record and the medal targets.
+		UiKit.draw_text_centered(ci, _briefing_record_line(), 320, 277, 8, UiKit.COLOR_GOLD_LIGHT, false, true)
+		var medals_line := _briefing_medals_line()
+		if medals_line != "":
+			UiKit.draw_text_centered(ci, medals_line, 320, 287, 8, UiKit.COLOR_MUTED, false, true)
 
 
 # ---------------------------------------------------------------------------
@@ -2850,6 +3088,8 @@ func _reset_mission() -> void:
 	_profile_future_run.clear()
 	_profile_recorded = false
 	profile_result = {}
+	_weekly_entry = {}
+	_weekly_improved = false
 	_abandoned = false
 	_result_time = 0.0
 	_build_simulation()
@@ -3151,6 +3391,25 @@ func web_debug(cmd: Dictionary) -> void:
 			}
 			pickups.append(pk)
 			loot_events.append({"type": "pickup_spawned", "pickupId": pk["id"], "kind": pk["kind"], "buffId": pk["buffId"], "futureId": pk["futureId"], "name": pk["name"], "x": snappedf(float(pk["x"]), 0.1), "at": snappedf(wave_clock, 0.01), "debug": true})
+		"requestWeekly":
+			# Replay rewards: re-ask the server for this week's best-time list.
+			_weekly_status = "idle"
+			_request_weekly_list()
+		"winMission":
+			# Browser verification helper: finish the current run as a full clear
+			# with the given numbers, through the same win path as a real clear.
+			wave_clock = maxf(0.0, float(cmd.get("seconds", 540.0)))
+			if civilian_mgr != null:
+				for rec in civilian_mgr.civilians:
+					if rec is Dictionary:
+						(rec as Dictionary)["state"] = "rescued"
+			stats["banditsDefeated"] = int(cmd.get("bandits", 72))
+			stats["containersOpened"] = int(cmd.get("containers", 14))
+			stats["deaths"] = int(cmd.get("downs", 0))
+			stats["pickupsCollected"] = int(cmd.get("pickups", 10))
+			stats["sectionsEntered"] = int(cmd.get("sections", section_states.size()))
+			_boss_dead = true
+			_show_mission_success()
 		"hurtBoss":
 			if not boss_state.is_empty():
 				var bc: Combatant = boss_state["c"]
@@ -3275,6 +3534,21 @@ func get_debug_state() -> Dictionary:
 		"inventory": {"potions": hero.potions, "maxPotions": rules.max_potions},
 		"profile": Profile.to_debug(),
 		"profileResult": profile_result.duplicate(true),
+		"replay": {
+			"heroId": hero_id,
+			"medals": profile_result.get("medals", {}),
+			"score": int(profile_result.get("score", 0)),
+			"rank": str(profile_result.get("rank", "")),
+			"rankTitle": str(profile_result.get("rankTitle", "")),
+			"bestSeconds": float(profile_result.get("bestSeconds", 0.0)),
+			"newBestTime": bool(profile_result.get("newBestTime", false)),
+			"heroRecord": Profile.hero_record(mission_id, hero_id),
+			"weeklyStatus": _weekly_status,
+			"weekly": _weekly.duplicate(true),
+			"weeklyEntry": _weekly_entry.duplicate(true),
+			"weeklyImproved": _weekly_improved,
+			"hintLine": _success_hint_line(),
+		},
 		"futureUnlocksRun": _profile_future_run.duplicate(true),
 		"players": players.duplicate(true),
 		"spawnedPlayers": 1,

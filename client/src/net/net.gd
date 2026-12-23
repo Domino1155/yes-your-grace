@@ -17,6 +17,7 @@ signal mission_started(start: Dictionary)
 signal snapshot_received(snap: Dictionary)
 signal mission_result_received(result: Dictionary)
 signal mission_next_status_received(status: Dictionary)
+signal weekly_best_received(weekly: Dictionary)
 signal server_error(code: String, message: String)
 
 const WS_SUBPROTOCOL := "realmbreakers.v2"
@@ -48,6 +49,7 @@ var start_payload: Dictionary = {}
 var last_snapshot: Dictionary = {}
 var last_result: Dictionary = {}
 var last_next_status: Dictionary = {}
+var weekly_best: Dictionary = {}  # last leaderboard.weekly answer (this week's best-time list)
 var next_confirm_sent: bool = false
 var last_error_code := ""
 var last_error_message := ""
@@ -381,6 +383,7 @@ func _handle_message(msg: Dictionary) -> void:
 			start_payload = {}
 			last_result = {}
 			last_next_status = {}
+			weekly_best = {}
 			next_confirm_sent = false
 			room_closed.emit(str(msg.get("reason", "")), str(msg.get("message", "")))
 		"room.list":
@@ -390,6 +393,7 @@ func _handle_message(msg: Dictionary) -> void:
 			start_payload = msg
 			last_result = {}
 			last_next_status = {}
+			weekly_best = {}
 			next_confirm_sent = false
 			last_snapshot = {}
 			snapshots_received = 0
@@ -409,6 +413,9 @@ func _handle_message(msg: Dictionary) -> void:
 		"mission.next_status":
 			last_next_status = msg
 			mission_next_status_received.emit(msg)
+		"leaderboard.weekly":
+			weekly_best = msg
+			weekly_best_received.emit(msg)
 		_:
 			pass
 
@@ -450,6 +457,20 @@ func request_room_list() -> void:
 	if status != "connected":
 		return
 	_send_json({"type": "room.list"})
+
+
+## Replay rewards: ask the server for this week's best-time list (best time
+## first). An empty mission id asks for the default mission (Mission 1); an
+## empty hero id lists all heroes. The answer arrives as `weekly_best_received`.
+func request_weekly_best(mission_id: String = "", hero_id: String = "") -> void:
+	if status != "connected":
+		return
+	var msg := {"type": "leaderboard.get"}
+	if mission_id != "":
+		msg["missionId"] = mission_id
+	if hero_id != "":
+		msg["heroId"] = hero_id
+	_send_json(msg)
 
 
 ## Phase 10: the host adds a CPU companion to the next empty seat. An empty

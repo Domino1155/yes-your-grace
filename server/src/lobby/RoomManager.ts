@@ -13,6 +13,8 @@ import { randomBytes, randomInt as cryptoRandomInt } from "node:crypto";
 import type { GameData } from "../data/loader.js";
 import type { Logger } from "../logger.js";
 import { ProfileStore } from "../persistence/ProfileStore.js";
+import { WeeklyBestStore } from "../persistence/WeeklyBestStore.js";
+import { evaluateMedals } from "../sim/medals.js";
 import {
   MAX_PLAYERS,
   PROTOCOL_VERSION_V2,
@@ -127,6 +129,8 @@ export interface RoomManagerOptions {
   logger?: Logger | null;
   /** Phase 7: profile store. Defaults to an in-memory store when omitted. */
   profiles?: ProfileStore;
+  /** Replay rewards: weekly best-time store. Defaults to an in-memory store when omitted. */
+  weeklyBest?: WeeklyBestStore;
 }
 
 const MAX_ROOM_CREATE_ATTEMPTS = 32;
@@ -145,6 +149,7 @@ export class RoomManager {
   private readonly randomHex: (bytes: number) => string;
   private readonly logger: Logger | null;
   readonly profiles: ProfileStore;
+  readonly weeklyBest: WeeklyBestStore;
   private timer: NodeJS.Timeout | null = null;
   private totals = { roomsCreated: 0, missionsStarted: 0, missionsCompleted: 0, missionsFailed: 0 };
   private readonly defaultMissionId: string;
@@ -157,6 +162,7 @@ export class RoomManager {
     this.randomHex = options.randomBytesHex ?? defaultRandomHex;
     this.logger = options.logger ?? null;
     this.profiles = options.profiles ?? new ProfileStore(data, { now: this.now });
+    this.weeklyBest = options.weeklyBest ?? new WeeklyBestStore({ now: this.now });
     this.defaultMissionId = data.missions.missions[0]?.id ?? "mission_1_bandit_territory";
     // Online rooms run the whole default mission (the encounter marked "default": true,
     // the full Mission 1 layout). Older data without that flag keeps the first encounter.
@@ -529,6 +535,9 @@ export class RoomManager {
       case "room.list":
         this.sendRoomList(session);
         return;
+      case "leaderboard.get":
+        this.sendWeeklyBest(session, message.missionId, message.heroId);
+        return;
       case "input":
         this.handleInput(session, message);
         return;
@@ -776,6 +785,39 @@ export class RoomManager {
 
   private sendRoomList(session: Session): void {
     this.send(session, { type: "room.list", rooms: this.listRooms() });
+  }
+
+  /** Replay rewards: the identity a player's weekly best times are stored under. */
+  weeklyIdentity(session: Session): string {
+    return session.profileKey || `player:${session.playerId}`;
+  }
+
+  /** Replay rewards: answers `leaderboard.get` with this week's best-time list. */
+  private sendWeeklyBest(session: Session, missionIdInput?: string, heroIdInput?: string): void {
+    const missionId = missionIdInput ?? this.defaultMissionId;
+    const mission = this.data.missions.missions.find((m) => m.id === missionId);
+    if (!mission) {
+      this.sendError(session.playerId, "bad_request", `Unknown mission "${missionId}".`);
+      return;
+    }
+    let heroId: string | null = heroIdInput ?? null;
+    if (heroId !== null && !this.data.heroes.heroes.some((h) => h.id === heroId)) {
+      this.sendError(session.playerId, "bad_request", `Unknown hero "${heroId}".`);
+      return;
+    }
+    heroId = heroId ?? null;
+    const list = this.weeklyBest.list(missionId, { heroId, identity: this.weeklyIdentity(session) });
+    this.send(session, {
+      type: "leaderboard.weekly",
+      missionId: list.missionId,
+      heroId: list.heroId,
+      weekId: list.weekId,
+      weekStartMs: list.weekStartMs,
+      weekEndMs: list.weekEndMs,
+      entries: list.entries,
+      total: list.total,
+      you: list.you,
+    });
   }
 
   private setReady(session: Session, ready: boolean): void {
@@ -1046,10 +1088,34 @@ export class RoomManager {
     // authoritative simulation says the player kept, XP from the mission stats,
     // the completion and any future items picked up during the mission.
     const progress: MissionProgressV2[] = [];
+    const mission = this.data.missions.missions.find((m) => m.id === room.missionId);
+    // Replay rewards: medals and rank for the run, from the mission medal rules.
+    const weeklyMedals =
+      outcome === "success"
+        ? evaluateMedals(mission?.medals, {
+            seconds: stats.durationSeconds,
+            civiliansRescued: stats.civiliansRescued,
+            containersOpened: stats.containersOpened,
+            downs: stats.downs,
+          })
+        : null;
     for (const id of sim.playerOrder) {
       const s = this.sessions.get(id);
       const snap = sim.profileSnapshot(id);
-      if (!s || !s.profileKey || !snap) continue;
+      if (!s || !snap) continue;
+      // Replay rewards: every successful online run enters this week's best-time list.
+      if (outcome === "success" && s.heroId) {
+        this.weeklyBest.record({
+          missionId: room.missionId,
+          heroId: s.heroId,
+          name: s.name,
+          identity: this.weeklyIdentity(s),
+          seconds: stats.durationSeconds,
+          rank: weeklyMedals?.rank ?? "D",
+          score: weeklyMedals?.score ?? 0,
+        });
+      }
+      if (!s.profileKey) continue;
       const recorded = this.profiles.recordMission(s.profileKey, {
         missionId: room.missionId,
         heroId: s.heroId ?? "",
@@ -1060,6 +1126,7 @@ export class RoomManager {
           civiliansRescued: stats.civiliansRescued,
           containersOpened: stats.containersOpened,
           pickupsCollected: snap.pickupsCollected,
+          downs: stats.downs,
         },
         potions: snap.potions,
         futureUnlocks: snap.futureUnlocks,
@@ -1073,6 +1140,17 @@ export class RoomManager {
         potions: recorded.profile.potions,
         unlockedHeroes: [...recorded.profile.unlockedHeroes],
         futureUnlocks: { ...recorded.profile.futureUnlocks },
+        ...(recorded.heroRecord
+          ? {
+              heroId: s.heroId ?? "",
+              rank: recorded.heroRecord.rank,
+              rankTitle: recorded.heroRecord.rankTitle,
+              score: recorded.heroRecord.score,
+              bestSeconds: recorded.heroRecord.bestSeconds,
+              newBestTime: Boolean(recorded.newBestTime),
+              newBestScore: Boolean(recorded.newBestScore),
+            }
+          : {}),
       });
     }
     if (progress.length > 0) result.progress = progress;
