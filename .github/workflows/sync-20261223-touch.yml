@@ -1,0 +1,42 @@
+name: Sync 20261223 touch
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-20261223-touch.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch payload
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/sync-20261223-touch.bin "https://yes-your-grace-data-t3ogqi.freebuff.site/data/sync-20261223-touch.bin"
+          curl -fsSL -o /tmp/sync-20261223-touch.sha256 "https://yes-your-grace-data-t3ogqi.freebuff.site/data/sync-20261223-touch.sha256"
+          cd /tmp
+          sha256sum -c sync-20261223-touch.sha256
+      - name: Apply payload and run server tests
+        run: |
+          set -euo pipefail
+          tar -xzf /tmp/sync-20261223-touch.bin -C "$GITHUB_WORKSPACE"
+          cd server
+          npm ci --no-audit --no-fund
+          npm test
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "realmbreakers-sync"
+          git config user.email "sync@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing to sync"; exit 0; fi
+          git commit -m "Phone and tablet play: touch controls, landscape layout, device gates (2026-12-23)"
+          git push origin HEAD:main
