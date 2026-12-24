@@ -723,6 +723,12 @@ async function scenarioTimeout(browser) {
       menuSettledMs: menuSettled ? Number(timeline[timeline.length - 1]?.t ?? 0) : null,
       menuStatusSettled: String(menuAtSettle?.data?.statusText || ""),
       menuNetStatusSettled: String(menuAtSettle?.net?.status || ""),
+      statusFitsAtReturn: Boolean(firstMenu?.data?.statusFits),
+      statusLinesAtReturn: firstMenu?.data?.statusLines || [],
+      statusFitsSettled: Boolean(menuAtSettle?.data?.statusFits),
+      statusLinesSettled: menuAtSettle?.data?.statusLines || [],
+      statusLineWidthSettled: Number(menuAtSettle?.data?.statusLineWidth ?? 0),
+      statusFontSizeSettled: Number(menuAtSettle?.data?.statusFontSize ?? 0),
       menuStatusBeforeJoin: String(menuBeforeJoin?.data?.statusText || ""),
       menuStatusTimeline: timeline,
       noticeSeenInMenu: timeline.some((t) => /Connection lost|Join party|room code/i.test(t.text)) || /Connection lost|Join party|room code/i.test(String(firstMenu?.data?.statusText || "")),
@@ -753,7 +759,7 @@ async function scenarioTimeout(browser) {
       hostSeesTwoPlayers: hm.players === 2,
       hostToastsAfter: (h?.data?.toasts || []).slice(-5),
     };
-    log(`timeout: left the mission ${rec.timeoutAfterCutSeconds} s after the cut; menu timeline ${JSON.stringify(timeline.slice(0, 8))}; noticeSeen ${rec.noticeSeenInMenu}; manual join ${joined ? "OK" : "FAILED"} as ${gm.id} (${gm.heroId}) at gap ${rec.gapAtReturn} px, rejoined ${rec.rejoinedFlag}`);
+    log(`timeout: left the mission ${rec.timeoutAfterCutSeconds} s after the cut; menu timeline ${JSON.stringify(timeline.slice(0, 8))}; noticeSeen ${rec.noticeSeenInMenu}; noticeKeptOffline ${rec.noticeStillShownOffline}; fit ${rec.statusFitsAtReturn}/${rec.statusFitsSettled}; manual join ${joined ? "OK" : "FAILED"} as ${gm.id} (${gm.heroId}) at gap ${rec.gapAtReturn} px, rejoined ${rec.rejoinedFlag}`);
     if (!joined) throw new Error(`manual join after the timeout failed (guest screen "${g?.screen}", status "${g?.net?.status}", error "${g?.net?.lastError?.code}")`);
     if (timeoutAfterCutSeconds < RECONNECT_WINDOW_SECONDS - 3 || timeoutAfterCutSeconds > 62) throw new Error(`unexpected timeout time (${timeoutAfterCutSeconds} s)`);
     if (String(firstMenu?.net?.room?.code || "") !== "") throw new Error("the room was not cleared after the reconnect timeout");
@@ -766,6 +772,9 @@ async function scenarioTimeout(browser) {
     if (rec.hostMovedDuringOffline < 140) throw new Error(`host did not move on while the guest was offline (${rec.hostMovedDuringOffline} px)`);
     if (rec.guestSnapshotsIn600ms < 3) throw new Error(`guest gets no snapshots (${rec.guestSnapshotsIn600ms}/0.6 s)`);
     if (rec.guestStepLeftPx > -15) throw new Error(`guest did not move with input (${rec.guestStepLeftPx} px)`);
+    if (rec.menuNetStatusSettled !== "offline") throw new Error(`the menu entry connection did not settle offline (net "${rec.menuNetStatusSettled}")`);
+    if (!rec.noticeStillShownOffline) throw new Error(`the rejoin notice was replaced after the entry connection failed (settled status "${rec.menuStatusSettled}")`);
+    if (!rec.statusFitsAtReturn || !rec.statusFitsSettled) throw new Error(`the status text does not fit the status panel (return ${rec.statusFitsAtReturn}, settled ${rec.statusFitsSettled})`);
     return rec;
   } finally {
     proxy.restore();
@@ -1314,6 +1323,10 @@ async function scenarioRestart(browser) {
       hostAfter: {
         screen: failH?.screen ?? "",
         statusText: String(failH?.data?.statusText || ""),
+        statusFits: Boolean(failH?.data?.statusFits),
+        statusLines: failH?.data?.statusLines || [],
+        statusLineWidth: Number(failH?.data?.statusLineWidth ?? 0),
+        statusFontSize: Number(failH?.data?.statusFontSize ?? 0),
         netStatus: String(failH?.net?.status || ""),
         errorCode: String(failH?.net?.lastError?.code || ""),
         errorMessage: String(failH?.net?.lastError?.message || ""),
@@ -1323,6 +1336,10 @@ async function scenarioRestart(browser) {
       guestAfter: {
         screen: failG?.screen ?? "",
         statusText: String(failG?.data?.statusText || ""),
+        statusFits: Boolean(failG?.data?.statusFits),
+        statusLines: failG?.data?.statusLines || [],
+        statusLineWidth: Number(failG?.data?.statusLineWidth ?? 0),
+        statusFontSize: Number(failG?.data?.statusFontSize ?? 0),
         netStatus: String(failG?.net?.status || ""),
         errorCode: String(failG?.net?.lastError?.code || ""),
         errorMessage: String(failG?.net?.lastError?.message || ""),
@@ -1344,6 +1361,7 @@ async function scenarioRestart(browser) {
     for (const who of ["hostAfter", "guestAfter"]) {
       const st = rec[who].statusText;
       if (!/NO PARTY EXISTS|ROOM NOT FOUND|CHECK THE 6-CHARACTER CODE|ROOM CODE/i.test(st)) throw new Error(`${who} menu does not show the room-not-found notice (got "${st}")`);
+      if (!rec[who].statusFits) throw new Error(`${who} status text does not fit the status panel (lines ${JSON.stringify(rec[who].statusLines)})`);
     }
     if (rec.hostAfter.netStatus !== "connected" || rec.guestAfter.netStatus !== "connected") throw new Error("a client is not connected to the new server");
     if (!rec.newRoom || rec.newRoom === oldRoom) throw new Error("the new party does not have a fresh room code");

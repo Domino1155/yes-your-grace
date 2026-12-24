@@ -137,6 +137,102 @@ static func draw_text_right(
 	draw_text(ci, text, Vector2(roundf(right_x - width), top_y), size, color, bold, shadow)
 
 
+## Breaks text at spaces so every line fits within max_width (pixels) at this
+## font size. A word that is wider than one line on its own is cut into
+## pieces that fit.
+static func wrap_text(text: String, max_width: float, size: int = 8, bold: bool = false) -> Array:
+	var lines: Array = []
+	var current := ""
+	for raw_word in text.split(" ", false):
+		var word := str(raw_word)
+		while word.length() > 1 and text_size(word, size, bold).x > max_width:
+			var cut := word.length() - 1
+			while cut > 1 and text_size(word.substr(0, cut), size, bold).x > max_width:
+				cut -= 1
+			if not current.is_empty():
+				lines.append(current)
+				current = ""
+			lines.append(word.substr(0, cut))
+			word = word.substr(cut)
+		if current.is_empty():
+			current = word
+		elif text_size(current + " " + word, size, bold).x <= max_width:
+			current += " " + word
+		else:
+			lines.append(current)
+			current = word
+	if not current.is_empty():
+		lines.append(current)
+	return lines
+
+
+## Lays out text to fit a box: one line when it fits, otherwise it wraps at
+## spaces (up to max_lines lines) and shrinks the font from size down to
+## min_size until the lines fit max_width and max_height.
+## Returns {lines, font_size, line_height, block_height, max_line_width, fits}.
+static func fit_text(
+	text: String,
+	max_width: float,
+	max_height: float,
+	size: int = 8,
+	bold: bool = false,
+	max_lines: int = 2,
+	min_size: int = 6
+) -> Dictionary:
+	var font_size := size
+	while true:
+		var lines := wrap_text(text, max_width, font_size, bold)
+		var widest := 0.0
+		for line in lines:
+			widest = maxf(widest, text_size(str(line), font_size, bold).x)
+		var line_height := font(bold).get_height(font_size)
+		var block_height := float(lines.size()) * line_height
+		var fits := lines.size() <= max_lines and widest <= max_width and block_height <= max_height
+		if fits or font_size <= min_size:
+			return {
+				"lines": lines,
+				"font_size": font_size,
+				"line_height": line_height,
+				"block_height": block_height,
+				"max_line_width": widest,
+				"fits": fits,
+			}
+		font_size -= 1
+	return {}
+
+
+## Draws text centred inside rect with fit_text: long text wraps onto more
+## lines and shrinks when needed, so it stays inside the rectangle.
+## `padding` is the empty space kept on each side. Returns the layout.
+static func draw_text_fitted_centered(
+	ci: CanvasItem,
+	text: String,
+	rect: Rect2,
+	size: int = 8,
+	color: Color = COLOR_CREAM,
+	bold: bool = false,
+	max_lines: int = 2,
+	padding: Vector2 = Vector2(6, 2)
+) -> Dictionary:
+	var layout := fit_text(
+		text,
+		maxf(1.0, rect.size.x - padding.x * 2.0),
+		maxf(1.0, rect.size.y - padding.y * 2.0),
+		size,
+		bold,
+		max_lines
+	)
+	var lines: Array = layout.get("lines", [])
+	var font_size := int(layout.get("font_size", size))
+	var line_height := float(layout.get("line_height", 0.0))
+	var block_height := float(layout.get("block_height", 0.0))
+	var top := rect.position.y + roundf((rect.size.y - block_height) * 0.5)
+	var center_x := rect.position.x + rect.size.x * 0.5
+	for i in lines.size():
+		draw_text_centered(ci, str(lines[i]), center_x, top + i * line_height, font_size, color, bold)
+	return layout
+
+
 ## Settings > Quality > FPS COUNTER: frame rate in the bottom-right corner of
 ## the game screen (solo mission, combat arena and online mission HUDs).
 static func draw_fps(ci: CanvasItem) -> void:

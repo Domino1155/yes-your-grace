@@ -13,6 +13,8 @@ const CODE_LENGTH := 6
 const CODE_ALPHABET := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 const LIST_POLL_SECONDS := 2.0
 const LIST_MAX_ROWS := 5
+const STATUS_RECT := Rect2(160, 296, 320, 28)
+const STATUS_PADDING := Vector2(6, 2)
 
 var _buttons := {}
 var _name_edit: LineEdit
@@ -20,6 +22,10 @@ var _code_edit: LineEdit
 var _chrome: Control
 var _status_text := ""
 var _status_color := UiKit.COLOR_MUTED
+# A notice from Net (connection lost during a mission, rejoin failed) stays on
+# show until the player presses a menu button, even after the connection
+# attempt that runs on menu entry succeeds or fails.
+var _pinned_notice := ""
 var _pending_action := ""
 var _auto_join_code := ""
 var _auto_join_armed := false
@@ -67,13 +73,14 @@ func _ready() -> void:
 	if Net.display_name.strip_edges() != "" and _name_edit != null and is_instance_valid(_name_edit) and _name_edit.text.strip_edges().is_empty():
 		_name_edit.text = Net.display_name
 
+	# A failed mid-mission rejoin or a lost connection leaves a short notice for
+	# this screen. Read it before connecting so the entry connection attempt
+	# cannot replace it with the offline line.
+	if not Net.last_notice.is_empty():
+		_pinned_notice = Net.last_notice.to_upper()
+		Net.last_notice = ""
 	Net.ensure_connected(_current_name())
 	_refresh_status()
-	# A failed mid-mission rejoin or a lost connection leaves a short notice for this screen.
-	if not Net.last_notice.is_empty():
-		_status_text = Net.last_notice.to_upper()
-		_status_color = UiKit.COLOR_AMBER
-		Net.last_notice = ""
 	if _auto_join_armed and Net.status == "connected":
 		_try_auto_join()
 	if _chrome != null:
@@ -220,6 +227,9 @@ func _repaint() -> void:
 
 
 func _refresh_status() -> void:
+	if not _pinned_notice.is_empty():
+		_set_status(_pinned_notice, UiKit.COLOR_AMBER)
+		return
 	match Net.status:
 		"connected":
 			if _view == "list":
@@ -243,9 +253,7 @@ func _on_connection_changed() -> void:
 	if Net.status == "connected":
 		if _view == "list":
 			_list_poll_timer = 0.0
-			_set_status("ONLINE - CHOOSE AN OPEN PARTY", UiKit.COLOR_GREEN)
-		else:
-			_set_status("ONLINE - READY TO CREATE OR JOIN A PARTY", UiKit.COLOR_GREEN)
+		_refresh_status()
 		if _auto_join_armed and _pending_action.is_empty() and not Net.is_in_room():
 			_try_auto_join()
 		return
@@ -254,6 +262,7 @@ func _on_connection_changed() -> void:
 
 func _on_server_error(code: String, message: String) -> void:
 	_pending_action = ""
+	_pinned_notice = ""
 	if _view == "list":
 		# A join from the list failed (full or closed): refresh the list soon.
 		_list_poll_timer = 0.15
@@ -280,6 +289,7 @@ func _on_server_error(code: String, message: String) -> void:
 func _on_room_closed(reason: String, message: String) -> void:
 	_auto_join_armed = false
 	_pending_action = ""
+	_pinned_notice = ""
 	if not _retry_after_leave.is_empty():
 		var action := _retry_after_leave
 		_retry_after_leave = ""
@@ -301,6 +311,8 @@ func _on_room_state(_room: Dictionary) -> void:
 
 
 func _run_when_connected(action: String) -> void:
+	# The player pressed a button: the entry notice has done its job.
+	_pinned_notice = ""
 	if Net.status == "connected":
 		_execute(action)
 		return
@@ -473,6 +485,7 @@ func _join_listed(code: String) -> void:
 	if code.is_empty():
 		return
 	_leave_retries = 0
+	_pinned_notice = ""
 	_auto_join_armed = false
 	if _code_edit != null and is_instance_valid(_code_edit):
 		_code_edit.text = code
@@ -545,9 +558,9 @@ func _draw_chrome(ci: CanvasItem) -> void:
 		UiKit.draw_text_centered(ci, "ROOM CODE", 320, 163, 8, UiKit.COLOR_MUTED)
 		UiKit.draw_text_centered(ci, "OR OPEN AN INVITE LINK (PAGE?ROOM=CODE) TO JOIN AUTOMATICALLY", 320, 244, 8, UiKit.COLOR_MUTED)
 		UiKit.draw_text_centered(ci, "CODE USES A-Z AND 2-9 (NO 0, 1, I, L, O)", 320, 255, 8, UiKit.COLOR_MUTED)
-	# Status bar.
-	UiKit.draw_panel(ci, Rect2(160, 302, 320, 22), Color("0a1526"), UiKit.COLOR_PANEL_BORDER, false, false, false)
-	UiKit.draw_text_centered(ci, _status_text, 320, 308, 8, _status_color)
+	# Status bar: long messages wrap onto two lines so they stay inside the panel.
+	UiKit.draw_panel(ci, STATUS_RECT, Color("0a1526"), UiKit.COLOR_PANEL_BORDER, false, false, false)
+	UiKit.draw_text_fitted_centered(ci, _status_text, STATUS_RECT, 8, _status_color, false, 2, STATUS_PADDING)
 	# Footer strip: version left, hints right (same as the main menu).
 	MenuStyle.draw_footer(ci, "ESC: BACK   F11: FULLSCREEN")
 
@@ -569,9 +582,22 @@ func get_debug_state() -> Dictionary:
 		code_text = _code_edit.text
 	if _name_edit != null and is_instance_valid(_name_edit):
 		name_text = _name_edit.text
+	var status_layout := UiKit.fit_text(
+		_status_text,
+		STATUS_RECT.size.x - STATUS_PADDING.x * 2.0,
+		STATUS_RECT.size.y - STATUS_PADDING.y * 2.0,
+		8,
+		false,
+		2
+	)
 	return {
 		"view": _view,
 		"statusText": _status_text,
+		"statusFits": bool(status_layout.get("fits", false)),
+		"statusLines": status_layout.get("lines", []),
+		"statusLineWidth": snappedf(float(status_layout.get("max_line_width", 0.0)), 0.1),
+		"statusFontSize": int(status_layout.get("font_size", 8)),
+		"pinnedNotice": _pinned_notice,
 		"roomCode": code_text,
 		"name": name_text,
 		"lastJoinAttempt": _last_join_attempt,
