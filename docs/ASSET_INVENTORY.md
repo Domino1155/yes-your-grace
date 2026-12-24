@@ -313,9 +313,9 @@ title cards are drawn into the frames by the renderer.
 | `mission_2_intro.ogv` | Mission 2 pre-mission intro (new 2026-12-24; re-rendered after the panel fixes, 2026-12-24) | 53.0 s | 5,549,892 B | `make_mission_2_cutscene.py` | `blackthorn_gate`, `mercenary_road`, `blackthorn_yard`, `blackthorn_prison`, `blackthorn_cargo`, `kael_courtyard` | `docs/art/cutscene_mission_2_review.png` |
 | `mission_2_boss_kael.ogv` | Mission 2 boss arrival (Kael Vorn, new 2026-12-24; re-rendered after the panel fixes, 2026-12-24) | 31.0 s | 3,163,848 B | `make_mission_2_boss_cutscene.py` | `kael_courtyard`, `kael_army`, `kael_sword` | `docs/art/cutscene_mission_2_boss_review.png` |
 | `mission_2_boss_defeat.ogv` | Mission 2 boss defeat (Kael Vorn, new 2026-12-24; re-rendered after the panel fixes, 2026-12-24) | 35.0 s | 3,936,544 B | `make_mission_2_boss_defeat_cutscene.py` | `kael_kneel`, `sealed_letter` | `docs/art/cutscene_mission_2_boss_defeat_review.png` |
-| `mission_3_intro.ogv` | Mission 3 pre-mission intro (new 2026-12-24) | 53.0 s | 7,636,138 B | `make_mission_3_cutscene.py` | `graveyard_gate`, `undead_road`, `hallowed_crypt`, `catacombs`, `green_flames`, `vespera_queen` | `docs/art/cutscene_mission_3_review.png` |
-| `mission_3_boss_vespera.ogv` | Mission 3 boss arrival (Vespera, new 2026-12-24) | 31.0 s | 3,744,601 B | `make_mission_3_boss_cutscene.py` | `catacombs`, `vespera_queen` | `docs/art/cutscene_mission_3_boss_review.png` |
-| `mission_3_boss_defeat.ogv` | Mission 3 boss defeat (Vespera, new 2026-12-24) | 35.0 s | 3,497,995 B | `make_mission_3_boss_defeat_cutscene.py` | `vespera_fall`, `ancient_tablet` | `docs/art/cutscene_mission_3_boss_defeat_review.png` |
+| `mission_3_intro.ogv` | Mission 3 pre-mission intro (new 2026-12-24; re-rendered after the panel fixes, 2026-12-24) | 53.0 s | 6,808,792 B | `make_mission_3_cutscene.py` | `graveyard_gate`, `undead_road`, `hallowed_crypt`, `catacombs`, `green_flames`, `vespera_queen` | `docs/art/cutscene_mission_3_review.png` |
+| `mission_3_boss_vespera.ogv` | Mission 3 boss arrival (Vespera, new 2026-12-24; re-rendered after the panel fixes, 2026-12-24) | 31.0 s | 3,292,450 B | `make_mission_3_boss_cutscene.py` | `vespera_crypt_entry`, `vespera_queen` | `docs/art/cutscene_mission_3_boss_review.png` |
+| `mission_3_boss_defeat.ogv` | Mission 3 boss defeat (Vespera, new 2026-12-24; re-rendered after the panel fixes, 2026-12-24) | 35.0 s | 3,101,316 B | `make_mission_3_boss_defeat_cutscene.py` | `vespera_fall`, `ancient_tablet` | `docs/art/cutscene_mission_3_boss_defeat_review.png` |
 
 Mission 2 panels are generated illustrations (2026-12-24); see [PHASE_11_REPORT.md](PHASE_11_REPORT.md) §9.
 All 10 Mission 2 panels were reviewed and corrected on 2026-12-24 (7 replaced with new images, 3 repaired in place: document text, crown flames, cloth emblem, banner emblems, letter badge and knife). See [PHASE_11_REPORT.md](PHASE_11_REPORT.md) §10.
@@ -324,6 +324,7 @@ Each `.ogv` has a Godot `.uid` file next to it.
 Mission 3 panels are generated illustrations (2026-12-24) in the Mission 2
 comic/pixel style; the in-engine `vespera_intro` timeline (5.4 s) and the 3.8 s
 clue stay as fallback data. See [PHASE_17_REPORT.md](PHASE_17_REPORT.md) §10.
+All Mission 3 panels were reviewed on 2026-12-24 and corrected (4 replaced: `graveyard_gate`, `hallowed_crypt`, `vespera_fall`, `ancient_tablet`; 1 repaired in place: `green_flames`; 1 new panel: `vespera_crypt_entry`; 3 kept: `undead_road`, `catacombs`, `vespera_queen`). See [PHASE_17_REPORT.md](PHASE_17_REPORT.md) §12.
 Mission 3 browser screenshots are `docs/art/mission3_browser_*.png` (31 files:
 the first build, the 11 cutscene-build flow shots and the refreshed
 `all_rescued`, `vespera_adds`, `success` and `coming_soon` shots).

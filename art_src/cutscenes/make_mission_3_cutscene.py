@@ -19,7 +19,11 @@ Run (needs Pillow, numpy and ffmpeg with libtheora; set FFMPEG or install
 the imageio-ffmpeg package):
   python art_src/cutscenes/make_mission_3_cutscene.py
   python art_src/cutscenes/make_mission_3_cutscene.py --review-only
-  python art_src/cutscenes/make_mission_3_cutscene.py --q=6
+  python art_src/cutscenes/  make_mission_3_cutscene.py --q=6
+
+Panels reviewed and corrected 2026-12-24 (see docs/PHASE_17_REPORT.md section 11):
+graveyard_gate, hallowed_crypt, green_flames, vespera_fall and ancient_tablet
+were replaced or repaired; undead_road, catacombs and vespera_queen were kept.
 """
 from __future__ import annotations
 

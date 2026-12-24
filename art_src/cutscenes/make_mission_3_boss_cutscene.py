@@ -17,7 +17,7 @@ The game shows this video in the boss arrival overlay (encounters.json ->
 m3_forgotten_graveyard.boss.cutscene) when the boss wave spawns, replacing the
 5.4 s in-engine vespera_intro timeline (the vespera_intro data stays as a
 fallback). The frames are rendered by cutscene_kit.py from the panels in
-art_src/cutscenes/panels/ (catacombs.jpg, vespera_queen.jpg).
+art_src/cutscenes/panels/ (vespera_crypt_entry.jpg, vespera_queen.jpg).
 
 Outputs:
   client/assets/video/mission_3_boss_vespera.ogv   Ogg Theora video (about 31 s)
@@ -44,7 +44,7 @@ REVIEW = ROOT / 'docs' / 'art' / 'cutscene_mission_3_boss_review.png'
 # of the shot, "c" the look-at point (start x, y, end x, y) in 0..1 of the panel.
 SHOTS = [
     # 1. The heroes enter the massive underground crypt; a green flame ignites.
-    dict(kind='panel', start=0.0, end=8.0, panel='catacombs.jpg', label="VESPERA'S CRYPT",
+    dict(kind='panel', start=0.0, end=8.0, panel='vespera_crypt_entry.jpg', label="VESPERA'S CRYPT",
          z=(1.00, 1.10), c=(0.50, 0.48, 0.50, 0.44),
          captions=[(0.6, 4.0, 'THE HEROES ENTER THE MASSIVE UNDERGROUND CRYPT.'),
                    (4.2, 7.6, 'A GREEN FLAME IGNITES. VESPERA DESCENDS FROM THE CEILING.')]),

@@ -591,6 +591,10 @@ Limits: the video overlays were not viewed in a browser in this pass (real playb
 
 ## Mission 3 — The Forgotten Graveyard (content drop, 2026-12-24)
 
+## Mission 3 cutscene review and fixes (2026-12-24)
+
+Not a numbered phase and no game-rule change: all Mission 3 cutscene panels were checked against `docs/NARRATIVE_BIBLE.md`, the hero data and the canonical hero sheet, and corrected (4 panels replaced, 1 repaired in place, 1 new panel `vespera_crypt_entry` for the first shot of the Vespera arrival video, 3 kept). The three Mission 3 videos were re-rendered with the same 53.0 / 31.0 / 35.0 s durations; captions and title cards are unchanged; no data change. Full notes: README, "Mission 3 Cutscene Review and Fixes (2026-12-24)"; checks and hosted copies: [PHASE_17_REPORT.md](PHASE_17_REPORT.md) §12.
+
 ## Mission 2 terrain fix — undercroft pillar (2026-12-24)
 
 Not a numbered phase and no code change: the Mission 2 solid `undercroft_pillar` (x 6440–6476) was 50 px high, more than the 45.3 px jump apex, and blocked the undercroft path. Its top was lowered to y 292 (28 px high); `client/data/` was synced and `tests/data.test.mjs` now checks that every Mission 2 solid is jumpable (<= 42 px) except the stair-connected undercroft deck. Web export rebuilt (`index.pck` 47,014,224 bytes, SHA-256 `b853a5d9…`) and all hosted copies updated. Details: README, "Mission 2 Terrain Fix — Undercroft Pillar (2026-12-24)"; [PHASE_11_REPORT.md](PHASE_11_REPORT.md) §11.
