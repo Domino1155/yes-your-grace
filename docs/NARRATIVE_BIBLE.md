@@ -241,6 +241,11 @@ He removes a sealed letter from his armour.
 
 Kael dies.
 
+#### Gameplay delivery for Mission 2
+
+- Mission 2 is playable (2026-12-23 content drop, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)).
+- Cutscenes (2026-12-24): the intro video `mission_2_intro`, the boss arrival video `mission_2_boss_kael` and the boss defeat video `mission_2_boss_defeat` use the story and dialogue of this section; see [PHASE_11_REPORT.md](PHASE_11_REPORT.md) §9. Missions 3–9 stay blueprint only.
+
 #### Connection to Mission 3
 
 The heroes discover:

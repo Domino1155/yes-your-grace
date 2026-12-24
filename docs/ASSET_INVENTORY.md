@@ -277,3 +277,23 @@ called production-ready.
 | Rusk `intro_throne` seated pose, separate `enrage_transition` clip, `attack_wall_stun` clip | `client/assets/sprites/enemies/rusk/` | the cinematic uses `intro_emerge` + `intro_taunt`; the wall stun uses `stagger`; phase 2 uses `attack_rage` + the `boss_enrage` aura sprite |
 | Environmental hazards (spikes, falling rocks, fire jets, trap zones) | — | no hazard mechanic exists in Mission 1; fires are light sources, not damaging hazards. No hazard sprites exist. |
 | Audio assets (music, SFX) | `art_src/audio/audio_sheet.py` → `client/assets/audio/` | **resolved in Phase 9**: 51 synthesised WAV files, see section 8. Synthesised chiptune, not recorded music or voice. |
+
+## 10. Story cutscene videos (Ogg Theora, 640 x 360, 15 fps, silent)
+
+Runtime: `client/assets/video/*.ogv`; data in `shared/data/missions.json` (`cutscene`) and
+`shared/data/encounters.json` (`boss.cutscene`, `boss.defeatCutscene`). Built by
+`art_src/cutscenes/make_*.py` with the shared renderer `art_src/cutscenes/cutscene_kit.py`
+from panels (1392 x 752) in `art_src/cutscenes/panels/`; captions, location labels and
+title cards are drawn into the frames by the renderer.
+
+| Video | Use | Length | Size | Script | Panels | Review sheet |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `mission_1_intro.ogv` | Mission 1 pre-mission intro | 51.5 s | 5,177,026 B | `make_mission_1_cutscene.py` | `throne`, `dragon`, `bandits`, `heroes`, `insignia` | `docs/art/cutscene_mission_1_review.png` |
+| `mission_1_boss_rusk.ogv` | Mission 1 boss arrival (Rusk) | 30.5 s | 4,437,136 B | `make_mission_1_boss_cutscene.py` | `rusk_throne`, `rusk_stand`, `rusk_heroes` | `docs/art/cutscene_mission_1_boss_review.png` |
+| `mission_1_boss_defeat.ogv` | Mission 1 boss defeat (Rusk) | 32.5 s | 4,020,800 B | `make_mission_1_boss_defeat_cutscene.py` | `rusk_kneel`, `insignia` | `docs/art/cutscene_mission_1_boss_defeat_review.png` |
+| `mission_2_intro.ogv` | Mission 2 pre-mission intro (new 2026-12-24) | 53.0 s | 6,122,142 B | `make_mission_2_cutscene.py` | `blackthorn_gate`, `mercenary_road`, `blackthorn_yard`, `blackthorn_prison`, `blackthorn_cargo`, `kael_courtyard` | `docs/art/cutscene_mission_2_review.png` |
+| `mission_2_boss_kael.ogv` | Mission 2 boss arrival (Kael Vorn, new 2026-12-24) | 31.0 s | 2,700,545 B | `make_mission_2_boss_cutscene.py` | `kael_courtyard`, `kael_army`, `kael_sword` | `docs/art/cutscene_mission_2_boss_review.png` |
+| `mission_2_boss_defeat.ogv` | Mission 2 boss defeat (Kael Vorn, new 2026-12-24) | 35.0 s | 3,692,298 B | `make_mission_2_boss_defeat_cutscene.py` | `kael_kneel`, `sealed_letter` | `docs/art/cutscene_mission_2_boss_defeat_review.png` |
+
+Mission 2 panels are generated illustrations (2026-12-24); see [PHASE_11_REPORT.md](PHASE_11_REPORT.md) §9.
+Each `.ogv` has a Godot `.uid` file next to it.

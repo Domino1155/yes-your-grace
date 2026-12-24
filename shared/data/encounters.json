@@ -2169,13 +2169,27 @@
       ],
       "boss": {
         "enemyId": "kael_vorn",
+        "introCinematicId": "kael_intro",
         "triggerX": 12560.0,
         "spawnX": 13160.0,
         "throneX": 13160.0,
         "cameraX": 13150.0,
         "cameraY": 180.0,
         "arenaX0": 12500.0,
-        "arenaX1": 13600.0
+        "arenaX1": 13600.0,
+        "cutscene": {
+          "id": "mission_2_boss_kael",
+          "video": "res://assets/video/mission_2_boss_kael.ogv",
+          "durationSeconds": 31.0,
+          "skippable": true,
+          "holdSeconds": 45.0
+        },
+        "defeatCutscene": {
+          "id": "mission_2_boss_defeat",
+          "video": "res://assets/video/mission_2_boss_defeat.ogv",
+          "durationSeconds": 35.0,
+          "skippable": true
+        }
       }
     },
     {

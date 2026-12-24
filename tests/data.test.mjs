@@ -61,6 +61,38 @@ test("boss defeat cutscene: Rusk's last words video is configured and shipped", 
   assert.ok(video.length > 500 * 1024, "defeat cutscene video is not a stub");
 });
 
+test("Mission 2 cutscenes: intro, Kael arrival and Kael defeat videos are configured and shipped", () => {
+  const rawMissions = JSON.parse(readFileSync(path.join(repoRoot, "shared", "data", "missions.json"), "utf8"));
+  const intro = rawMissions.missions[1].cutscene;
+  assert.ok(intro, "Mission 2 missions.json cutscene exists");
+  assert.equal(intro.id, "mission_2_intro");
+  assert.equal(intro.video, "res://assets/video/mission_2_intro.ogv");
+  assert.equal(intro.skippable, true);
+  assert.ok(intro.durationSeconds > 0, "the Mission 2 intro cutscene has a length");
+  assert.notEqual(intro.video, rawMissions.missions[0].cutscene.video, "Mission 2 has its own intro video");
+  const enc = data.encounters.encounters.find((e) => e.id === "m2_blackthorn_fortress");
+  const arrival = enc?.boss?.cutscene;
+  assert.ok(arrival, "Mission 2 boss.cutscene exists");
+  assert.equal(arrival.id, "mission_2_boss_kael");
+  assert.equal(arrival.video, "res://assets/video/mission_2_boss_kael.ogv");
+  assert.equal(arrival.skippable, true);
+  assert.ok(arrival.durationSeconds > 0, "the Kael arrival cutscene has a length");
+  assert.ok(arrival.holdSeconds >= arrival.durationSeconds, "the online hold outlasts the Kael arrival video");
+  const defeat = enc?.boss?.defeatCutscene;
+  assert.ok(defeat, "Mission 2 boss.defeatCutscene exists");
+  assert.equal(defeat.id, "mission_2_boss_defeat");
+  assert.equal(defeat.video, "res://assets/video/mission_2_boss_defeat.ogv");
+  assert.equal(defeat.skippable, true);
+  assert.ok(defeat.durationSeconds > 0, "the Kael defeat cutscene has a length");
+  const files = [intro, arrival, defeat].map((c) => path.basename(c.video));
+  assert.equal(new Set(files).size, 3, "the three Mission 2 cutscenes use separate video files");
+  for (const name of files) {
+    const video = readFileSync(path.join(repoRoot, "client", "assets", "video", name));
+    assert.equal(video.subarray(0, 4).toString("ascii"), "OggS", `${name} is an Ogg Theora file`);
+    assert.ok(video.length > 500 * 1024, `${name} is not a stub`);
+  }
+});
+
 test("Mission 1 and Mission 2 are configured in order and follow the Narrative Bible", () => {
   assert.equal(data.missions.missions.length, 2);
   const mission = data.missions.missions[0];
@@ -95,7 +127,8 @@ test("Mission 2: Blackthorn Fortress follows the Narrative Bible and ends the ch
   assert.equal(m2.nextMissionId, null, "Mission 2 is the last mission in this build");
   assert.equal(m2.encounterId, "m2_blackthorn_slice", "online co-op uses the compact Mission 2 slice");
   assert.equal(m2.environmentTheme, "blackthorn_fortress");
-  assert.equal(m2.cutscene, undefined, "Mission 2 has no pre-mission video cutscene");
+  // The pre-mission cutscene entry is presentation-only (raw JSON); the raw
+  // Mission 2 cutscene check is in the test above.
   assert.equal(m2.music.exploration, "mission_2_explore");
   assert.equal(m2.music.combat, "mission_2_combat");
   assert.equal(m2.music.boss, "boss_kael");
@@ -212,8 +245,8 @@ test("full Mission 2 encounter: 16 mercenary waves, boss, prisoner rescues and 3
   assert.equal(enc.boss.arenaX0, 12500);
   assert.equal(enc.boss.arenaX1, 13600);
   assert.equal(enc.boss.spawnX, 13160);
-  assert.equal(enc.boss.cutscene, undefined, "no arrival video: the in-engine intro plays");
-  assert.equal(enc.boss.defeatCutscene, undefined);
+  assert.equal(enc.boss.cutscene.id, "mission_2_boss_kael", "Kael arrival video cutscene is configured");
+  assert.equal(enc.boss.defeatCutscene.id, "mission_2_boss_defeat", "Kael defeat video cutscene is configured");
   assert.equal(enc.civilians.length, 4);
   assert.equal(enc.loot.length, 10);
   // Spawns with their own height (undercroft archers on the deck) stand on a solid top.

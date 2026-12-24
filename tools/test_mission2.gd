@@ -6,13 +6,15 @@ extends SceneTree
 ##      (5 attacks, Iron Defence self buff, Commanding Shout summons, phase 2 at 50% HP)
 ##   C. Full Mission 2 scene: data-driven text, 16 mercenary waves + boss, arrow-volley
 ##      hazards (warning -> volley -> hit / dodge / knockback / reset), prisoner rescue,
-##      Kael intro cinematic, phase 2, reinforcements, death, win rule, MISSION SUCCESS,
-##      Next Mission -> MORE MISSIONS COMING SOON, replay reset
-##   D. Mission 1 -> Next Mission -> Mission 2 (navigate payload, story card, hero control)
+##      Kael arrival video cutscene (headless: closes at once), phase 2, reinforcements,
+##      death + defeat video cutscene, win rule, MISSION SUCCESS, Next Mission ->
+##      MORE MISSIONS COMING SOON, replay reset
+##   D. Mission 1 -> Next Mission -> Mission 2 (cutscene payload, cutsceneDone, hero control)
 ##
-## Mission 2 has no pre-mission cutscene video, so the full scene test uses
-## cutsceneDone: true for Mission 2 (starts right away) and for the Mission 1
-## node it skips the boss videos through the normal cutscene-finished handler.
+## Mission 2 has its own pre-mission intro video (mission_2_intro), a Kael arrival
+## video (mission_2_boss_kael) and a Kael defeat video (mission_2_boss_defeat).
+## The full scene test uses cutsceneDone: true for Mission 2 (starts right away);
+## the boss videos close at once in headless runs ("unavailable"), like Mission 1.
 ##
 
 const EngineScript = preload("res://src/combat/combat_engine.gd")
@@ -272,7 +274,11 @@ func _section_data() -> void:
 	_eq(str(m2.get("chapter", "")), "Mission 2", "Mission 2 chapter")
 	_eq(str(m2.get("name", "")), "Blackthorn Fortress", "Mission 2 name")
 	_eq(str(m2.get("environmentTheme", "")), "blackthorn_fortress", "Mission 2 theme blackthorn_fortress")
-	_check(m2.get("cutscene") == null, "Mission 2 has no pre-mission cutscene video")
+	var m2cut: Dictionary = m2.get("cutscene", {}) if m2.get("cutscene", {}) is Dictionary else {}
+	_eq(str(m2cut.get("id", "")), "mission_2_intro", "Mission 2 cutscene id mission_2_intro")
+	_eq(str(m2cut.get("video", "")), "res://assets/video/mission_2_intro.ogv", "Mission 2 cutscene video path")
+	_eq(bool(m2cut.get("skippable", false)), true, "Mission 2 intro cutscene is skippable")
+	_near(float(m2cut.get("durationSeconds", 0.0)), 53.0, 0.01, "Mission 2 intro cutscene duration 53 s")
 	_eq(str(m2.get("encounterId", "")), M2_SLICE, "Mission 2 online encounter: compact co-op slice")
 	_eq(str(m2.get("enemyPlural", "")), "MERCENARIES", "Mission 2 enemy plural")
 	_check(str(m2.get("advanceGoal", "")).length() > 5, "Mission 2 advance goal text")
@@ -357,7 +363,27 @@ func _section_data() -> void:
 	_near(float(eboss.get("triggerX", 0.0)), 12560.0, 0.01, "m2 boss trigger x 12560")
 	_near(float(eboss.get("arenaX0", 0.0)), 12500.0, 0.01, "m2 boss arena starts at 12500")
 	_near(float(eboss.get("arenaX1", 0.0)), 13600.0, 0.01, "m2 boss arena ends at 13600")
-	_check(eboss.get("cutscene") == null and eboss.get("defeatCutscene") == null, "m2 boss uses in-engine cinematic (no video cutscene)")
+	_eq(str(eboss.get("introCinematicId", "")), "kael_intro", "m2 encounter boss intro cinematic id (fallback data)")
+	var bcut: Dictionary = eboss.get("cutscene", {}) if eboss.get("cutscene", {}) is Dictionary else {}
+	_eq(str(bcut.get("id", "")), "mission_2_boss_kael", "m2 boss arrival cutscene id mission_2_boss_kael")
+	_eq(str(bcut.get("video", "")), "res://assets/video/mission_2_boss_kael.ogv", "m2 boss arrival cutscene video path")
+	_eq(bool(bcut.get("skippable", false)), true, "m2 boss arrival cutscene is skippable")
+	_near(float(bcut.get("durationSeconds", 0.0)), 31.0, 0.01, "m2 boss arrival cutscene duration 31 s")
+	_near(float(bcut.get("holdSeconds", 0.0)), 45.0, 0.01, "m2 boss arrival cutscene online hold 45 s")
+	_check(float(bcut.get("holdSeconds", 0.0)) >= float(bcut.get("durationSeconds", 0.0)), "m2 boss arrival hold outlasts the video")
+	var dcut: Dictionary = eboss.get("defeatCutscene", {}) if eboss.get("defeatCutscene", {}) is Dictionary else {}
+	_eq(str(dcut.get("id", "")), "mission_2_boss_defeat", "m2 boss defeat cutscene id mission_2_boss_defeat")
+	_eq(str(dcut.get("video", "")), "res://assets/video/mission_2_boss_defeat.ogv", "m2 boss defeat cutscene video path")
+	_eq(bool(dcut.get("skippable", false)), true, "m2 boss defeat cutscene is skippable")
+	_near(float(dcut.get("durationSeconds", 0.0)), 35.0, 0.01, "m2 boss defeat cutscene duration 35 s")
+	for vid in ["res://assets/video/mission_2_intro.ogv", "res://assets/video/mission_2_boss_kael.ogv", "res://assets/video/mission_2_boss_defeat.ogv"]:
+		_check(FileAccess.file_exists(vid), "video file exists: %s" % vid)
+		if FileAccess.file_exists(vid):
+			var vf := FileAccess.open(vid, FileAccess.READ)
+			var vmagic := vf.get_buffer(4).get_string_from_ascii() if vf != null else ""
+			var vlen := vf.get_length() if vf != null else 0
+			_eq(vmagic, "OggS", "video is an Ogg Theora file: %s" % vid)
+			_check(vlen > 500 * 1024, "video is not a stub: %s (%d bytes)" % [vid, vlen])
 	var solids: Array = (enc.get("terrain", {}) as Dictionary).get("solids", [])
 	_eq(solids.size(), 17, "m2: 17 terrain solids")
 	var solid_kinds: Dictionary = {}
@@ -1047,19 +1073,26 @@ func _section_mission_scene() -> void:
 	_eq(int((dbg.get("stats", {}) as Dictionary).get("banditsDefeated", 0)), 62, "waves: stats banditsDefeated = 62 after 16 waves")
 	_check(not bool(mission_node.wave_states[16].get("spawned", false)), "boss: wave 17 has not spawned yet")
 
-	# --- Section 12: Kael Vorn intro cinematic ---
+	# --- Section 12: Kael Vorn arrival cutscene (headless: overlay closes at once, fight starts) ---
 	_tp(mission_node, 12576.0)
 	_keep_hero_alive(mission_node)
-	var cine_started: bool = await _wait_until(func() -> bool: return mission_node._cine_active, 40)
-	_check(cine_started, "boss intro: in-engine cinematic starts at the courtyard threshold (x 12560)")
+	# Mission 2 has a boss arrival video (boss.cutscene -> mission_2_boss_kael). A
+	# headless run cannot show the video: the overlay closes at once
+	# ("unavailable") and the fight starts with no 5.4 s in-engine intro.
+	var fight: bool = await _wait_until(func() -> bool: return not mission_node.boss.is_empty() and str(mission_node.boss.get("phase", "")) == "fight", 40)
+	_check(fight, "boss arrival: Kael fight starts at the courtyard threshold (video closes unavailable in headless)")
+	if bool(mission_node._cine.get("cutsceneActive", false)):
+		# Real display run: end the video through the normal handler.
+		mission_node._on_boss_cutscene_finished("skipped")
+		await _wait_physics(1)
 	await _wait_physics(2)
 	dbg = mission_node.get_debug_state()
 	var boss0: Dictionary = dbg.get("boss", {})
 	var bai0: Dictionary = boss0.get("ai", {}) if boss0.get("ai", {}) is Dictionary else {}
 	_check(bool(boss0.get("present", false)), "boss intro: Kael present")
-	_eq(str(boss0.get("phase", "")), "intro", "boss intro: boss phase = intro")
-	_check(bool(bai0.get("scripted", false)), "boss intro: Kael is scripted (holds at the throne)")
-	_check(bool(bai0.get("invulnerable", false)), "boss intro: Kael is invulnerable during the intro")
+	_eq(str(boss0.get("phase", "")), "fight", "boss arrival: boss phase = fight after the video cutscene")
+	_check(not bool(bai0.get("scripted", true)), "boss arrival: Kael is engaged after the cutscene")
+	_check(not bool(bai0.get("invulnerable", true)), "boss arrival: Kael is vulnerable after the cutscene")
 	_eq(str(boss0.get("enemyId", "")), "kael_vorn", "boss intro: boss enemyId kael_vorn")
 	_eq(str(boss0.get("name", "")), "GENERAL KAEL VORN", "boss intro: name plate GENERAL KAEL VORN")
 	_eq(str(boss0.get("title", "")), "THE IRON WARLORD", "boss intro: title THE IRON WARLORD")
@@ -1069,63 +1102,37 @@ func _section_mission_scene() -> void:
 	_eq(str(dbg.get("musicCue", "")), "boss_kael", "boss intro: boss music cue boss_kael")
 	_check(_music_logged(dbg, "boss_kael"), "boss intro: boss_kael logged")
 	_check(_music_logged(dbg, "mission_2_explore") and _music_logged(dbg, "mission_2_combat"), "music hook history: explore -> combat -> boss")
-	_check(str(mission_node.hud.toast_text).find("GENERAL KAEL VORN AWAITS") >= 0, "boss intro: await toast from data (%s)" % str(mission_node.hud.toast_text))
+	_check(str(mission_node.hud.toast_text).find("GENERAL KAEL VORN AWAITS") >= 0, "boss arrival: await toast from data (%s)" % str(mission_node.hud.toast_text))
 	var cine_n: Dictionary = mission_node.hud_cinematic_state()
-	_check(bool(cine_n.get("active", false)), "boss intro: cinematic HUD active (letterbox)")
+	_check(not bool(cine_n.get("active", true)), "boss arrival: no in-engine cinematic HUD (video replaces the timeline)")
 	var cam_dbg: Dictionary = mission_node.camera.debug_state()
-	_check(bool(cam_dbg.get("focus", false)), "boss intro: camera focus override active")
-	_near(float(cam_dbg.get("focusX", 0.0)), 13150.0, 1.0, "boss intro: camera focuses on the throne (x 13150)")
-	_eq(bool(mission_node.hero_node.active), false, "boss intro: hero input locked during the cinematic")
-	var x_c: float = mission_node.hero.position.x
-	mission_node.control_move(0.02, 1.0, false, false)
-	_near(mission_node.hero.position.x, x_c, 0.01, "boss intro: hero cannot move during the cinematic")
-	_check(bool((boss0.get("cinematic", {}) as Dictionary).get("active", false)), "boss intro: boss cinematic block active")
-	_eq(str((boss0.get("cinematic", {}) as Dictionary).get("cinematicId", "")), "kael_intro", "boss intro: cinematic id kael_intro")
-	_check(not bool(mission_node._boss_defeat_cutscene_playing), "boss intro: no defeat cutscene active during the intro")
-	_check((mission_node._boss_cutscene_debug() as Dictionary).is_empty(), "boss intro: no video overlay for Mission 2 (in-engine timeline)")
-	_eq(bool(boss0.get("barVisible", true)), false, "boss intro: boss bar hidden at the start")
+	_check(not bool(cam_dbg.get("focus", true)), "boss arrival: camera focus override cleared (arena camera)")
+	_eq(bool(mission_node.hero_node.active), true, "boss arrival: hero control is live after the cutscene")
+	_check(not bool(mission_node._boss_defeat_cutscene_playing), "boss arrival: no defeat cutscene active")
+	var boss_cine: Dictionary = boss0.get("cinematic", {}) if boss0.get("cinematic", {}) is Dictionary else {}
+	_eq(bool(boss_cine.get("cutsceneActive", true)), false, "boss arrival: arrival cutscene finished")
+	_eq(str(boss_cine.get("cutsceneState", "")), "unavailable", "boss arrival: cutscene state unavailable in headless")
+	_eq(str(boss_cine.get("cinematicId", "")), "kael_intro", "boss arrival: cinematic id kael_intro stays as fallback data")
+	_eq(str(boss_cine.get("cutsceneId", "")), "mission_2_boss_kael", "boss arrival: cutscene id mission_2_boss_kael from data")
+	_eq(str(boss_cine.get("musicCue", "")), "boss_kael", "boss arrival: cutscene music cue boss_kael")
+	_check(mission_node._boss_cutscene_debug().is_empty(), "boss arrival: video overlay freed")
+	_eq(_events_of(dbg.get("bossEvents", []), "intro_started").size(), 1, "boss arrival: intro_started event logged once")
+	var fin: Array = _events_of(dbg.get("bossEvents", []), "intro_finished")
+	_eq(fin.size(), 1, "boss arrival: intro_finished event")
+	_eq(bool(boss0.get("barVisible", false)), true, "boss arrival: boss bar visible after the cutscene")
+	var hb: Dictionary = mission_node.hud_boss_state()
+	_check(bool(hb.get("visible", false)), "boss arrival: boss bar shown")
+	_eq(str(hb.get("name", "")), "GENERAL KAEL VORN", "boss bar: boss name")
+	_near(float(hb.get("hpRatio", 0.0)), 1.0, 0.001, "boss bar: full HP after arrival")
+	_check((hb.get("thresholds", []) as Array).size() >= 1, "boss bar: phase threshold marker")
 	var bview: Dictionary = mission_node.enemy_views.get(KAEL_ID, {})
-	_check(not bview.is_empty() and bool(bview.get("loaded", false)), "boss intro: Kael sprite view loaded (kael_vorn_frames.tres)")
+	_check(not bview.is_empty() and bool(bview.get("loaded", false)), "boss arrival: Kael sprite view loaded (kael_vorn_frames.tres)")
 	if not bview.is_empty():
 		var bnode = bview.get("node")
 		_near(bnode.scale.x, 1.12, 0.001, "boss view: drawn at 1.12x actor scale")
-		_eq(str(bview.get("anim", "")), "intro_emerge", "boss intro: emerge animation plays first")
 		var frames: SpriteFrames = bnode.frames
 		_check(frames != null, "boss view: Kael SpriteFrames loaded")
-	# after ~2.2 s: taunt animation + name display
-	await _wait_physics(116)
-	dbg = mission_node.get_debug_state()
-	cine_n = mission_node.hud_cinematic_state()
-	bview = mission_node.enemy_views.get(KAEL_ID, {})
-	_eq(str(bview.get("anim", "")), "intro_taunt", "boss intro: taunt animation after emerging")
-	_check(float(cine_n.get("nameAlpha", 0.0)) > 0.5, "boss intro: boss name displayed (alpha %.2f)" % float(cine_n.get("nameAlpha", 0.0)))
-	_eq(str(cine_n.get("name", "")), "GENERAL KAEL VORN", "boss intro: name text GENERAL KAEL VORN")
-	_eq(str(cine_n.get("title", "")), "THE IRON WARLORD", "boss intro: title text THE IRON WARLORD")
-	_near(float(mission_node.camera.get_screen_center_position().x), 13150.0, 8.0, "boss intro: camera is on the courtyard (x %.0f)" % mission_node.camera.get_screen_center_position().x)
-	# after ~4.2 s the boss bar appears
-	await _wait_physics(116)
-	dbg = mission_node.get_debug_state()
-	var hb: Dictionary = mission_node.hud_boss_state()
-	_check(bool(hb.get("visible", false)), "boss intro: boss bar appears at t >= 3.6 s")
-	_eq(str(hb.get("name", "")), "GENERAL KAEL VORN", "boss bar: boss name")
-	_near(float(hb.get("hpRatio", 0.0)), 1.0, 0.001, "boss bar: full HP at intro")
-	_check((hb.get("thresholds", []) as Array).size() >= 1, "boss bar: phase threshold marker")
-	_check(mission_node._cine_active, "boss intro: still playing at 4.2 s")
-	var fight: bool = await _wait_until(func() -> bool: return not mission_node._cine_active, 140)
-	_check(fight, "boss intro: cinematic ends at 5.4 s")
-	await _wait_physics(1)
-	dbg = mission_node.get_debug_state()
-	var boss1: Dictionary = dbg.get("boss", {})
-	var bai1: Dictionary = boss1.get("ai", {}) if boss1.get("ai", {}) is Dictionary else {}
-	_eq(str(boss1.get("phase", "")), "fight", "boss intro: boss phase = fight after the intro")
-	_check(not bool(bai1.get("scripted", true)), "boss intro: Kael is engaged after the intro")
-	_check(not bool(bai1.get("invulnerable", true)), "boss intro: Kael is vulnerable after the intro")
-	_eq(bool(mission_node.hero_node.active), true, "boss intro: hero control returns")
-	_check(not bool(mission_node.camera.debug_state().get("focus", true)), "boss intro: camera focus override cleared (arena camera)")
-	var fin: Array = _events_of(dbg.get("bossEvents", []), "intro_finished")
-	_eq(fin.size(), 1, "boss intro: intro_finished event")
-	if fin.size() > 0:
-		_near(float((fin[0] as Dictionary).get("duration", 0.0)), 5.4, 0.35, "boss intro: measured intro duration ~5.4 s")
+	var boss1: Dictionary = boss0
 	_eq(str(boss1.get("phaseId", "")), "phase_1", "boss fight: starts in phase 1")
 	_eq(str(dbg.get("currentSection", "")), "kael_courtyard", "boss fight: section 12 kael_courtyard active")
 	_eq(int((dbg.get("stats", {}) as Dictionary).get("sectionsEntered", 0)), 12, "boss fight: all 12 sections entered")
@@ -1232,8 +1239,15 @@ func _section_mission_scene() -> void:
 	_eq(_alive_enemies(mission_node).size(), 0, "death: no enemies alive")
 	_eq(str(mission_node.enemy_views.get(KAEL_ID, {}).get("anim", "")), "die", "death: Kael sprite plays the die animation")
 	_eq(str(dbg.get("overlay", "")), "none", "death: victory sequence plays before the Mission Success screen")
-	_near(float(boss5.get("deathLeft", 0.0)), 3.8, 0.3, "death: 3.8 s death sequence is running")
-	_check(str(mission_node.hud.toast_text).find("GENERAL KAEL VORN, THE IRON WARLORD DEFEATED") >= 0, "death: defeat toast uses the boss name (%s)" % str(mission_node.hud.toast_text))
+	var dcut_dbg: Dictionary = boss5.get("defeatCutscene", {}) if boss5.get("defeatCutscene", {}) is Dictionary else {}
+	_eq(str(dcut_dbg.get("id", "")), "mission_2_boss_defeat", "death: defeat cutscene id from data")
+	_check(not bool(dcut_dbg.get("active", true)), "death: defeat cutscene finished (video closed in headless)")
+	_eq(str(dcut_dbg.get("state", "")), "unavailable", "death: defeat cutscene state unavailable in headless")
+	_eq(_events_of(dbg.get("bossEvents", []), "defeat_cutscene_started").size(), 1, "death: defeat_cutscene_started event logged")
+	_eq(_events_of(dbg.get("bossEvents", []), "defeat_cutscene_ended").size(), 1, "death: defeat_cutscene_ended event logged")
+	_check(mission_node._boss_cutscene_debug().is_empty(), "death: defeat video overlay freed")
+	_near(float(boss5.get("deathLeft", 9.0)), 0.0, 0.01, "death: death timer cleared after the defeat video closes in headless")
+	_check(str(mission_node.hud.toast_text).find("RESCUE THE REMAINING CIVILIANS TO WIN") >= 0, "death: win-rule hint toast after the defeat video closes with 3/4 prisoners (%s)" % str(mission_node.hud.toast_text))
 	var hb6: Dictionary = mission_node.hud_boss_state()
 	_check(bool(hb6.get("visible", false)) and str(hb6.get("stateLabel", "")) == "DEFEATED", "death: boss bar shows DEFEATED during the death sequence")
 	_check(str(boss5.get("clueTitle", "")) == "A SEALED LETTER", "death: clue title A SEALED LETTER from data")
@@ -1413,8 +1427,9 @@ func _section_next_mission_flow() -> void:
 		_eq(str((pe[0] as Dictionary).get("nextMissionId", "")) if pe.size() > 0 else "", M2_ID, "M1 next: next_pressed carries Mission 2 id")
 		_eq(_events_of(dbg.get("progressionEvents", []), "coming_soon").size(), 0, "M1 next: no coming_soon event for Mission 1 any more")
 		_eq(str(m1.get_debug_state().get("overlay", "")), "success", "M1 next: the success overlay stays up until the app switches screens")
-		# The app routes the payload to a new mission screen with mode solo; Mission 2 has no
-		# pre-mission cutscene, so BEGIN goes straight to the story card.
+		# The app routes the payload to a new mission screen with mode solo. Mission 2
+		# now has a pre-mission cutscene video (mission_2_intro): BEGIN opens the
+		# cutscene screen, and the app then opens the mission with cutsceneDone.
 		payload["mode"] = "solo"
 		keep_alive_node = null
 		m1.queue_free()
@@ -1436,21 +1451,44 @@ func _section_next_mission_flow() -> void:
 		)
 		m2._begin_mission()
 		await _wait_frames(3)
-		_eq(nav2.size(), 0, "M2 node: BEGIN does not navigate to a cutscene (Mission 2 has no pre-mission video)")
-		dbg2 = m2.get_debug_state()
-		var story: Dictionary = dbg2.get("story", {})
-		_check(bool(story.get("active", false)), "M2 node: story card appears after BEGIN")
-		_check(float(story.get("secondsLeft", 0.0)) > 6.0, "M2 node: story card shows for 7 s (left %.1f s)" % float(story.get("secondsLeft", 0.0)))
-		_eq(bool(m2.hero_node.active), false, "M2 node: story card locks the hero")
-		_eq(str(dbg2.get("musicCue", "")), "mission_2_explore", "M2 node: exploration cue set when the story card starts")
-		m2._dismiss_story()
-		await _wait_physics(3)
-		_eq(bool(m2.hero_node.active), true, "M2 node: hero active after the story card")
-		_eq(m2._player_locked(), false, "M2 node: input unlocked after the story card")
-		_eq(str(m2.get_debug_state().get("currentSection", "")), "fortress_road", "M2 node: section 1 fortress_road active after the story card")
-		keep_alive_node = null
-		m2.queue_free()
-		await _wait_frames(3)
+		_eq(nav2.size(), 1, "M2 node: BEGIN navigates to the pre-mission cutscene (one navigation)")
+		if nav2.size() == 1:
+			_eq(str((nav2[0] as Dictionary).get("screen", "")), "cutscene", "M2 node: BEGIN opens the cutscene screen")
+			var cpay: Dictionary = (nav2[0] as Dictionary).get("payload", {}) if (nav2[0] as Dictionary).get("payload", {}) is Dictionary else {}
+			var ccut: Dictionary = cpay.get("cutscene", {}) if cpay.get("cutscene", {}) is Dictionary else {}
+			_eq(str(ccut.get("id", "")), "mission_2_intro", "M2 node: cutscene payload carries mission_2_intro from data")
+			_eq(str(ccut.get("video", "")), "res://assets/video/mission_2_intro.ogv", "M2 node: cutscene payload carries the Mission 2 intro video")
+			_eq(str(cpay.get("missionId", "")), M2_ID, "M2 node: cutscene payload keeps the mission id")
+			_eq(str(cpay.get("next", "")), "mission", "M2 node: cutscene returns to the mission screen")
+			_eq(str(cpay.get("context", "")), "solo", "M2 node: cutscene context solo")
+			var npay: Dictionary = cpay.get("nextPayload", {}) if cpay.get("nextPayload", {}) is Dictionary else {}
+			_check(bool(npay.get("cutsceneDone", false)), "M2 node: cutscene nextPayload carries cutsceneDone: true")
+			_eq(str(npay.get("missionId", "")), M2_ID, "M2 node: cutscene nextPayload keeps the mission id")
+			dbg2 = m2.get_debug_state()
+			_eq(bool(dbg2.get("briefing", false)), true, "M2 node: briefing stays up while the cutscene is requested")
+			_check(not bool((dbg2.get("story", {}) as Dictionary).get("active", true)), "M2 node: no story card before the cutscene plays")
+			_eq(str(dbg2.get("musicCue", "")), "", "M2 node: mission music does not start before the cutscene")
+			# Back from the cutscene: the app opens the mission with cutsceneDone;
+			# the mission starts at once (no briefing, no section 1 story card).
+			npay["mode"] = "solo"
+			keep_alive_node = null
+			m2.queue_free()
+			await _wait_frames(3)
+			var m2b = load("res://src/mission/mission.gd").new()
+			m2b.setup(npay)
+			root.add_child(m2b)
+			keep_alive_node = m2b
+			await _wait_frames(4)
+			dbg2 = m2b.get_debug_state()
+			_eq(str((dbg2.get("mission", {}) as Dictionary).get("id", "")), M2_ID, "M2 node: mission loads after the cutscene")
+			_eq(bool((dbg2.get("story", {}) as Dictionary).get("active", true)), false, "M2 node: no story card after the pre-mission cutscene (cutsceneDone)")
+			_eq(bool(m2b.hero_node.active), true, "M2 node: hero active right after the cutscene")
+			_eq(m2b._player_locked(), false, "M2 node: input unlocked right after the cutscene")
+			_eq(str(dbg2.get("currentSection", "")), "fortress_road", "M2 node: section 1 fortress_road active after the cutscene")
+			_eq(str(dbg2.get("musicCue", "")), "mission_2_explore", "M2 node: exploration cue set after the cutscene")
+			keep_alive_node = null
+			m2b.queue_free()
+			await _wait_frames(3)
 	MissionProgression.reset_completions()
 	if had_profile:
 		var tmp_abs := ProjectSettings.globalize_path("user://test_mission2_profile.json")

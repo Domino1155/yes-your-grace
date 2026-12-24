@@ -741,6 +741,12 @@
       "encounterId": "m2_blackthorn_slice",
       "description": "Follow Rusk's clue to Blackthorn Fortress, a mercenary stronghold led by General Kael Vorn. Fight through the outer gate and the arrow-swept yards, free the prisoners in the cells below, break the mercenary companies in the bailey, and defeat the Iron Warlord in the courtyard. His sealed letter names a necromancer in the burial city.",
       "briefing": "Rusk's map points to Blackthorn Fortress. General Kael Vorn and his mercenaries block the mountain road. Break the fortress, free the captives and take the sealed letter.",
+      "cutscene": {
+        "id": "mission_2_intro",
+        "video": "res://assets/video/mission_2_intro.ogv",
+        "durationSeconds": 53.0,
+        "skippable": true
+      },
       "environmentTheme": "blackthorn_fortress",
       "music": {
         "exploration": "mission_2_explore",
