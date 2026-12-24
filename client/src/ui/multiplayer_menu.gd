@@ -62,23 +62,29 @@ func _ready() -> void:
 	Net.room_state_changed.connect(_on_room_state)
 	Net.room_list_received.connect(_on_room_list)
 
+	# A failed mid-mission rejoin or a lost connection leaves a short notice for
+	# this screen. Read it before connecting so the entry connection attempt
+	# cannot replace it with the offline line.
+	var had_notice := not Net.last_notice.is_empty()
+	if had_notice:
+		_pinned_notice = Net.last_notice.to_upper()
+		Net.last_notice = ""
+
 	_auto_join_code = Net.invited_room_code()
 	if not _auto_join_code.is_empty():
-		_auto_join_armed = true
 		if _code_edit != null and is_instance_valid(_code_edit):
 			_code_edit.text = _auto_join_code
-		_status_text = "INVITE FOR ROOM %s - JOINING..." % _auto_join_code
-		_status_color = UiKit.COLOR_AMBER
+		# An invite link joins automatically on a normal visit. After a timeout or
+		# a failed rejoin the code is only filled in: the player presses JOIN
+		# PARTY to come back into the running mission as a new player.
+		if not had_notice:
+			_auto_join_armed = true
+			_status_text = "INVITE FOR ROOM %s - JOINING..." % _auto_join_code
+			_status_color = UiKit.COLOR_AMBER
 	# Reuse a name typed on an earlier visit.
 	if Net.display_name.strip_edges() != "" and _name_edit != null and is_instance_valid(_name_edit) and _name_edit.text.strip_edges().is_empty():
 		_name_edit.text = Net.display_name
 
-	# A failed mid-mission rejoin or a lost connection leaves a short notice for
-	# this screen. Read it before connecting so the entry connection attempt
-	# cannot replace it with the offline line.
-	if not Net.last_notice.is_empty():
-		_pinned_notice = Net.last_notice.to_upper()
-		Net.last_notice = ""
 	Net.ensure_connected(_current_name())
 	_refresh_status()
 	if _auto_join_armed and Net.status == "connected":
@@ -598,6 +604,7 @@ func get_debug_state() -> Dictionary:
 		"statusLineWidth": snappedf(float(status_layout.get("max_line_width", 0.0)), 0.1),
 		"statusFontSize": int(status_layout.get("font_size", 8)),
 		"pinnedNotice": _pinned_notice,
+		"autoJoinArmed": _auto_join_armed,
 		"roomCode": code_text,
 		"name": name_text,
 		"lastJoinAttempt": _last_join_attempt,

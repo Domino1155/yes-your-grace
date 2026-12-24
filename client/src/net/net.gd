@@ -304,8 +304,15 @@ func _tick_reconnect(delta: float) -> void:
 		var failed_detail := "Could not reconnect to the game server."
 		_set_failure(failed_detail)
 		if had_room:
-			# Back to the party menu; the saved room code stays for a manual join.
+			# Back to the party menu. After the reconnect window the old session is
+			# gone: forget the resume token and the saved room so the next connection
+			# (menu entry, invite link or page reload) cannot rejoin the player into
+			# the running mission without pressing JOIN PARTY.
 			_rejoin_pending = false
+			resume_token = ""
+			_hello_resume_token = ""
+			clear_tab_resume_token()
+			_clear_room_meta()
 			last_notice = "Connection lost. Press JOIN PARTY and enter the room code to rejoin."
 			room = {}
 			start_payload = {}

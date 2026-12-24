@@ -4,9 +4,11 @@
 // players, creates a party, starts Mission 1 and checks one path:
 //   ingrace    - guest network cut (local proxy) for ~10 s, inside the 45 s grace:
 //                same player id and hero come back beside the host.
-//   timeout    - guest offline past the 55 s client window: returns to the party
-//                menu; the room code is typed into the menu and JOIN PARTY drops
-//                the guest into the running mission.
+//   timeout    - invite-link guest offline past the 55 s client window: returns
+//                to the party menu; the network comes back while the menu entry
+//                connection is pending; the guest must stay in the menu and
+//                press JOIN PARTY (room code filled from the invite link) to
+//                drop back into the running mission as a new player.
 //   rapidreload- guest reloads the page twice in a row while the host walks on:
 //                same player id/hero, no ghost or duplicate player.
 //   dropin     - host + 3 CPU companions in a running mission; three new players
@@ -631,8 +633,9 @@ async function scenarioTimeout(browser) {
   let guest = null;
   try {
     host = await openHost(browser);
-    // No invite link here: after the timeout the player must type the code by hand.
-    guest = await openGuest(browser, { room: host.room, proxyPort: port, invite: false });
+    // Invite link: the first join is automatic (the normal invite flow). The
+    // room code stays in the page URL and in the menu field after the timeout.
+    guest = await openGuest(browser, { room: host.room, proxyPort: port });
     const room = host.room;
     await readyAndStart(host, guest);
     await walkQuiet(host, guest);
@@ -655,44 +658,64 @@ async function scenarioTimeout(browser) {
         returnedAt = Date.now();
         firstMenu = gs;
         screenshotAtReturn = await shot(guest.page, "timeout_menu_at_return.png");
-        // The menu opens a connection on entry; keep the network cut until that
-        // attempt fails (10 s connect timeout) so the menu is genuinely offline.
-        const start = Date.now();
-        let settled = null;
-        while (Date.now() - start < 12000) {
-          const s2 = await stateSafe(guest.page);
-          const text = s2?.screen === "multiplayer"
-            ? `${s2.data?.statusText || ""}|${s2.net?.status || ""}`
-            : `screen:${s2?.screen || "?"}`;
-          if (timeline.length === 0 || timeline[timeline.length - 1].text !== text) {
-            timeline.push({ t: Date.now() - returnedAt, text });
-          }
-          if (s2?.screen !== "multiplayer") break;
-          if (s2.net?.status !== "connecting") {
-            settled = s2;
-            break;
-          }
-          await sleep(50);
-        }
-        var menuSettled = settled;
+        break;
+      }
+      await sleep(100);
+    }
+    const timeoutAfterCutSeconds = returnedAt ? round1((returnedAt - tOff) / 1000) : null;
+    if (!returnedAt) throw new Error("the guest did not leave the mission after the reconnect window");
+    const menuStatusAtReturn = String(firstMenu?.data?.statusText || "");
+    const pendingAtRestore = String(firstMenu?.net?.status || "") === "connecting";
+    timeline.push({ t: 0, text: `${menuStatusAtReturn}|${String(firstMenu?.net?.status || "")}` });
+    // Bring the network back while the menu's entry connection attempt is still
+    // pending: this is when the invite-link guest used to rejoin by itself.
+    proxy.restore();
+    const restoreAt = Date.now();
+    let settledAt = 0;
+    let menuAfterSettle = null;
+    while (Date.now() - restoreAt < 15000) {
+      const s2 = await stateSafe(guest.page);
+      const text = s2?.screen === "multiplayer"
+        ? `${s2.data?.statusText || ""}|${s2.net?.status || ""}`
+        : `screen:${s2?.screen || "?"}`;
+      if (timeline[timeline.length - 1].text !== text) {
+        timeline.push({ t: Date.now() - returnedAt, text });
+      }
+      if (s2?.screen !== "multiplayer") {
+        menuAfterSettle = s2;
+        break;
+      }
+      if (s2.net?.status !== "connecting") {
+        settledAt = Date.now();
+        menuAfterSettle = s2;
+        break;
+      }
+      await sleep(50);
+    }
+    // Stay idle with the network back: an invite-link guest must stay in the
+    // menu until JOIN PARTY is pressed.
+    const idleStart = Date.now();
+    let autoRejoin = false;
+    let idleScreen = String(menuAfterSettle?.screen || "?");
+    while (Date.now() - idleStart < 3000) {
+      const s3 = await stateSafe(guest.page);
+      idleScreen = String(s3?.screen || "?");
+      if (s3?.screen !== "multiplayer") {
+        autoRejoin = true;
         break;
       }
       await sleep(150);
     }
-    const timeoutAfterCutSeconds = returnedAt ? round1((returnedAt - tOff) / 1000) : null;
-    if (!returnedAt) throw new Error("the guest did not leave the mission after the reconnect window");
-    log(`timeout: left the mission ${timeoutAfterCutSeconds} s after the cut; menu settled offline: ${Boolean(menuSettled)}; timeline ${JSON.stringify(timeline)}`);
+    const idleMs = Date.now() - idleStart;
+    const menuAfterIdle = await state(guest.page);
+    const hmIdle = meOf(await state(host.page));
     await shot(guest.page, "timeout_menu_after_settle.png");
-    const menuAtSettle = await state(guest.page);
+    log(`timeout: left the mission ${timeoutAfterCutSeconds} s after the cut; pending at restore ${pendingAtRestore}; timeline ${JSON.stringify(timeline)}; idle ${idleMs} ms, auto rejoin ${autoRejoin}`);
+    if (!pendingAtRestore) throw new Error(`the guest menu was already "${firstMenu?.net?.status}" (not "connecting") when the network came back`);
+    if (menuAfterIdle?.screen !== "multiplayer") throw new Error(`the invite-link guest left the menu without pressing JOIN PARTY (screen "${idleScreen}")`);
 
-    // Bring the network back, read the notice, then join the running room by hand.
-    proxy.restore();
-    await sleep(500);
-    const menuBeforeJoin = await state(guest.page);
-    log(`timeout: after restore status "${menuBeforeJoin?.net?.status}" statusText "${menuBeforeJoin?.data?.statusText}" field "${menuBeforeJoin?.data?.roomCode}"`);
-    const roomMetaAtMenu = menuBeforeJoin?.net?.roomMeta ?? null;
-    await typeRoomCode(guest.page, room, "guest(timeout)");
-    const menuAfterType = await state(guest.page);
+    // Press JOIN PARTY: the invite link already filled the room code, so no typing.
+    await guest.page.bringToFront();
     await clickButton(guest.page, "join_party", "guest(timeout)");
 
     const waitJoin = await waitUntil([guest.page, host.page], ([g, h]) => {
@@ -714,30 +737,40 @@ async function scenarioTimeout(browser) {
     await shot(host.page, "timeout_host_guest_back.png");
 
     const rec = {
-      method: "guest proxy cut and kept offline until the client gives up (55 s), then network restored and JOIN PARTY pressed with the room code typed in the menu",
+      method: "invite-link guest (URL ?room=CODE) behind a local proxy cut and kept offline until the client gives up (55 s); network restored while the menu entry connection is pending; guest stays in the menu; JOIN PARTY pressed without typing",
       timeoutAfterCutSeconds,
-      offlineSeconds: round1((Date.now() - tOff) / 1000),
+      offlineSeconds: round1((restoreAt - tOff) / 1000),
       returnedToMenu: Boolean(firstMenu),
-      menuStatusAtReturn: String(firstMenu?.data?.statusText || ""),
-      menuSettledBeforeRestore: Boolean(menuSettled),
-      menuSettledMs: menuSettled ? Number(timeline[timeline.length - 1]?.t ?? 0) : null,
-      menuStatusSettled: String(menuAtSettle?.data?.statusText || ""),
-      menuNetStatusSettled: String(menuAtSettle?.net?.status || ""),
+      menuStatusAtReturn,
+      menuNetStatusAtReturn: String(firstMenu?.net?.status || ""),
+      pendingConnectionAtRestore: pendingAtRestore,
+      autoJoinArmedAtReturn: Boolean(firstMenu?.data?.autoJoinArmed),
       statusFitsAtReturn: Boolean(firstMenu?.data?.statusFits),
       statusLinesAtReturn: firstMenu?.data?.statusLines || [],
-      statusFitsSettled: Boolean(menuAtSettle?.data?.statusFits),
-      statusLinesSettled: menuAtSettle?.data?.statusLines || [],
-      statusLineWidthSettled: Number(menuAtSettle?.data?.statusLineWidth ?? 0),
-      statusFontSizeSettled: Number(menuAtSettle?.data?.statusFontSize ?? 0),
-      menuStatusBeforeJoin: String(menuBeforeJoin?.data?.statusText || ""),
+      menuConnectedAfterRestore: String(menuAfterIdle?.net?.status || "") === "connected",
+      menuSettledMs: settledAt ? settledAt - returnedAt : null,
+      menuStatusSettled: String(menuAfterIdle?.data?.statusText || ""),
+      menuNetStatusSettled: String(menuAfterIdle?.net?.status || ""),
+      statusFitsSettled: Boolean(menuAfterIdle?.data?.statusFits),
+      statusLinesSettled: menuAfterIdle?.data?.statusLines || [],
+      statusLineWidthSettled: Number(menuAfterIdle?.data?.statusLineWidth ?? 0),
+      statusFontSizeSettled: Number(menuAfterIdle?.data?.statusFontSize ?? 0),
+      menuStatusBeforeJoin: String(menuAfterIdle?.data?.statusText || ""),
       menuStatusTimeline: timeline,
-      noticeSeenInMenu: timeline.some((t) => /Connection lost|Join party|room code/i.test(t.text)) || /Connection lost|Join party|room code/i.test(String(firstMenu?.data?.statusText || "")),
-      noticeStillShownOffline: /Connection lost|Join party|room code/i.test(String(menuAtSettle?.data?.statusText || "")),
-      roomClearedOnTimeout: String(firstMenu?.net?.room?.code || "") === "" && String(firstMenu?.net?.roomMeta?.code || "") === room,
-      roomMetaAtMenu,
+      noticeSeenInMenu: timeline.some((t) => /Connection lost|Join party|room code/i.test(t.text)) || /Connection lost|Join party|room code/i.test(menuStatusAtReturn),
+      noticeKeptAfterRestore: /Connection lost|Join party|room code/i.test(String(menuAfterIdle?.data?.statusText || "")),
+      pinnedNoticeAfterRestore: String(menuAfterIdle?.data?.pinnedNotice || ""),
+      roomCodeAfterRestore: String(menuAfterIdle?.net?.room?.code || ""),
+      roomClearedOnTimeout: String(firstMenu?.net?.room?.code || "") === "" && Object.keys(firstMenu?.net?.roomMeta || {}).length === 0,
+      rejoinPendingAtMenu: Boolean(menuAfterIdle?.net?.rejoinPending),
+      roomMetaAtMenu: menuAfterIdle?.net?.roomMeta ?? null,
       roomMetaAfterJoin: (g?.net?.roomMeta ?? null),
+      autoJoinArmedAfterRestore: Boolean(menuAfterIdle?.data?.autoJoinArmed),
+      stayedInMenuWhileIdleMs: idleMs,
+      autoRejoinedWithoutPress: autoRejoin,
+      inviteCodePrefilled: String(menuAfterIdle?.data?.roomCode || "") === room,
+      hostPlayersWhileGuestIdle: hmIdle.players,
       screenshotAtReturn,
-      roomCodeTypedOk: String(menuAfterType?.data?.roomCode || "") === room,
       guestPlayerBefore: beforeG.id,
       guestPlayerAfter: gm.id,
       newPlayer: gm.id !== beforeG.id,
@@ -759,10 +792,20 @@ async function scenarioTimeout(browser) {
       hostSeesTwoPlayers: hm.players === 2,
       hostToastsAfter: (h?.data?.toasts || []).slice(-5),
     };
-    log(`timeout: left the mission ${rec.timeoutAfterCutSeconds} s after the cut; menu timeline ${JSON.stringify(timeline.slice(0, 8))}; noticeSeen ${rec.noticeSeenInMenu}; noticeKeptOffline ${rec.noticeStillShownOffline}; fit ${rec.statusFitsAtReturn}/${rec.statusFitsSettled}; manual join ${joined ? "OK" : "FAILED"} as ${gm.id} (${gm.heroId}) at gap ${rec.gapAtReturn} px, rejoined ${rec.rejoinedFlag}`);
+    log(`timeout: left the mission ${rec.timeoutAfterCutSeconds} s after the cut; pending at restore ${rec.pendingConnectionAtRestore}; timeline ${JSON.stringify(timeline)}; idle ${rec.stayedInMenuWhileIdleMs} ms, auto rejoin ${rec.autoRejoinedWithoutPress}; noticeSeen ${rec.noticeSeenInMenu}; noticeKept ${rec.noticeKeptAfterRestore}; fit ${rec.statusFitsAtReturn}/${rec.statusFitsSettled}; invite code filled ${rec.inviteCodePrefilled}; manual join ${joined ? "OK" : "FAILED"} as ${gm.id} (${gm.heroId}) at gap ${rec.gapAtReturn} px, rejoined ${rec.rejoinedFlag}`);
     if (!joined) throw new Error(`manual join after the timeout failed (guest screen "${g?.screen}", status "${g?.net?.status}", error "${g?.net?.lastError?.code}")`);
     if (timeoutAfterCutSeconds < RECONNECT_WINDOW_SECONDS - 3 || timeoutAfterCutSeconds > 62) throw new Error(`unexpected timeout time (${timeoutAfterCutSeconds} s)`);
-    if (String(firstMenu?.net?.room?.code || "") !== "") throw new Error("the room was not cleared after the reconnect timeout");
+    if (!rec.pendingConnectionAtRestore) throw new Error(`the menu entry connection was not pending when the network came back (net "${rec.menuNetStatusAtReturn}")`);
+    if (!rec.menuConnectedAfterRestore) throw new Error(`the menu did not connect after the network returned (net "${rec.menuNetStatusSettled}")`);
+    if (rec.autoRejoinedWithoutPress) throw new Error("the invite-link guest rejoined the mission without pressing JOIN PARTY");
+    if (rec.autoJoinArmedAtReturn || rec.autoJoinArmedAfterRestore) throw new Error("the invite auto-join was still armed after the timeout");
+    if (rec.roomCodeAfterRestore !== "" || !rec.roomClearedOnTimeout) throw new Error("the old room was not cleared after the reconnect timeout");
+    if (rec.rejoinPendingAtMenu) throw new Error("a room.join was still pending after the timeout");
+    if (Object.keys(rec.roomMetaAtMenu || {}).length !== 0) throw new Error("the saved room was not forgotten after the timeout");
+    if (!rec.noticeKeptAfterRestore) throw new Error(`the rejoin notice was replaced after the timeout (menu status "${rec.menuStatusSettled}")`);
+    if (!rec.pinnedNoticeAfterRestore) throw new Error("the rejoin notice is not pinned after the timeout");
+    if (!rec.inviteCodePrefilled) throw new Error("the invite-link guest menu does not have the room code filled in");
+    if (rec.hostPlayersWhileGuestIdle !== 1) throw new Error(`the host sees ${rec.hostPlayersWhileGuestIdle} players while the guest sits in the menu`);
     if (!rec.newPlayer) throw new Error("manual join did not create a new player session");
     if (!rec.sameMission) throw new Error("manual join landed in another mission");
     if (rec.guestMissionState !== "active") throw new Error(`guest mission state is "${rec.guestMissionState}"`);
@@ -772,8 +815,6 @@ async function scenarioTimeout(browser) {
     if (rec.hostMovedDuringOffline < 140) throw new Error(`host did not move on while the guest was offline (${rec.hostMovedDuringOffline} px)`);
     if (rec.guestSnapshotsIn600ms < 3) throw new Error(`guest gets no snapshots (${rec.guestSnapshotsIn600ms}/0.6 s)`);
     if (rec.guestStepLeftPx > -15) throw new Error(`guest did not move with input (${rec.guestStepLeftPx} px)`);
-    if (rec.menuNetStatusSettled !== "offline") throw new Error(`the menu entry connection did not settle offline (net "${rec.menuNetStatusSettled}")`);
-    if (!rec.noticeStillShownOffline) throw new Error(`the rejoin notice was replaced after the entry connection failed (settled status "${rec.menuStatusSettled}")`);
     if (!rec.statusFitsAtReturn || !rec.statusFitsSettled) throw new Error(`the status text does not fit the status panel (return ${rec.statusFitsAtReturn}, settled ${rec.statusFitsSettled})`);
     return rec;
   } finally {
