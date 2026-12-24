@@ -1,0 +1,33 @@
+name: Sync enemy HP change
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Download, verify and unpack the bundle
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://yes-your-grace-data-t3ogqi.freebuff.site/data/ENEMYHP.zip" -o /tmp/enemyhp.zip
+          echo "119b9bb9a3784ea4b1433fec40554aea07d8c30d2ee20f43702fea4920151946  /tmp/enemyhp.zip" | sha256sum -c -
+          unzip -o -q /tmp/enemyhp.zip -d .
+      - name: Commit and push to main
+        run: |
+          set -euo pipefail
+          git status --porcelain
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git commit -m "Halve base HP of all non-boss enemies; keep boss HP; update tests and docs"
+          git push origin HEAD:main
