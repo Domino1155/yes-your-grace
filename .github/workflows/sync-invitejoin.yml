@@ -1,0 +1,31 @@
+name: Temp sync invite rejoin fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download and apply the sync tar
+        run: |
+          set -euo pipefail
+          BASE="https://yes-your-grace-data-t3ogqi-preview.freebuff.site/data"
+          mkdir -p /tmp/sync
+          curl -fsSL --retry 5 --retry-delay 3 "$BASE/sync-20261224-invite.bin" -o /tmp/sync/sync-20261224-invite.bin
+          (cd /tmp/sync && echo "b499349f6306ff52094a509b4f0f25f789acb235e1d2d4fd102532390d99a2b2  sync-20261224-invite.bin" | sha256sum -c -)
+          tar -xf /tmp/sync/sync-20261224-invite.bin -C .
+          git status --short
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md docs/PHASE_10_REPORT.md docs/DEVELOPMENT_ROADMAP.md client/src/net/net.gd client/src/ui/multiplayer_menu.gd tools/rejoin_scenarios_check.mjs
+          git commit -m "Fix invite-link rejoin after timeout: JOIN PARTY only (2026-12-24)"
+          git push
