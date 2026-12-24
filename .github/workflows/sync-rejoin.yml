@@ -1,0 +1,31 @@
+name: Temp sync mid-mission rejoin
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download and apply the sync tar
+        run: |
+          set -euo pipefail
+          BASE="https://yes-your-grace-data-t3ogqi-preview.freebuff.site/data"
+          mkdir -p /tmp/sync
+          curl -fsSL --retry 5 --retry-delay 3 "$BASE/sync-20261224-rejoin.bin" -o /tmp/sync/sync-20261224-rejoin.bin
+          (cd /tmp/sync && echo "72389566b09cb9369f79bcc330e7fabb0c0fb80b106d9144782ff0308f7d5e99  sync-20261224-rejoin.bin" | sha256sum -c -)
+          tar -xf /tmp/sync/sync-20261224-rejoin.bin -C .
+          git status --short
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md docs/DEVELOPMENT_ROADMAP.md docs/NETWORK_PROTOCOL.md docs/PHASE_10_REPORT.md shared/protocol/v2.ts server/src/sim/mission.ts server/src/lobby/RoomManager.ts tests/multiplayer.test.mjs tests/protocol-v2.test.mjs client/src/net/net.gd client/src/app.gd client/src/mission/mp_mission.gd client/src/ui/multiplayer_menu.gd tools/live_coop_check.mjs
+          git commit -m "Mid-mission rejoin: reload, connection loss and drop-in (2026-12-24)"
+          git push
