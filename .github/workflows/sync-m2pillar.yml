@@ -1,0 +1,33 @@
+name: Sync Mission 2 pillar fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Download, verify and unpack the bundle
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://yes-your-grace-data-t3ogqi.freebuff.site/data/M2PILLAR.zip" -o /tmp/m2pillar.zip
+          echo "56012c41f4b52d6c9a5db55b6f0a75a15c10ac4f7ecc383a4baf09831d24272f  /tmp/m2pillar.zip" | sha256sum -c -
+          unzip -o -q /tmp/m2pillar.zip -d .
+      - name: Commit and push to main
+        run: |
+          set -euo pipefail
+          git status --porcelain
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git commit -m "Fix Mission 2 undercroft pillar height (top 270 -> 292); add jump-height guard test and docs"
+          git push origin HEAD:main
