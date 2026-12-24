@@ -176,7 +176,7 @@ test("server-authoritative damage, enemy death, wave progression and party HP sc
   let s = snap(sim);
   assert.equal(s.enemies.length, 2);
   assert.equal(s.enemies[0].enemyId, "bandit_swordsman");
-  assert.equal(s.enemies[0].maxHp, 88, "party of 2 scales bandit HP by 1.6 (55 * 1.6 = 88)");
+  assert.equal(s.enemies[0].maxHp, 44, "party of 2 scales bandit HP by 1.6 (27.5 * 1.6 = 44)");
   // Attack the first swordsman until it dies; hp bookkeeping follows server damage events.
   const target = sim.enemies[0];
   let damageSum = 0;
@@ -197,7 +197,7 @@ test("server-authoritative damage, enemy death, wave progression and party HP sc
   assert.ok(killed, "bandit dies from server-resolved damage");
   assert.equal(target.c.alive, false);
   assert.ok(Math.abs(target.c.stats.hp) < 0.001);
-  assert.ok(damageSum >= 88, `damage events sum ${damageSum} covers max HP 88`);
+  assert.ok(damageSum >= 44, `damage events sum ${damageSum} covers max HP 44`);
   assert.equal(sim.finishStats().banditsDefeated, 1);
   s = snap(sim);
   assert.ok(s.enemies.some((e) => e.id === target.id && e.alive === false));

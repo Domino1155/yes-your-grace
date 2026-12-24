@@ -152,7 +152,7 @@ function spawnWave(sim, waveId) {
 
 test("party scaling: enemy HP is 1.0x / 1.6x / 2.2x / 2.8x for 1-4 players, damage stays at baseline", () => {
   const expected = { 1: 1.0, 2: 1.6, 3: 2.2, 4: 2.8 };
-  const base = { bandit_swordsman: 55, bandit_archer: 40, bandit_brute: 160, bandit_commander: 220 };
+  const base = { bandit_swordsman: 27.5, bandit_archer: 20, bandit_brute: 80, bandit_commander: 110 };
   const damage = {};
   for (const n of [1, 2, 3, 4]) {
     const sim = makeSim(party(n));
@@ -179,7 +179,7 @@ test("full mission: regular enemies use encounter HP x party HP, the boss uses i
     const sim = makeSim(party(n), { encounterId: "m1_bandit_territory" });
     spawnAt(sim, 1120);
     const sw = enemy(sim, "bandit_swordsman");
-    near(sw.c.stats.maxHp(), 55 * enemyHp[n] * 2.0, 0.01, `party ${n} swordsman HP (x2.0 encounter tuning)`);
+    near(sw.c.stats.maxHp(), 27.5 * enemyHp[n] * 2.0, 0.01, `party ${n} swordsman HP (x2.0 encounter tuning)`);
     spawnAt(sim, 13730, 20);
     const rusk = enemy(sim, "rusk");
     assert.ok(rusk, `party ${n}: Rusk must spawn at the boss trigger`);
@@ -198,7 +198,7 @@ test("boss HP column is independent from the enemy HP column", () => {
   }
   const sim = makeSim(party(2), { encounterId: "m1_bandit_territory", simData: custom });
   spawnAt(sim, 1120);
-  near(enemy(sim, "bandit_swordsman").c.stats.maxHp(), 55 * 3.0 * 2.0, 0.01, "swordsman uses enemyHp");
+  near(enemy(sim, "bandit_swordsman").c.stats.maxHp(), 27.5 * 3.0 * 2.0, 0.01, "swordsman uses enemyHp");
   spawnAt(sim, 13730, 20);
   near(enemy(sim, "rusk").c.stats.maxHp(), 1800 * 1.2, 0.01, "Rusk uses bossHp");
 });
@@ -206,7 +206,7 @@ test("boss HP column is independent from the enemy HP column", () => {
 test("encounter HP tuning: the slice keeps 1.0x base HP for online rooms", () => {
   const sim = makeSim(party(1));
   spawnWave(sim, "trail_guard");
-  near(enemy(sim, "bandit_swordsman").c.stats.maxHp(), 55, 0.01, "slice swordsman HP");
+  near(enemy(sim, "bandit_swordsman").c.stats.maxHp(), 27.5, 0.01, "slice swordsman HP");
 });
 
 test("first camp: forest_trail_2 arms only after forest_trail_1 is cleared (no 7-bandit pile-up)", () => {

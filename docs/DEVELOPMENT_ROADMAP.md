@@ -591,6 +591,10 @@ Limits: the video overlays were not viewed in a browser in this pass (real playb
 
 ## Mission 3 — The Forgotten Graveyard (content drop, 2026-12-24)
 
+## Enemy health halved (2026-12-24)
+
+Not a numbered phase and no code change: base HP of all 8 non-boss enemies in `shared/data/enemies.json` was halved (Bandit Swordsman 55 → 27.5, Bandit Archer 40 → 20, Bandit Brute 160 → 80, Bandit Commander 220 → 110, Mercenary Halberdier 110 → 55, Mercenary Crossbowman 60 → 30, Skeleton Warrior 90 → 45, Bone Archer 55 → 27.5); `client/data/` was synced. Boss HP is unchanged (Rusk 1800, Kael Vorn 2200, Vespera 2400). Damage, AI, scaling factors and game rules are unchanged. Full notes and checks: README, "Enemy Health Halved (2026-12-24)". All four hosted links serve the new build (`index.pck` SHA-256 `7b856fbd…`); the live check on each link showed Mission 2 wave 1 at 82.5 / 45 HP.
+
 ## Mission 3 cutscene review and fixes (2026-12-24)
 
 Not a numbered phase and no game-rule change: all Mission 3 cutscene panels were checked against `docs/NARRATIVE_BIBLE.md`, the hero data and the canonical hero sheet, and corrected (4 panels replaced, 1 repaired in place, 1 new panel `vespera_crypt_entry` for the first shot of the Vespera arrival video, 3 kept). The three Mission 3 videos were re-rendered with the same 53.0 / 31.0 / 35.0 s durations; captions and title cards are unchanged; no data change. Full notes: README, "Mission 3 Cutscene Review and Fixes (2026-12-24)"; checks and hosted copies: [PHASE_17_REPORT.md](PHASE_17_REPORT.md) §12.

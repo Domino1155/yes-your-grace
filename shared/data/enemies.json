@@ -51,7 +51,7 @@
         "visualHeight": 64
       },
       "stats": {
-        "hp": 55,
+        "hp": 27.5,
         "damage": 10,
         "moveSpeed": 130,
         "defense": 0.0,
@@ -103,7 +103,7 @@
         "visualHeight": 64
       },
       "stats": {
-        "hp": 40,
+        "hp": 20,
         "damage": 9,
         "moveSpeed": 115,
         "defense": 0.0,
@@ -159,7 +159,7 @@
         "visualHeight": 84
       },
       "stats": {
-        "hp": 160,
+        "hp": 80,
         "damage": 18,
         "moveSpeed": 75,
         "defense": 0.1,
@@ -228,7 +228,7 @@
         "visualHeight": 72
       },
       "stats": {
-        "hp": 220,
+        "hp": 110,
         "damage": 16,
         "moveSpeed": 105,
         "defense": 0.15,
@@ -567,7 +567,7 @@
         "visualHeight": 74
       },
       "stats": {
-        "hp": 110,
+        "hp": 55,
         "damage": 17,
         "moveSpeed": 100,
         "defense": 0.15,
@@ -636,7 +636,7 @@
         "visualHeight": 64
       },
       "stats": {
-        "hp": 60,
+        "hp": 30,
         "damage": 12,
         "moveSpeed": 100,
         "defense": 0.0,
@@ -895,7 +895,7 @@
         "visualHeight": 72
       },
       "stats": {
-        "hp": 90,
+        "hp": 45,
         "damage": 15,
         "moveSpeed": 108,
         "defense": 0.1,
@@ -964,7 +964,7 @@
         "visualHeight": 64
       },
       "stats": {
-        "hp": 55,
+        "hp": 27.5,
         "damage": 13,
         "moveSpeed": 104,
         "defense": 0.0,
