@@ -1,0 +1,32 @@
+name: Temp sync first-camp fix notes
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download and apply the sync tar
+        run: |
+          set -euo pipefail
+          BASE="https://yes-your-grace-data-t3ogqi-preview.freebuff.site/data"
+          mkdir -p /tmp/sync
+          curl -fsSL --retry 5 --retry-delay 3 "$BASE/sync-20261224-campfix.bin" -o /tmp/sync/sync-20261224-campfix.bin
+          curl -fsSL --retry 5 --retry-delay 3 "$BASE/sync-20261224-campfix.sha256" -o /tmp/sync/sync-20261224-campfix.sha256
+          (cd /tmp/sync && sha256sum -c sync-20261224-campfix.sha256)
+          tar -xf /tmp/sync/sync-20261224-campfix.bin -C .
+          git status --short
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md docs/DEVELOPMENT_ROADMAP.md docs/PHASE_10_REPORT.md shared/data/encounters.json client/src/ui/lobby_screen.gd tests/phase10.test.mjs tools/live_coop_check.mjs
+          git commit -m "Co-op first camp: wave 2 waits for wave 1; lobby Healer tip; live two-player check (2026-12-24)"
+          git push
