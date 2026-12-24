@@ -1,0 +1,93 @@
+{
+  "enemy": "vespera",
+  "cell": 224,
+  "cellW": 224,
+  "cellH": 192,
+  "fps_default": 10,
+  "animations": [
+    {
+      "name": "idle",
+      "fps": 5.0,
+      "loop": true,
+      "frames": 4
+    },
+    {
+      "name": "walk",
+      "fps": 9.0,
+      "loop": true,
+      "frames": 6
+    },
+    {
+      "name": "attack_cleave",
+      "fps": 12.0,
+      "loop": false,
+      "frames": 6
+    },
+    {
+      "name": "attack_slam",
+      "fps": 11.0,
+      "loop": false,
+      "frames": 7
+    },
+    {
+      "name": "attack_charge",
+      "fps": 10.0,
+      "loop": true,
+      "frames": 4
+    },
+    {
+      "name": "attack_throw",
+      "fps": 12.0,
+      "loop": false,
+      "frames": 5
+    },
+    {
+      "name": "attack_rage",
+      "fps": 10.0,
+      "loop": false,
+      "frames": 6
+    },
+    {
+      "name": "attack_whirl",
+      "fps": 12.0,
+      "loop": false,
+      "frames": 6
+    },
+    {
+      "name": "attack_summon",
+      "fps": 10.0,
+      "loop": false,
+      "frames": 5
+    },
+    {
+      "name": "hurt",
+      "fps": 12.0,
+      "loop": false,
+      "frames": 2
+    },
+    {
+      "name": "stagger",
+      "fps": 7.0,
+      "loop": false,
+      "frames": 4
+    },
+    {
+      "name": "die",
+      "fps": 8.0,
+      "loop": false,
+      "frames": 8
+    },
+    {
+      "name": "intro_emerge",
+      "fps": 7.0,
+      "loop": false,
+      "frames": 6
+    },
+    {
+      "name": "intro_taunt",
+      "fps": 8.0,
+      "loop": false,
+      "frames": 6
+    }
+  ]
+}

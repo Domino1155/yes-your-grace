@@ -313,11 +313,16 @@ title cards are drawn into the frames by the renderer.
 | `mission_2_intro.ogv` | Mission 2 pre-mission intro (new 2026-12-24) | 53.0 s | 6,122,142 B | `make_mission_2_cutscene.py` | `blackthorn_gate`, `mercenary_road`, `blackthorn_yard`, `blackthorn_prison`, `blackthorn_cargo`, `kael_courtyard` | `docs/art/cutscene_mission_2_review.png` |
 | `mission_2_boss_kael.ogv` | Mission 2 boss arrival (Kael Vorn, new 2026-12-24) | 31.0 s | 2,700,545 B | `make_mission_2_boss_cutscene.py` | `kael_courtyard`, `kael_army`, `kael_sword` | `docs/art/cutscene_mission_2_boss_review.png` |
 | `mission_2_boss_defeat.ogv` | Mission 2 boss defeat (Kael Vorn, new 2026-12-24) | 35.0 s | 3,692,298 B | `make_mission_2_boss_defeat_cutscene.py` | `kael_kneel`, `sealed_letter` | `docs/art/cutscene_mission_2_boss_defeat_review.png` |
+| `mission_3_intro.ogv` | Mission 3 pre-mission intro (new 2026-12-24) | 53.0 s | 7,636,138 B | `make_mission_3_cutscene.py` | `graveyard_gate`, `undead_road`, `hallowed_crypt`, `catacombs`, `green_flames`, `vespera_queen` | `docs/art/cutscene_mission_3_review.png` |
+| `mission_3_boss_vespera.ogv` | Mission 3 boss arrival (Vespera, new 2026-12-24) | 31.0 s | 3,744,601 B | `make_mission_3_boss_cutscene.py` | `catacombs`, `vespera_queen` | `docs/art/cutscene_mission_3_boss_review.png` |
+| `mission_3_boss_defeat.ogv` | Mission 3 boss defeat (Vespera, new 2026-12-24) | 35.0 s | 3,497,995 B | `make_mission_3_boss_defeat_cutscene.py` | `vespera_fall`, `ancient_tablet` | `docs/art/cutscene_mission_3_boss_defeat_review.png` |
 
 Mission 2 panels are generated illustrations (2026-12-24); see [PHASE_11_REPORT.md](PHASE_11_REPORT.md) §9.
 Each `.ogv` has a Godot `.uid` file next to it.
 
-Mission 3 has no cutscene videos yet: its boss arrival uses the in-engine
-`vespera_intro` timeline (5.4 s) and its defeat the in-engine 3.8 s clue; see
-[PHASE_17_REPORT.md](PHASE_17_REPORT.md). Mission 3 browser screenshots are
-`docs/art/mission3_browser_*.png` (17 files).
+Mission 3 panels are generated illustrations (2026-12-24) in the Mission 2
+comic/pixel style; the in-engine `vespera_intro` timeline (5.4 s) and the 3.8 s
+clue stay as fallback data. See [PHASE_17_REPORT.md](PHASE_17_REPORT.md) §10.
+Mission 3 browser screenshots are `docs/art/mission3_browser_*.png` (31 files:
+the first build, the 11 cutscene-build flow shots and the refreshed
+`all_rescued`, `vespera_adds`, `success` and `coming_soon` shots).

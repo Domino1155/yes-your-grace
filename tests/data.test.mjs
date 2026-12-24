@@ -12,12 +12,12 @@ const summary = dataSummary(data);
 test("canonical data loads and matches the baseline counts", () => {
   assert.equal(summary.heroes, 5);
   assert.equal(summary.abilities, 10);
-  assert.equal(summary.enemyArchetypes, 8);
+  assert.equal(summary.enemyArchetypes, 11);
   assert.equal(summary.buffs, 6);
   assert.equal(summary.lootContainers, 4);
   assert.equal(summary.lootTables, 4);
   assert.equal(summary.civilianTypes, 1);
-  assert.equal(summary.missions, 2);
+  assert.equal(summary.missions, 3);
   // dataSummary reports Mission 1 (the start mission) totals.
   assert.equal(summary.missionEnemySpawns, 72);
   assert.equal(summary.missionCivilians, 4);
@@ -93,8 +93,40 @@ test("Mission 2 cutscenes: intro, Kael arrival and Kael defeat videos are config
   }
 });
 
-test("Mission 1 and Mission 2 are configured in order and follow the Narrative Bible", () => {
-  assert.equal(data.missions.missions.length, 2);
+test("Mission 3 cutscenes: intro, Vespera arrival and Vespera defeat videos are configured and shipped", () => {
+  const rawMissions = JSON.parse(readFileSync(path.join(repoRoot, "shared", "data", "missions.json"), "utf8"));
+  const intro = rawMissions.missions[2].cutscene;
+  assert.ok(intro, "Mission 3 missions.json cutscene exists");
+  assert.equal(intro.id, "mission_3_intro");
+  assert.equal(intro.video, "res://assets/video/mission_3_intro.ogv");
+  assert.equal(intro.skippable, true);
+  assert.ok(intro.durationSeconds > 0, "the Mission 3 intro cutscene has a length");
+  assert.notEqual(intro.video, rawMissions.missions[1].cutscene.video, "Mission 3 has its own intro video");
+  const enc = data.encounters.encounters.find((e) => e.id === "m3_forgotten_graveyard");
+  const arrival = enc?.boss?.cutscene;
+  assert.ok(arrival, "Mission 3 boss.cutscene exists");
+  assert.equal(arrival.id, "mission_3_boss_vespera");
+  assert.equal(arrival.video, "res://assets/video/mission_3_boss_vespera.ogv");
+  assert.equal(arrival.skippable, true);
+  assert.ok(arrival.durationSeconds > 0, "the Vespera arrival cutscene has a length");
+  assert.ok(arrival.holdSeconds >= arrival.durationSeconds, "the online hold outlasts the Vespera arrival video");
+  const defeat = enc?.boss?.defeatCutscene;
+  assert.ok(defeat, "Mission 3 boss.defeatCutscene exists");
+  assert.equal(defeat.id, "mission_3_boss_defeat");
+  assert.equal(defeat.video, "res://assets/video/mission_3_boss_defeat.ogv");
+  assert.equal(defeat.skippable, true);
+  assert.ok(defeat.durationSeconds > 0, "the Vespera defeat cutscene has a length");
+  const files = [intro, arrival, defeat].map((c) => path.basename(c.video));
+  assert.equal(new Set(files).size, 3, "the three Mission 3 cutscenes use separate video files");
+  for (const name of files) {
+    const video = readFileSync(path.join(repoRoot, "client", "assets", "video", name));
+    assert.equal(video.subarray(0, 4).toString("ascii"), "OggS", `${name} is an Ogg Theora file`);
+    assert.ok(video.length > 500 * 1024, `${name} is not a stub`);
+  }
+});
+
+test("Mission 1, Mission 2 and Mission 3 are configured in order and follow the Narrative Bible", () => {
+  assert.equal(data.missions.missions.length, 3);
   const mission = data.missions.missions[0];
   assert.ok(mission);
   assert.equal(mission.id, "mission_1_bandit_territory");
@@ -117,14 +149,14 @@ test("Mission 1 and Mission 2 are configured in order and follow the Narrative B
   assert.equal(mission.completion.title, "Mission Success");
 });
 
-test("Mission 2: Blackthorn Fortress follows the Narrative Bible and ends the chain", () => {
+test("Mission 2: Blackthorn Fortress follows the Narrative Bible and leads to Mission 3", () => {
   const m2 = data.missions.missions[1];
   assert.ok(m2, "second mission exists");
   assert.equal(m2.id, "mission_2_blackthorn_fortress");
   assert.equal(m2.order, 2);
   assert.equal(m2.chapter, "Mission 2");
   assert.equal(m2.name, "Blackthorn Fortress");
-  assert.equal(m2.nextMissionId, null, "Mission 2 is the last mission in this build");
+  assert.equal(m2.nextMissionId, "mission_3_forgotten_graveyard", "Mission 2 points to Mission 3");
   assert.equal(m2.encounterId, "m2_blackthorn_slice", "online co-op uses the compact Mission 2 slice");
   assert.equal(m2.environmentTheme, "blackthorn_fortress");
   // The pre-mission cutscene entry is presentation-only (raw JSON); the raw
@@ -304,6 +336,169 @@ test("full Mission 2 encounter: 16 mercenary waves, boss, prisoner rescues and 3
   const sliceKinds = new Set(slice.waves.flatMap((w) => w.spawns.map((s) => s.enemyId)));
   assert.deepEqual([...sliceKinds].sort(), ["merc_crossbowman", "merc_halberdier"]);
   assert.equal(data.encounters.encounters[0].id, "m1_forest_road_slice", "encounter order is kept (slice first)");
+});
+
+test("Mission 3: The Forgotten Graveyard follows the Narrative Bible and ends the chain", () => {
+  const m3 = data.missions.missions[2];
+  assert.ok(m3, "third mission exists");
+  assert.equal(m3.id, "mission_3_forgotten_graveyard");
+  assert.equal(m3.order, 3);
+  assert.equal(m3.chapter, "Mission 3");
+  assert.equal(m3.name, "The Forgotten Graveyard");
+  assert.equal(m3.nextMissionId, null, "Mission 3 is the last mission in this build");
+  assert.equal(m3.encounterId, "m3_graveyard_slice", "online co-op uses the compact Mission 3 slice");
+  assert.equal(m3.environmentTheme, "forgotten_graveyard");
+  assert.equal(m3.music.exploration, "mission_3_explore");
+  assert.equal(m3.music.combat, "mission_3_combat");
+  assert.equal(m3.music.boss, "boss_vespera");
+  assert.equal(m3.music.victory, "mission_3_victory");
+  // The pre-mission cutscene entry is presentation-only (raw JSON), checked above.
+  assert.equal(m3.cutscene, undefined, "server schema keeps gameplay fields only");
+  assert.deepEqual(
+    m3.sections.map((s) => s.id),
+    [
+      "graveyard_gate", "ashen_road", "grave_mist", "broken_statues", "hallowed_crypt", "catacombs",
+      "green_flames", "tomb_of_scribes", "grave_procession", "undead_court", "necromancers_spire", "vespera_crypt",
+    ],
+  );
+  assert.equal(m3.sections.length, 12);
+  assert.equal(m3.sections.reduce((sum, s) => sum + s.targetSeconds, 0), 1025);
+  assert.equal(m3.boss.enemyId, "vespera");
+  assert.equal(m3.boss.sectionId, "vespera_crypt");
+  assert.equal(m3.boss.introCinematicId, "vespera_intro");
+  assert.equal(m3.civilians.length, 4);
+  assert.match(m3.completion.summary, /Temple of Mirrors/, "Mission 3 completion hooks the Temple of Mirrors (Mission 4)");
+  // Presentation-only completion fields are stripped by the server schema: check the raw JSON.
+  const rawM3 = JSON.parse(readFileSync(path.join(repoRoot, "shared", "data", "missions.json"), "utf8")).missions.find((m) => m.id === "mission_3_forgotten_graveyard");
+  assert.equal(rawM3.completion.bossDefeated, "Vespera, the Necromancer Queen");
+  assert.equal(rawM3.boss.stopEnemySpawnsOnDeath, true);
+});
+
+test("undead faction: Skeleton Warrior, Bone Archer and Vespera, the Necromancer Queen", () => {
+  const undead = data.enemies.factions.find((f) => f.id === "undead");
+  assert.ok(undead, "undead faction exists");
+  assert.deepEqual([...undead.enemyIds].sort(), ["bone_archer", "skeleton_warrior", "vespera"]);
+  const byId = new Map(data.enemies.enemies.map((e) => [e.id, e]));
+  const sk = byId.get("skeleton_warrior");
+  assert.ok(sk);
+  assert.equal(sk.tier, "regular");
+  assert.equal(sk.ai.profile, "heavy_melee");
+  assert.deepEqual(sk.attacks.map((a) => a.kind).sort(), ["aoe_self", "melee_arc"]);
+  assert.equal(sk.attacks.every((a) => a.animation === "attack_slash"), true, "skeleton animations exist in its sprite set");
+  const ar = byId.get("bone_archer");
+  assert.ok(ar);
+  assert.equal(ar.ai.profile, "ranged_kiter");
+  assert.equal(ar.attacks[0].kind, "projectile");
+  assert.equal(ar.attacks[0].animation, "attack_bow");
+  const ves = byId.get("vespera");
+  assert.ok(ves);
+  assert.equal(ves.tier, "boss");
+  assert.equal(ves.name, "Vespera, the Necromancer Queen");
+  assert.equal(ves.factionId, "undead");
+  assert.equal(ves.attacks.length, 6, "Vespera has the six abilities from the Narrative Bible");
+  const kits = Object.fromEntries(ves.attacks.map((a) => [a.id, a]));
+  assert.equal(kits.vespera_skeleton_summoning.kind, "summon_allies");
+  assert.equal(kits.vespera_bone_storm.kind, "projectile");
+  assert.equal(kits.vespera_soul_drain.kind, "melee_arc");
+  assert.equal(kits.vespera_grave_eruption.kind, "aoe_self");
+  assert.equal(kits.vespera_undead_army.kind, "summon_allies");
+  assert.equal(kits.vespera_undead_army.minPhase, 2);
+  assert.equal(kits.vespera_death_nova.kind, "aoe_self");
+  assert.equal(kits.vespera_death_nova.minPhase, 2);
+  assert.equal(kits.vespera_undead_army.summons.length, 2);
+  assert.equal(ves.phases.length, 2);
+  assert.equal(ves.phases[1].hpAtOrBelowPercent, 50, "phase 2 at 50% HP");
+  assert.equal(ves.boss.intro.cinematicId, "vespera_intro");
+  assert.equal(ves.boss.intro.musicCue, "boss_vespera");
+  // Presentation-only fields (toast, clue) are stripped by the server schema: check the raw JSON.
+  const rawVes = JSON.parse(readFileSync(path.join(repoRoot, "shared", "data", "enemies.json"), "utf8")).enemies.find((e) => e.id === "vespera");
+  assert.equal(rawVes.phases[1].enterToast, "VESPERA: NECROMANCER QUEEN");
+  assert.equal(rawVes.boss.intro.name, "VESPERA, THE NECROMANCER QUEEN");
+  assert.equal(rawVes.boss.intro.title, "MISTRESS OF THE FORGOTTEN GRAVEYARD");
+  assert.equal(rawVes.boss.intro.awaitToast, "VESPERA AWAITS");
+  assert.equal(rawVes.boss.death.clueTitle, "AN ANCIENT TABLET");
+  assert.match(rawVes.boss.death.clueLine, /Temple of Mirrors/, "death clue points to Mission 4");
+});
+
+test("full Mission 3 encounter: 16 undead waves, Vespera boss, 4 scholar rescues and 3 grave-fire lanes", () => {
+  const enc = data.encounters.encounters.find((e) => e.id === "m3_forgotten_graveyard");
+  assert.ok(enc, "full Mission 3 layout exists");
+  assert.equal(enc.missionId, "mission_3_forgotten_graveyard");
+  assert.equal(enc.layout, "full");
+  assert.equal(enc.default, true);
+  assert.equal(enc.width, 13600);
+  assert.equal(enc.enemyHpScale, 1.8);
+  assert.equal(enc.sections.length, 12);
+  assert.equal(enc.waves.length, 17);
+  const regular = enc.waves.filter((w) => w.trigger !== "boss_intro");
+  assert.equal(regular.length, 16);
+  assert.equal(regular.reduce((n, w) => n + w.spawns.length, 0), 62);
+  const kinds = new Set(regular.flatMap((w) => w.spawns.map((s) => s.enemyId)));
+  assert.deepEqual([...kinds].sort(), ["bone_archer", "skeleton_warrior"], "regular waves use only the two undead types");
+  const bossWave = enc.waves.find((w) => w.id === "boss_spawn");
+  assert.equal(bossWave?.trigger, "boss_intro");
+  assert.equal(bossWave?.triggerX, 12560);
+  assert.equal(bossWave?.spawns[0]?.enemyId, "vespera");
+  assert.equal(enc.boss.enemyId, "vespera");
+  assert.equal(enc.boss.arenaX0, 12500);
+  assert.equal(enc.boss.arenaX1, 13600);
+  assert.equal(enc.boss.spawnX, 13160);
+  assert.equal(enc.boss.cutscene.id, "mission_3_boss_vespera", "Vespera arrival video cutscene is configured");
+  assert.equal(enc.boss.defeatCutscene.id, "mission_3_boss_defeat", "Vespera defeat video cutscene is configured");
+  assert.equal(enc.civilians.length, 4);
+  assert.equal(enc.loot.length, 10);
+  // Spawns with their own height (catacombs archers on the walkway) stand on a solid top.
+  for (const w of enc.waves) {
+    for (const sp of w.spawns) {
+      if (sp.y === undefined) continue;
+      const on = enc.terrain.solids.find((s) => sp.x >= s.x0 && sp.x <= s.x1 && Math.abs(sp.y - s.top) < 0.01);
+      assert.ok(on, `wave ${w.id} spawn at x ${sp.x} stands on a solid top at y ${sp.y}`);
+    }
+  }
+  for (const s of enc.terrain.solids) {
+    for (const w of enc.waves) {
+      for (const sp of w.spawns) {
+        if (sp.patrolFromX === undefined) continue;
+        if (sp.y !== undefined && Math.abs(sp.y - s.top) < 0.01) continue;
+        assert.ok(!(sp.patrolFromX < s.x1 && sp.patrolToX > s.x0), `wave ${w.id} patrol overlaps solid ${s.id}`);
+      }
+    }
+  }
+  // Green grave-fire lanes (same lane hazard system as Mission 2, new kind).
+  assert.equal(enc.hazards.length, 3);
+  const lanes = enc.hazards.map((h) => [h.id, h.x0, h.x1]);
+  assert.deepEqual(lanes, [
+    ["grave_mist_fire", 2560, 3120],
+    ["green_flames_fire", 7680, 8040],
+    ["grave_procession_fire", 10080, 10440],
+  ]);
+  for (const hz of enc.hazards) {
+    assert.equal(hz.kind, "grave_fire");
+    assert.equal(hz.name, "Grave Fire");
+    assert.ok(hz.sectionId, "lane names its section");
+    const safe = hz.periodSeconds - hz.warningSeconds - hz.activeSeconds;
+    const crossing = (hz.x1 - hz.x0) / 205;
+    assert.ok(safe >= crossing + 0.4, `${hz.id}: safe window ${safe.toFixed(2)} s fits a crossing (${crossing.toFixed(2)} s + 0.4 s)`);
+    assert.ok(hz.damage > 0 && hz.knockback > 0, `${hz.id}: deals damage and knockback`);
+    const sec = enc.sections.find((s) => s.id === hz.sectionId);
+    assert.ok(sec && hz.x0 >= sec.x0 && hz.x1 <= sec.x1, `${hz.id} sits inside its section`);
+    for (const s of enc.terrain.solids) {
+      assert.ok(!(s.x1 > hz.x0 && s.x0 < hz.x1), `${hz.id}: no solid ${s.id} blocks the lane`);
+    }
+  }
+  // Online co-op slice for Mission 3.
+  const slice = data.encounters.encounters.find((e) => e.id === "m3_graveyard_slice");
+  assert.ok(slice, "Mission 3 co-op slice exists");
+  assert.equal(slice.missionId, "mission_3_forgotten_graveyard");
+  assert.equal(slice.width, 2600);
+  assert.equal(slice.sections, undefined);
+  assert.equal(slice.waves.length, 4);
+  assert.equal(slice.waves.reduce((n, w) => n + w.spawns.length, 0), 10);
+  assert.equal(slice.civilians.length, 4);
+  assert.equal(slice.loot.length, 3);
+  assert.equal(slice.hazards, undefined, "the slice has no hazard lanes");
+  const sliceKinds = new Set(slice.waves.flatMap((w) => w.spawns.map((s) => s.enemyId)));
+  assert.deepEqual([...sliceKinds].sort(), ["bone_archer", "skeleton_warrior"]);
 });
 
 test("Rusk is the 128 px bandit captain with the Phase 6 boss kit", () => {

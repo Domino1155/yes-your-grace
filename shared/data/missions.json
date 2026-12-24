@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "0.4.0",
+  "dataVersion": "0.5.0",
   "startMissionId": "mission_1_bandit_territory",
   "progressionNotes": [
     "Missions run in order. After a win, the progression manager reads nextMissionId from the completed mission.",
-    "Mission 2 (Blackthorn Fortress) follows Mission 1. Its nextMissionId is null, so the client shows More Missions Coming Soon with Replay Mission and Return to Main Menu.",
+    "Mission 2 (Blackthorn Fortress) leads to Mission 3 (The Forgotten Graveyard). Mission 3's nextMissionId is null, so the client shows More Missions Coming Soon with Replay Mission and Return to Main Menu.",
     "A next mission loads only after every connected player confirms. Only configured missions can load."
   ],
   "missions": [
@@ -760,7 +760,7 @@
         "target": 17,
         "max": 20
       },
-      "nextMissionId": null,
+      "nextMissionId": "mission_3_forgotten_graveyard",
       "enemyPlural": "MERCENARIES",
       "advanceGoal": "PUSH DEEPER INTO THE FORTRESS",
       "clearGoal": "CLEAR THE MERCENARIES IN THIS AREA",
@@ -1290,6 +1290,565 @@
         "title": "Mission Success",
         "summary": "Kael Vorn has fallen. His sealed letter carries a nameless lord's seal and names Vespera, a necromancer in the burial city. The stolen artefacts travel to her.",
         "bossDefeated": "General Kael Vorn, the Iron Warlord"
+      }
+    },
+    {
+      "id": "mission_3_forgotten_graveyard",
+      "order": 3,
+      "chapter": "Mission 3",
+      "name": "The Forgotten Graveyard",
+      "encounterId": "m3_graveyard_slice",
+      "description": "Follow Kael Vorn's sealed letter to the forgotten burial city and its black tower. Fight through the graveyard streets, the tombs and the catacombs, free the captured scholars, cross the lanes of grave fire, and defeat Vespera, the Necromancer Queen, in the underground crypt. Her dying words point to the Temple of Mirrors.",
+      "briefing": "Kael's letter names Vespera, a necromancer in the burial city. The dead rise among the tombs and green flames burn in the streets. Break through the burial city, free the captured scholars and stop the Necromancer Queen.",
+      "cutscene": {
+        "id": "mission_3_intro",
+        "video": "res://assets/video/mission_3_intro.ogv",
+        "durationSeconds": 53,
+        "skippable": true
+      },
+      "environmentTheme": "forgotten_graveyard",
+      "music": {
+        "exploration": "mission_3_explore",
+        "combat": "mission_3_combat",
+        "boss": "boss_vespera",
+        "victory": "mission_3_victory",
+        "ambience": "hall"
+      },
+      "estimatedMinutes": {
+        "min": 15,
+        "target": 17,
+        "max": 20
+      },
+      "nextMissionId": null,
+      "enemyPlural": "UNDEAD",
+      "advanceGoal": "PUSH DEEPER INTO THE BURIAL CITY",
+      "clearGoal": "CLEAR THE UNDEAD IN THIS AREA",
+      "storyCard": {
+        "headline": "INTO THE FORGOTTEN GRAVEYARD",
+        "roadAhead": [
+          "ASHEN ROAD AND GRAVE MIST  -  TIME YOUR RUNS THROUGH THE GREEN GRAVE FIRE.",
+          "BROKEN STATUES, HALLOWED CRYPT AND CATACOMBS  -  FREE THE CAPTURED SCHOLARS AND TAKE THE CACHE.",
+          "GREEN FLAMES, TOMB OF SCRIBES AND GRAVE PROCESSION  -  MORE UNDEAD AND A SECOND GRAVE-FIRE LANE.",
+          "VESPERA'S CRYPT  -  DEFEAT THE NECROMANCER QUEEN AND RESCUE ALL 4 SCHOLARS."
+        ],
+        "footer": "12 SECTIONS  -  ABOUT 17 MINUTES  -  UP TO 3 PLAYERS ON THE WEB LOBBY  -  WATCH THE GRAVE FIRE"
+      },
+      "briefingCard": {
+        "summary": [
+          "FULL MISSION: 12 SECTIONS, ABOUT 17 MINUTES. WIN: DEFEAT VESPERA AND RESCUE ALL 4 SCHOLARS.",
+          "TIME YOUR RUN THROUGH THE GRAVE FIRE LANES, FREE THE CAPTURED SCHOLARS IN THE CRYPTS,",
+          "BREAK SUPPLY CRATES AND PRESS {interact} TO OPEN CHESTS AND RESCUE SCHOLARS."
+        ],
+        "enterLine": "CHOOSE BEGIN MISSION TO ENTER THE FORGOTTEN GRAVEYARD."
+      },
+      "sections": [
+        {
+          "id": "graveyard_gate",
+          "name": "The Graveyard Gate",
+          "kind": "intro",
+          "targetSeconds": 20,
+          "arenaLock": false,
+          "introText": "The burial city of the forgotten lies under a dead moon. Green flames burn among the tombs, and the dead walk between the headstones. Kael's letter named the woman in the crypts: Vespera. She gathers the souls of the dead beneath the black tower at the heart of the city.",
+          "waves": [],
+          "loot": []
+        },
+        {
+          "id": "ashen_road",
+          "name": "The Ashen Road",
+          "kind": "combat",
+          "targetSeconds": 90,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "ashen_road_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 2,
+                  "spawnPoint": "ashen_road.road_west"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 1,
+                  "spawnPoint": "ashen_road.road_west"
+                }
+              ]
+            },
+            {
+              "id": "ashen_road_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 1.8,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 2,
+                  "spawnPoint": "ashen_road.road_east"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 2,
+                  "spawnPoint": "ashen_road.road_east"
+                }
+              ]
+            }
+          ],
+          "loot": []
+        },
+        {
+          "id": "grave_mist",
+          "name": "The Grave Mist",
+          "kind": "traversal",
+          "targetSeconds": 60,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "grave_mist_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 2,
+                  "spawnPoint": "grave_mist.far_mist"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 1,
+                  "spawnPoint": "grave_mist.far_mist"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "grave_mist_crate",
+              "containerId": "wooden_crate",
+              "spawnPoint": "grave_mist.far_mist"
+            }
+          ]
+        },
+        {
+          "id": "broken_statues",
+          "name": "The Broken Statues",
+          "kind": "combat",
+          "targetSeconds": 110,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "broken_statues_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 2,
+                  "spawnPoint": "broken_statues.statue_row"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 2,
+                  "spawnPoint": "broken_statues.statue_row"
+                }
+              ]
+            },
+            {
+              "id": "broken_statues_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 3,
+                  "spawnPoint": "broken_statues.statue_terrace"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 2,
+                  "spawnPoint": "broken_statues.statue_terrace"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "broken_statues_barrel",
+              "containerId": "barrel",
+              "spawnPoint": "broken_statues.statue_row"
+            },
+            {
+              "placementId": "broken_statues_supply",
+              "containerId": "supply_box",
+              "spawnPoint": "broken_statues.statue_terrace"
+            }
+          ]
+        },
+        {
+          "id": "hallowed_crypt",
+          "name": "The Hallowed Crypt",
+          "kind": "rescue",
+          "targetSeconds": 80,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "hallowed_crypt_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 2,
+                  "spawnPoint": "hallowed_crypt.crypt_guard"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 1,
+                  "spawnPoint": "hallowed_crypt.crypt_guard"
+                }
+              ]
+            },
+            {
+              "id": "hallowed_crypt_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 2,
+                  "spawnPoint": "hallowed_crypt.altar"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 2,
+                  "spawnPoint": "hallowed_crypt.altar"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "hallowed_crypt_crate",
+              "containerId": "wooden_crate",
+              "spawnPoint": "hallowed_crypt.landing"
+            }
+          ]
+        },
+        {
+          "id": "catacombs",
+          "name": "The Catacombs",
+          "kind": "elite_combat",
+          "targetSeconds": 100,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "catacombs_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "bone_archer",
+                  "count": 2,
+                  "spawnPoint": "catacombs.watch_deck"
+                },
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 2,
+                  "spawnPoint": "catacombs.watch_deck"
+                }
+              ]
+            },
+            {
+              "id": "catacombs_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.2,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 3,
+                  "spawnPoint": "catacombs.burial_vault"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 2,
+                  "spawnPoint": "catacombs.burial_vault"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "catacombs_chest",
+              "containerId": "treasure_chest",
+              "spawnPoint": "catacombs.burial_vault"
+            }
+          ]
+        },
+        {
+          "id": "green_flames",
+          "name": "The Green Flames",
+          "kind": "elite_combat",
+          "targetSeconds": 110,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "green_flames_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 2,
+                  "spawnPoint": "green_flames.ritual_pit"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 2,
+                  "spawnPoint": "green_flames.ritual_pit"
+                }
+              ]
+            },
+            {
+              "id": "green_flames_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 2,
+                  "spawnPoint": "green_flames.brazier_row"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 1,
+                  "spawnPoint": "green_flames.brazier_row"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "green_flames_barrel",
+              "containerId": "barrel",
+              "spawnPoint": "green_flames.ritual_pit"
+            },
+            {
+              "placementId": "green_flames_supply",
+              "containerId": "supply_box",
+              "spawnPoint": "green_flames.brazier_row"
+            }
+          ]
+        },
+        {
+          "id": "tomb_of_scribes",
+          "name": "The Tomb of Scribes",
+          "kind": "rescue",
+          "targetSeconds": 80,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "tomb_of_scribes_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 2,
+                  "spawnPoint": "tomb_of_scribes.burial_niche"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 1,
+                  "spawnPoint": "tomb_of_scribes.corridor"
+                }
+              ]
+            },
+            {
+              "id": "tomb_of_scribes_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 3,
+                  "spawnPoint": "tomb_of_scribes.inner_niche"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 2,
+                  "spawnPoint": "tomb_of_scribes.inner_niche"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "tomb_of_scribes_crate",
+              "containerId": "wooden_crate",
+              "spawnPoint": "tomb_of_scribes.corridor"
+            }
+          ]
+        },
+        {
+          "id": "grave_procession",
+          "name": "The Grave Procession",
+          "kind": "traversal",
+          "targetSeconds": 45,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "grave_procession_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 1,
+                  "spawnPoint": "grave_procession.arch"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 1,
+                  "spawnPoint": "grave_procession.arch"
+                }
+              ]
+            }
+          ],
+          "loot": []
+        },
+        {
+          "id": "undead_court",
+          "name": "The Undead Court",
+          "kind": "elite_combat",
+          "targetSeconds": 100,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "undead_court_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 3,
+                  "spawnPoint": "undead_court.court_west"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 2,
+                  "spawnPoint": "undead_court.court_west"
+                }
+              ]
+            },
+            {
+              "id": "undead_court_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.2,
+              "spawns": [
+                {
+                  "enemyId": "skeleton_warrior",
+                  "count": 3,
+                  "spawnPoint": "undead_court.court_east"
+                },
+                {
+                  "enemyId": "bone_archer",
+                  "count": 2,
+                  "spawnPoint": "undead_court.court_east"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "undead_court_chest",
+              "containerId": "treasure_chest",
+              "spawnPoint": "undead_court.court_west"
+            },
+            {
+              "placementId": "undead_court_barrel",
+              "containerId": "barrel",
+              "spawnPoint": "undead_court.court_east"
+            }
+          ]
+        },
+        {
+          "id": "necromancers_spire",
+          "name": "The Black Spire",
+          "kind": "intro",
+          "targetSeconds": 20,
+          "arenaLock": false,
+          "introText": "The black tower rises from the centre of the burial city. Its doors open onto a vast underground crypt. Green fire ignites along the walls, and something descends from the dark above.",
+          "waves": [],
+          "loot": []
+        },
+        {
+          "id": "vespera_crypt",
+          "name": "Vespera, the Necromancer Queen",
+          "kind": "boss",
+          "targetSeconds": 210,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "boss_spawn",
+              "trigger": "boss_intro",
+              "delaySeconds": 0.0,
+              "spawns": [
+                {
+                  "enemyId": "vespera",
+                  "count": 1,
+                  "spawnPoint": "vespera_crypt.crypt_centre"
+                }
+              ]
+            }
+          ],
+          "loot": []
+        }
+      ],
+      "civilians": [
+        {
+          "id": "civ_scholar_1",
+          "name": "Captured Scholar",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "hallowed_crypt",
+          "spawnPoint": "hallowed_crypt.altar",
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_scholar_2",
+          "name": "Captured Scribe",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "green_flames",
+          "spawnPoint": "green_flames.ritual_pit",
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_scholar_3",
+          "name": "Captured Historian",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "tomb_of_scribes",
+          "spawnPoint": "tomb_of_scribes.burial_niche",
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_scholar_4",
+          "name": "Captured Apprentice",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "tomb_of_scribes",
+          "spawnPoint": "tomb_of_scribes.inner_niche",
+          "rewardTableId": "standard_civilian"
+        }
+      ],
+      "boss": {
+        "enemyId": "vespera",
+        "sectionId": "vespera_crypt",
+        "introCinematicId": "vespera_intro",
+        "arenaCameraLock": true,
+        "stopEnemySpawnsOnDeath": true
+      },
+      "completion": {
+        "title": "Mission Success",
+        "summary": "Vespera has fallen. Her breaking staff releases the souls she held, and her last words name the five relics and the failing Eternal Seal. She sends the heroes to the Temple of Mirrors.",
+        "bossDefeated": "Vespera, the Necromancer Queen"
       }
     }
   ]

@@ -6,12 +6,14 @@ import { loadGameData } from "../server/dist/server/src/data/loader.js";
 import { RoomManager } from "../server/dist/server/src/lobby/RoomManager.js";
 import { parseClientMessageV2, parseServerMessageV2 } from "../server/dist/shared/protocol/v2.js";
 
-// Phase 6 / Mission 2: Next Mission architecture (server side).
+// Phase 6 / Mission 2 / Mission 3: Next Mission architecture (server side).
 // Mission 1 defines nextMissionId = mission_2_blackthorn_fortress, so a finished
 // Mission 1 loads Mission 2 (online encounter m2_blackthorn_slice) once every
-// connected player confirmed. Mission 2 is the last mission (nextMissionId
-// null): after a finished Mission 2 the server reports comingSoon (MORE
-// MISSIONS COMING SOON) and never loads anything. The vote is data-driven.
+// connected player confirmed. Mission 2 defines nextMissionId =
+// mission_3_forgotten_graveyard, so a finished Mission 2 loads Mission 3 (online
+// encounter m3_graveyard_slice) the same way. Mission 3 is the last mission
+// (nextMissionId null): after a finished Mission 3 the server reports comingSoon
+// (MORE MISSIONS COMING SOON) and never loads anything. The vote is data-driven.
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const data = loadGameData(path.join(repoRoot, "shared", "data"));
@@ -234,7 +236,7 @@ test("a finished last mission (no nextMissionId in data) opens the Next Mission 
   }
 });
 
-test("shipped data: Mission 1 vote loads Mission 2 (m2_blackthorn_slice), and Mission 2 ends in coming soon", () => {
+test("shipped data: Mission 1 vote loads Mission 2, Mission 2 vote loads Mission 3 (m3_graveyard_slice), and Mission 3 ends in coming soon", () => {
   const env = setup();
   const { host, guests, all } = startParty(env, ["Ann", "Bob"]);
   const bob = guests[0];
@@ -275,13 +277,48 @@ test("shipped data: Mission 1 vote loads Mission 2 (m2_blackthorn_slice), and Mi
   assert.equal(room.sim.missionId, "mission_2_blackthorn_fortress");
   assert.equal(room.sim.waves.length, 4, "the slice runs 4 mercenary waves");
   assert.equal(room.sim.civilians.civilians.length, 4, "the slice keeps the 4 prisoner rescues");
-  // Finish Mission 2: the server has no further mission and reports coming soon.
+  // Finish Mission 2: its nextMissionId in missions.json is Mission 3.
   const room2 = winMission(env, all);
   assert.equal(room2.missionId, "mission_2_blackthorn_fortress");
   for (const c of all) {
     const st = c.last("mission.next_status");
     assert.equal(st.missionId, "mission_2_blackthorn_fortress");
-    assert.equal(st.nextMissionId, null, "Mission 2 has no next mission");
+    assert.equal(st.nextMissionId, "mission_3_forgotten_graveyard", "Mission 2 next mission comes from missions.json");
+    assert.equal(st.nextMissionName, "The Forgotten Graveyard");
+    assert.equal(st.comingSoon, false, "coming soon is reported after the party confirms");
+  }
+  for (const c of all) c.clear();
+  host.send({ type: "mission.next_confirm" });
+  for (const c of all) assert.equal(c.of("mission.start").length, 0, "no load after 1 of 2 confirms (Mission 2)");
+  bob.send({ type: "mission.next_confirm" });
+  for (const c of all) {
+    const st = c.last("mission.next_status");
+    assert.equal(st.allConfirmed, true);
+    assert.equal(st.loadRequested, true);
+    assert.equal(st.loadCount, 1);
+    assert.equal(st.comingSoon, false);
+    const start = c.last("mission.start");
+    assert.ok(start, `${c.name} receives mission.start for Mission 3`);
+    assert.equal(start.missionId, "mission_3_forgotten_graveyard");
+    assert.equal(start.encounterId, "m3_graveyard_slice", "Mission 3 online encounter from mission.encounterId");
+    assert.equal(start.missionName, "The Forgotten Graveyard", "mission.start names Mission 3");
+    assert.equal(parseServerMessageV2(start).ok, true);
+    assertEveryNextStatusIsValid(c);
+  }
+  assert.equal(room2.missionId, "mission_3_forgotten_graveyard");
+  assert.equal(room2.encounterId, "m3_graveyard_slice");
+  assert.equal(room2.state, "active");
+  assert.equal(room2.sim.missionId, "mission_3_forgotten_graveyard");
+  assert.equal(room2.sim.waves.length, 4, "the slice runs 4 undead waves");
+  assert.equal(room2.sim.civilians.civilians.length, 4, "the slice keeps the 4 scholar rescues");
+
+  // Finish Mission 3: the server has no further mission and reports coming soon.
+  const room3 = winMission(env, all);
+  assert.equal(room3.missionId, "mission_3_forgotten_graveyard");
+  for (const c of all) {
+    const st = c.last("mission.next_status");
+    assert.equal(st.missionId, "mission_3_forgotten_graveyard");
+    assert.equal(st.nextMissionId, null, "Mission 3 has no next mission");
     assert.equal(st.nextMissionName, "");
     assert.equal(st.comingSoon, false, "coming soon is reported after the party confirms");
   }
@@ -291,13 +328,13 @@ test("shipped data: Mission 1 vote loads Mission 2 (m2_blackthorn_slice), and Mi
   for (const c of all) {
     const st = c.last("mission.next_status");
     assert.equal(st.allConfirmed, true);
-    assert.equal(st.comingSoon, true, "Mission 2 is the last mission -> MORE MISSIONS COMING SOON");
+    assert.equal(st.comingSoon, true, "Mission 3 is the last mission -> MORE MISSIONS COMING SOON");
     assert.equal(st.loadRequested, false);
     assert.equal(st.loadCount, 0);
-    assert.equal(c.of("mission.start").length, 0, "no mission loads after Mission 2");
+    assert.equal(c.of("mission.start").length, 0, "no mission loads after Mission 3");
     assertEveryNextStatusIsValid(c);
   }
-  assert.equal(room2.state, "results");
+  assert.equal(room3.state, "results");
 });
 
 test("confirm is rejected while the mission is running or after a failed result", () => {

@@ -45,6 +45,10 @@ const CUE_MAP := {
 	"mission_2_combat": "combat",
 	"boss_kael": "boss",
 	"mission_2_victory": "victory",
+	"mission_3_explore": "explore",
+	"mission_3_combat": "combat",
+	"boss_vespera": "boss",
+	"mission_3_victory": "victory",
 }
 ## Music per app screen. Mission screens ("mission", "mp_mission") are left
 ## out: they start their own cue when the mission begins.

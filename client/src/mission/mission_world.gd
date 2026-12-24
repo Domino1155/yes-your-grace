@@ -521,6 +521,9 @@ func _draw_tiled(tex: Texture2D, tile: int, factor: float, cam_x: float, left: f
 
 
 func _draw_full() -> void:
+	if _is_graveyard():
+		_draw_full_graveyard()
+		return
 	if _is_fortress():
 		_draw_full_fortress()
 		return
@@ -1027,8 +1030,9 @@ func _draw_fortress_zone(id: String, zx0: float, zx1: float, gy: float, a: float
 			_f_brazier(13460.0, gy, 1.0)
 
 
-## Tower arrow-volley lanes: ground strip, boundary posts, warning band,
-## falling arrow streaks and the countdown / state label above the lane.
+## Hazard lanes (tower arrow volleys, green grave fire): ground strip, boundary
+## posts, warning band, falling arrows / rising flames and the countdown /
+## state label above the lane. The kind picks the colours and the streak shape.
 func _draw_hazards(left: float, right: float) -> void:
 	if arena == null:
 		return
@@ -1042,38 +1046,490 @@ func _draw_hazards(left: float, right: float) -> void:
 		var left_t := float(hz["left"])
 		var warn := float(hz["warning"])
 		var mid := (x0 + x1) * 0.5
+		var fire := str(hz.get("kind", "arrow_volley")) == "grave_fire"
+		var lane_name := str(hz.get("name", "Arrow Volley")).to_upper()
+		var hot_a := Color(0.32, 1.0, 0.5) if fire else Color(1.0, 0.62, 0.22)
+		var hot_b := Color(0.22, 0.85, 0.4) if fire else Color(1.0, 0.42, 0.2)
+		var spark := Color(0.68, 1.0, 0.64) if fire else Color(1.0, 0.75, 0.4)
+		var text_col := Color(0.66, 1.0, 0.66) if fire else Color(1.0, 0.72, 0.36)
+		var safe_col := Color(0.45, 1.0, 0.62) if fire else Color(1.0, 0.78, 0.38)
+		var flash_col := Color(0.8, 1.0, 0.74) if fire else Color(1.0, 0.9, 0.62)
 		if phase == "warning":
 			var pulse := 0.5 + 0.5 * sin(time * 16.0)
 			var prog := clampf(1.0 - left_t / maxf(0.05, warn), 0.0, 1.0)
-			draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(1.0, 0.62, 0.22, 0.22 + 0.22 * pulse))
-			draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(1.0, 0.42, 0.2, 0.3 + 0.35 * prog))
+			draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(hot_a.r, hot_a.g, hot_a.b, 0.22 + 0.22 * pulse))
+			draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(hot_b.r, hot_b.g, hot_b.b, 0.3 + 0.35 * prog))
 			var ax := x0 + 18.0
 			while ax < x1 - 8.0:
 				var drop := fposmod(time * 150.0 + ax * 0.7, 110.0)
-				draw_line(Vector2(ax, 150.0 + drop), Vector2(ax, 158.0 + drop), Color(1.0, 0.75, 0.4, 0.35), 1.0)
+				if fire:
+					draw_line(Vector2(ax, gy - 10.0 - drop), Vector2(ax + 1.0, gy - 18.0 - drop), Color(spark.r, spark.g, spark.b, 0.35), 1.0)
+				else:
+					draw_line(Vector2(ax, 150.0 + drop), Vector2(ax, 158.0 + drop), Color(spark.r, spark.g, spark.b, 0.35), 1.0)
 				ax += 46.0
 			for ex in [x0, x1]:
-				draw_line(Vector2(ex, gy - 20.0), Vector2(ex, gy), Color(1.0, 0.62, 0.28, 0.75 + 0.25 * pulse), 2.0)
-			UiKit.draw_text_centered(self, "ARROW VOLLEY  %.1f" % left_t, mid, 212.0, 8, Color(1.0, 0.72, 0.36), true, true, 0, Color(0.02, 0.03, 0.06, 0.9), Vector2(1, 1))
+				draw_line(Vector2(ex, gy - 20.0), Vector2(ex, gy), Color(hot_b.r, hot_b.g, hot_b.b, 0.75 + 0.25 * pulse), 2.0)
+			UiKit.draw_text_centered(self, "%s  %.1f" % [lane_name, left_t], mid, 212.0, 8, text_col, true, true, 0, Color(0.02, 0.03, 0.06, 0.9), Vector2(1, 1))
 		elif phase == "volley":
-			draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(1.0, 0.9, 0.62, 0.85))
+			draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(flash_col.r, flash_col.g, flash_col.b, 0.85))
 			for ex in [x0, x1]:
-				draw_line(Vector2(ex, gy - 20.0), Vector2(ex, gy), Color(1.0, 0.9, 0.62, 1.0), 2.0)
+				draw_line(Vector2(ex, gy - 20.0), Vector2(ex, gy), Color(flash_col.r, flash_col.g, flash_col.b, 1.0), 2.0)
 			var ax2 := x0 + 6.0
 			var k := 0
 			while ax2 < x1 - 4.0:
 				var drop2 := fposmod(time * 900.0 + float(k) * 53.0, 190.0)
-				var ay := 90.0 + drop2
-				draw_line(Vector2(ax2, ay), Vector2(ax2 + 5.0, ay - 22.0), Color(1.0, 0.92, 0.68, 0.95), 2.0)
-				draw_line(Vector2(ax2, ay + 2.0), Vector2(ax2 - 3.0, ay + 8.0), Color(1.0, 0.8, 0.5, 0.8), 1.0)
+				if fire:
+					# Rising flame tongues from the ground vents.
+					var fy := gy - 8.0 - drop2 * 0.7
+					draw_line(Vector2(ax2, fy), Vector2(ax2 + 1.0, fy - 26.0), Color(flash_col.r, flash_col.g, flash_col.b, 0.9), 3.0)
+					draw_line(Vector2(ax2 + 1.0, fy - 6.0), Vector2(ax2 - 2.0, fy - 16.0), Color(0.36, 1.0, 0.52, 0.85), 2.0)
+				else:
+					var ay := 90.0 + drop2
+					draw_line(Vector2(ax2, ay), Vector2(ax2 + 5.0, ay - 22.0), Color(flash_col.r, flash_col.g, flash_col.b, 0.95), 2.0)
+					draw_line(Vector2(ax2, ay + 2.0), Vector2(ax2 - 3.0, ay + 8.0), Color(1.0, 0.8, 0.5, 0.8), 1.0)
 				ax2 += 14.0
 				k += 1
-			UiKit.draw_text_centered(self, "VOLLEY!", mid, 212.0, 8, Color(1.0, 0.95, 0.75), true, true, 0, Color(0.02, 0.03, 0.06, 0.9), Vector2(1, 1))
+			UiKit.draw_text_centered(self, "BURN!" if fire else "VOLLEY!", mid, 212.0, 8, Color(0.86, 1.0, 0.8) if fire else Color(1.0, 0.95, 0.75), true, true, 0, Color(0.02, 0.03, 0.06, 0.9), Vector2(1, 1))
 		else:
-			draw_rect(Rect2(x0, gy - 1.0, x1 - x0, 4.0), Color(1.0, 0.78, 0.38, 0.14))
+			draw_rect(Rect2(x0, gy - 1.0, x1 - x0, 4.0), Color(safe_col.r, safe_col.g, safe_col.b, 0.14))
 			for ex in [x0, x1]:
-				draw_line(Vector2(ex, gy - 20.0), Vector2(ex, gy), Color(1.0, 0.78, 0.38, 0.5), 2.0)
-			UiKit.draw_text_centered(self, "ARROW LANE", mid, 212.0, 8, Color(1.0, 0.78, 0.38, 0.65), true, true, 0, Color(0.02, 0.03, 0.06, 0.7), Vector2(1, 1))
+				draw_line(Vector2(ex, gy - 20.0), Vector2(ex, gy), Color(safe_col.r, safe_col.g, safe_col.b, 0.5), 2.0)
+			var lane_label := "GRAVE FIRE LANE" if fire else "ARROW LANE"
+			UiKit.draw_text_centered(self, lane_label, mid, 212.0, 8, Color(safe_col.r, safe_col.g, safe_col.b, 0.65), true, true, 0, Color(0.02, 0.03, 0.06, 0.7), Vector2(1, 1))
+
+
+# ---------------------------------------------------------------------------
+# Mission 3: The Forgotten Graveyard backdrop (procedural, data-driven by zone)
+# ---------------------------------------------------------------------------
+
+const G_NIGHT := Color("070c10")
+const G_WALL := Color("131b1b")
+const G_WALL_LIT := Color("2e4a41")
+const G_WALL_DARK := Color("080d0e")
+const G_GLOW := Color(0.36, 1.0, 0.52)
+
+
+func _is_graveyard() -> bool:
+	if arena == null:
+		return false
+	if str(arena.mission.get("environmentTheme", "")) == "forgotten_graveyard":
+		return true
+	return str(arena.encounter.get("theme", "")) == "forgotten_graveyard"
+
+
+func _draw_full_graveyard() -> void:
+	var gy := float(arena.ground_y)
+	var cam_x := 320.0
+	var zoom := 1.0
+	if arena.camera != null:
+		cam_x = arena.camera.get_screen_center_position().x
+		zoom = arena.camera.zoom_level
+	var half_w := 320.0 / maxf(0.5, zoom) + 12.0
+	var left := cam_x - half_w
+	var right := cam_x + half_w
+	var span := right - left
+	# Sickly night sky, haze bands, stars and a pale green moon.
+	draw_rect(Rect2(left, -40.0, span, 420.0), G_NIGHT)
+	draw_rect(Rect2(left, 110.0, span, 120.0), Color("0a1413"))
+	draw_rect(Rect2(left, 200.0, span, 130.0), Color("0e1c18"))
+	var world_w := maxf(1.0, float(arena.mission_width))
+	for i in range(90):
+		var sx := float(_h(i, 1301) % int(world_w))
+		if sx < left - 4.0 or sx > right + 4.0:
+			continue
+		var sy := float(_h(i, 1311) % 190)
+		var tw := 0.35 + 0.3 * sin(time * 1.4 + float(i) * 2.3)
+		var star_sz := 2.0 if i % 5 == 0 else 1.0
+		draw_rect(Rect2(sx, sy, star_sz, star_sz), Color("cfe6d6", tw * (1.0 - sy / 220.0)))
+	var moon_x := 420.0 + cam_x * 0.05
+	if moon_x > left - 50.0 and moon_x < right + 50.0:
+		draw_circle(Vector2(moon_x, 56.0), 42.0, Color(0.55, 0.9, 0.62, 0.05))
+		draw_circle(Vector2(moon_x, 56.0), 24.0, Color("cfe3c2"))
+		draw_circle(Vector2(moon_x - 7.0, 50.0), 5.0, Color("b6cfab"))
+		draw_circle(Vector2(moon_x + 8.0, 62.0), 3.5, Color("bcd4b0"))
+		draw_circle(Vector2(moon_x + 1.0, 44.0), 2.0, Color("c2d8b6"))
+	_draw_graveyard_ridges(cam_x, left, right)
+	# Section landmarks.
+	for zone in arena.encounter.get("sections", []):
+		if not (zone is Dictionary):
+			continue
+		var zx0 := float(zone.get("x0", 0.0))
+		var zx1 := float(zone.get("x1", 0.0))
+		if zx1 < left - 40.0 or zx0 > right + 40.0:
+			continue
+		_draw_graveyard_zone(str(zone.get("id", "")), zx0, zx1, gy, maxf(zx0, left - 24.0), minf(zx1, right + 24.0))
+	# Earth floor with a faint green rim.
+	draw_rect(Rect2(left, gy, span, 64.0), Color("0c1210"))
+	draw_rect(Rect2(left, gy, span, 2.0), Color("39584a"))
+	draw_rect(Rect2(left, gy + 2.0, span, 3.0), Color("070c0b"))
+	var jx := floorf(left / 28.0) * 28.0
+	while jx < right + 28.0:
+		draw_rect(Rect2(jx, gy + 6.0, 1.0, 30.0), Color("080d0c"))
+		if _h(int(jx), 1331) % 3 == 0:
+			draw_rect(Rect2(jx + 4.0, gy + 12.0, 18.0, 1.0), Color("121b18"))
+		jx += 28.0
+	TerrainView.draw_all(self, arena.terrain, gy, time, Rect2(left, 0.0, span, 360.0))
+	_draw_hazards(left, right)
+	_draw_full_world_objects(left, right)
+	_draw_phase4_overlays()
+
+
+func _draw_graveyard_ridges(cam_x: float, left: float, right: float) -> void:
+	var shift := (0.22 - 1.0) * cam_x
+	var x := floorf((left + shift) / 16.0) * 16.0 - shift
+	while x < right + 16.0:
+		var i := int(floorf(x / 16.0))
+		var h := 46.0 + float(_h(i, 1211) % 44)
+		draw_colored_polygon(PackedVector2Array([Vector2(x, 320.0), Vector2(x + 8.0, 274.0 - h), Vector2(x + 16.0, 320.0)]), Color("0a1212"))
+		x += 16.0
+	shift = (0.4 - 1.0) * cam_x
+	x = floorf((left + shift) / 48.0) * 48.0 - shift
+	while x < right + 48.0:
+		var j := int(floorf(x / 48.0))
+		if _h(j, 1223) % 3 != 0:
+			var th := 44.0 + float(_h(j, 1227) % 26)
+			_g_dead_tree(x + 10.0, 300.0, th)
+		x += 48.0
+	draw_rect(Rect2(left, 282.0, right - left, 44.0), Color(0.35, 0.55, 0.42, 0.06))
+
+
+func _g_dead_tree(x: float, base_y: float, height: float, col: Color = Color("0c1514")) -> void:
+	draw_rect(Rect2(x - 2.0, base_y - height * 0.62, 4.0, height * 0.62 + 2.0), col)
+	var fork_y := base_y - height * 0.52
+	draw_line(Vector2(x, fork_y), Vector2(x - height * 0.3, fork_y - height * 0.3), col, 2.0)
+	draw_line(Vector2(x, fork_y - 4.0), Vector2(x + height * 0.28, fork_y - height * 0.34), col, 2.0)
+	draw_line(Vector2(x - height * 0.16, fork_y - height * 0.17), Vector2(x - height * 0.34, fork_y - height * 0.34), col, 1.0)
+	draw_line(Vector2(x + height * 0.15, fork_y - height * 0.2), Vector2(x + height * 0.36, fork_y - height * 0.24), col, 1.0)
+	draw_line(Vector2(x, base_y - height * 0.62), Vector2(x + height * 0.12, base_y - height * 0.86), col, 2.0)
+
+
+func _g_flame(x: float, y: float, s: float = 1.0) -> void:
+	var flick := 0.5 + 0.5 * sin(time * 9.0 + x * 0.37)
+	var c1 := Color(0.16, 0.72, 0.36, 0.9)
+	var c2 := Color(0.42, 1.0, 0.55, 0.95)
+	var c3 := Color(0.8, 1.0, 0.82, 0.95)
+	draw_circle(Vector2(x, y - 8.0 * s), 24.0 * s + 5.0 * flick, Color(G_GLOW.r, G_GLOW.g, G_GLOW.b, 0.07))
+	draw_colored_polygon(PackedVector2Array([Vector2(x - 5.0 * s, y), Vector2(x - 7.0 * s, y - 10.0 * s - flick * 2.0), Vector2(x, y - 20.0 * s - flick * 4.0), Vector2(x + 7.0 * s, y - 10.0 * s - flick * 2.0), Vector2(x + 5.0 * s, y)]), c1)
+	draw_colored_polygon(PackedVector2Array([Vector2(x - 3.0 * s, y), Vector2(x - 4.0 * s, y - 8.0 * s - flick * 2.0), Vector2(x, y - 15.0 * s - flick * 3.0), Vector2(x + 4.0 * s, y - 8.0 * s - flick * 2.0), Vector2(x + 3.0 * s, y)]), c2)
+	draw_colored_polygon(PackedVector2Array([Vector2(x - 1.5 * s, y), Vector2(x, y - 9.0 * s - flick * 2.0), Vector2(x + 1.5 * s, y)]), c3)
+
+
+func _g_brazier(x: float, y: float, s: float = 1.0) -> void:
+	draw_rect(Rect2(x - 4.0 * s, y - 6.0 * s, 8.0 * s, 6.0 * s), Color("1b2424"))
+	draw_rect(Rect2(x - 6.0 * s, y - 8.0 * s, 12.0 * s, 2.0 * s), Color("3a4a46"))
+	_g_flame(x, y - 6.0 * s, 0.8 * s)
+
+
+func _g_tombstone(x: float, gy: float, h: float, w: float = 18.0, tilt: float = 0.0) -> void:
+	var top := gy - h
+	draw_rect(Rect2(x - w * 0.5 + tilt, top + 5.0, w, h - 5.0), Color("1d2a27"))
+	draw_rect(Rect2(x - w * 0.5 + 3.0 + tilt, top, w - 6.0, 5.0), Color("1d2a27"))
+	draw_rect(Rect2(x - w * 0.5 + tilt, top + 5.0, 2.0, h - 5.0), Color("31463f"))
+	draw_rect(Rect2(x - w * 0.5 + 6.0 + tilt, top + 8.0, w - 12.0, 1.0), Color("2b3d37"))
+	draw_rect(Rect2(x - w * 0.5 + 6.0 + tilt, top + 12.0, w - 12.0, 1.0), Color("2b3d37"))
+	if _h(int(x), 1411) % 4 == 0:
+		_g_flame(x, gy - 2.0, 0.32)
+
+
+func _g_cross(x: float, gy: float, h: float) -> void:
+	draw_rect(Rect2(x - 2.0, gy - h, 4.0, h), Color("1d2a27"))
+	draw_rect(Rect2(x - 2.0, gy - h, 1.0, h), Color("31463f"))
+	draw_rect(Rect2(x - 8.0, gy - h + 8.0, 16.0, 4.0), Color("1d2a27"))
+	draw_rect(Rect2(x - 8.0, gy - h + 8.0, 16.0, 1.0), Color("31463f"))
+
+
+func _g_column(x: float, gy: float, top: float, broken: bool = false, w: float = 22.0) -> void:
+	draw_rect(Rect2(x - w * 0.5, top, w, gy - top), G_WALL)
+	draw_rect(Rect2(x - w * 0.5, top, 2.0, gy - top), G_WALL_DARK)
+	draw_rect(Rect2(x + w * 0.5 - 2.0, top, 2.0, gy - top), G_WALL_LIT)
+	for fx in [-w * 22.0 / 100.0, 0.0, w * 22.0 / 100.0]:
+		draw_rect(Rect2(x + fx, top + 8.0, 1.0, gy - top - 16.0), G_WALL_DARK)
+	draw_rect(Rect2(x - w * 0.5 - 4.0, gy - 10.0, w + 8.0, 10.0), Color("1a2422"))
+	draw_rect(Rect2(x - w * 0.5 - 4.0, gy - 10.0, w + 8.0, 2.0), G_WALL_LIT)
+	if broken:
+		draw_colored_polygon(PackedVector2Array([Vector2(x - w * 0.5, top), Vector2(x - w * 0.2, top - 8.0), Vector2(x + 2.0, top + 4.0), Vector2(x + w * 0.5, top - 4.0), Vector2(x + w * 0.5, top + 8.0), Vector2(x - w * 0.5, top + 8.0)]), G_WALL)
+		draw_rect(Rect2(x - w * 0.5, top + 8.0, w, 2.0), G_WALL_LIT)
+	else:
+		draw_rect(Rect2(x - w * 0.5 - 5.0, top - 8.0, w + 10.0, 8.0), Color("1b2624"))
+		draw_rect(Rect2(x - w * 0.5 - 5.0, top - 8.0, w + 10.0, 2.0), G_WALL_LIT)
+
+
+func _g_mausoleum(cx: float, gy: float, half_w: float = 120.0, height: float = 120.0) -> void:
+	var top := gy - height
+	draw_rect(Rect2(cx - half_w, top, half_w * 2.0, height), Color("111917"))
+	draw_rect(Rect2(cx - half_w, top, half_w * 2.0, 3.0), G_WALL_LIT)
+	draw_colored_polygon(PackedVector2Array([Vector2(cx - half_w - 12.0, top), Vector2(cx, top - 36.0), Vector2(cx + half_w + 12.0, top)]), Color("16211f"))
+	draw_rect(Rect2(cx - half_w - 12.0, top - 3.0, half_w * 2.0 + 24.0, 4.0), Color("1c2a27"))
+	for i in range(-2, 3):
+		if i == 0:
+			continue
+		var px := cx + float(i) * half_w * 0.48
+		draw_rect(Rect2(px - 6.0, top + 14.0, 12.0, height - 14.0), Color("1a2624"))
+		draw_rect(Rect2(px - 6.0, top + 14.0, 2.0, height - 14.0), Color("365248"))
+	draw_rect(Rect2(cx - 26.0, gy - 74.0, 52.0, 74.0), Color("040707"))
+	draw_arc(Vector2(cx, gy - 74.0), 26.0, PI, TAU, 16, Color("365248"), 3.0)
+	var pulse := 0.5 + 0.5 * sin(time * 2.2 + cx)
+	draw_circle(Vector2(cx, gy - 76.0), 10.0 + 2.0 * pulse, Color(G_GLOW.r, G_GLOW.g, G_GLOW.b, 0.35))
+	draw_rect(Rect2(cx - 44.0, gy - 6.0, 88.0, 6.0), Color("1a2624"))
+	draw_rect(Rect2(cx - 36.0, gy - 12.0, 72.0, 6.0), Color("141d1c"))
+	draw_rect(Rect2(cx - 30.0, gy - 18.0, 60.0, 6.0), Color("0f1716"))
+
+
+func _g_statue(cx: float, gy: float, height: float = 140.0, flip: bool = false) -> void:
+	var dir := -1.0 if flip else 1.0
+	draw_rect(Rect2(cx - 34.0, gy - 30.0, 68.0, 30.0), Color("16201e"))
+	draw_rect(Rect2(cx - 38.0, gy - 34.0, 76.0, 6.0), Color("243430"))
+	draw_rect(Rect2(cx - 38.0, gy - 34.0, 76.0, 2.0), Color("3a544a"))
+	var base := gy - 34.0
+	draw_colored_polygon(PackedVector2Array([Vector2(cx - 22.0, base), Vector2(cx - 16.0, base - height * 0.52), Vector2(cx - 10.0, base - height * 0.62), Vector2(cx + 10.0, base - height * 0.62), Vector2(cx + 16.0, base - height * 0.52), Vector2(cx + 22.0, base)]), Color("1b2725"))
+	draw_rect(Rect2(cx - 8.0, base - height * 0.56, 3.0, height * 0.5), Color("2c3f39"))
+	draw_line(Vector2(cx + 10.0 * dir, base - height * 0.52), Vector2(cx + 28.0 * dir, base - height * 0.7), Color("1b2725"), 8.0)
+	draw_line(Vector2(cx + 28.0 * dir, base - height * 0.7), Vector2(cx + 34.0 * dir, base - height * 0.86), Color("2c3f39"), 4.0)
+	draw_circle(Vector2(cx + 2.0 * dir, base - height * 0.7), 11.0, Color("1f2c29"))
+	draw_rect(Rect2(cx - 6.0 + 2.0 * dir, base - height * 0.73, 10.0, 1.0), Color("38524a"))
+	draw_rect(Rect2(cx + 1.0 * dir, base - height * 0.71, 2.0, 2.0), Color(G_GLOW.r, G_GLOW.g, G_GLOW.b, 0.8))
+
+
+func _g_vent(x0: float, x1: float, gy: float) -> void:
+	for vx in [x0, x1]:
+		draw_rect(Rect2(vx - 16.0, gy - 10.0, 32.0, 10.0), Color("141d1b"))
+		draw_rect(Rect2(vx - 16.0, gy - 10.0, 32.0, 2.0), Color("31473f"))
+		for k in range(-2, 3):
+			draw_rect(Rect2(vx + float(k) * 6.0 - 1.0, gy - 7.0, 2.0, 5.0), Color("070c0b"))
+		var pulse := 0.5 + 0.5 * sin(time * 6.0 + vx * 0.2)
+		draw_circle(Vector2(vx, gy - 8.0), 14.0 + 3.0 * pulse, Color(G_GLOW.r, G_GLOW.g, G_GLOW.b, 0.14))
+
+
+func _g_tower(cx: float, gy: float) -> void:
+	var col := Color("0d1615")
+	var lit := Color("243a34")
+	draw_rect(Rect2(cx - 120.0, 30.0, 240.0, gy - 30.0), col)
+	draw_rect(Rect2(cx - 140.0, gy - 140.0, 280.0, 140.0), Color("0b1211"))
+	draw_rect(Rect2(cx - 146.0, gy - 146.0, 292.0, 8.0), lit)
+	for i in range(7):
+		var wy := 70.0 + float(i) * 34.0
+		var ww := 10.0 + float(i) * 1.5
+		draw_rect(Rect2(cx - ww * 0.5, wy, ww, 18.0), Color("040807"))
+		var pulse := 0.55 + 0.45 * sin(time * 2.4 + float(i) * 0.9)
+		draw_rect(Rect2(cx - ww * 0.5 + 2.0, wy + 3.0, ww - 4.0, 10.0), Color(G_GLOW.r, G_GLOW.g, G_GLOW.b, 0.35 + 0.4 * pulse))
+	var mx := cx - 140.0
+	while mx < cx + 140.0:
+		draw_rect(Rect2(mx, gy - 158.0, 14.0, 12.0), col)
+		mx += 26.0
+	for s in [[-118.0, 70.0], [-62.0, 96.0], [62.0, 96.0], [118.0, 70.0]]:
+		var px := cx + float(s[0])
+		var ph := float(s[1])
+		draw_rect(Rect2(px - 12.0, 60.0 - ph, 24.0, ph), col)
+		draw_colored_polygon(PackedVector2Array([Vector2(px - 14.0, 60.0 - ph), Vector2(px, 22.0 - ph), Vector2(px + 14.0, 60.0 - ph)]), col)
+		draw_rect(Rect2(px - 3.0, 46.0 - ph, 6.0, 10.0), Color(G_GLOW.r, G_GLOW.g, G_GLOW.b, 0.55))
+	draw_rect(Rect2(cx - 46.0, gy - 96.0, 92.0, 96.0), Color("040707"))
+	draw_arc(Vector2(cx, gy - 96.0), 46.0, PI, TAU, 20, lit, 4.0)
+	draw_circle(Vector2(cx, gy - 100.0), 12.0, Color("2a4038"))
+	draw_rect(Rect2(cx - 6.0, gy - 104.0, 3.0, 4.0), Color("050909"))
+	draw_rect(Rect2(cx + 3.0, gy - 104.0, 3.0, 4.0), Color("050909"))
+	var glow := 0.5 + 0.5 * sin(time * 3.0)
+	draw_circle(Vector2(cx, gy - 40.0), 42.0 + 6.0 * glow, Color(G_GLOW.r, G_GLOW.g, G_GLOW.b, 0.12 + 0.06 * glow))
+	_g_flame(cx, gy - 2.0, 2.4)
+
+
+func _draw_graveyard_zone(sid: String, zx0: float, zx1: float, gy: float, a: float, b: float) -> void:
+	match sid:
+		"graveyard_gate":
+			_g_dead_tree(zx0 + 120.0, gy, 190.0)
+			draw_rect(Rect2(360.0, 120.0, 26.0, gy - 120.0), G_WALL)
+			draw_rect(Rect2(360.0, 120.0, 3.0, gy - 120.0), G_WALL_LIT)
+			draw_colored_polygon(PackedVector2Array([Vector2(356.0, 120.0), Vector2(373.0, 96.0), Vector2(390.0, 120.0)]), Color("1c2a27"))
+			draw_rect(Rect2(474.0, 120.0, 26.0, gy - 120.0), G_WALL)
+			draw_rect(Rect2(474.0, 120.0, 3.0, gy - 120.0), G_WALL_LIT)
+			draw_colored_polygon(PackedVector2Array([Vector2(470.0, 120.0), Vector2(487.0, 96.0), Vector2(504.0, 120.0)]), Color("1c2a27"))
+			draw_rect(Rect2(386.0, 126.0, 88.0, 5.0), Color("1b2624"))
+			for k in range(1, 5):
+				draw_rect(Rect2(386.0 + float(k) * 17.6, 131.0, 3.0, gy - 131.0), Color("16211f"))
+			_g_tombstone(150.0, gy, 34.0)
+			_g_tombstone(230.0, gy, 26.0, 16.0, 2.0)
+			_g_cross(600.0, gy, 44.0)
+			_g_brazier(402.0, gy, 1.0)
+			_g_brazier(458.0, gy, 1.0)
+		"ashen_road":
+			var px := floorf((zx0 + 40.0) / 96.0) * 96.0
+			var i := 0
+			while px < zx1 - 30.0:
+				if px >= a - 20.0 and px <= b + 20.0:
+					if _h(i, 1501) % 5 == 0:
+						_g_cross(px, gy, 40.0 + float(_h(i, 1503) % 16))
+					elif _h(i, 1507) % 2 == 0:
+						_g_tombstone(px, gy, 28.0 + float(_h(i, 1509) % 14), 18.0, float(_h(i, 1511) % 5) * 0.8)
+					else:
+						_g_dead_tree(px, gy, 130.0 + float(_h(i, 1513) % 70))
+				px += 92.0
+				i += 1
+			draw_rect(Rect2(a, gy - 22.0, b - a, 2.0), Color("16211f"))
+			var fx := floorf(a / 26.0) * 26.0
+			while fx < b:
+				draw_rect(Rect2(fx, gy - 22.0, 3.0, 22.0), Color("16211f"))
+				fx += 26.0
+			_g_brazier(1020.0, gy, 0.9)
+			_g_brazier(2120.0, gy, 0.9)
+		"grave_mist":
+			draw_rect(Rect2(a, gy - 46.0, b - a, 30.0), Color(0.45, 0.75, 0.58, 0.06))
+			draw_rect(Rect2(a, gy - 62.0, b - a, 16.0), Color(0.45, 0.75, 0.58, 0.035))
+			for hz in arena.hazard_states:
+				if str(hz.get("sectionId", "")) == "grave_mist":
+					_g_vent(float(hz["x0"]), float(hz["x1"]), gy)
+			_g_dead_tree(2300.0, gy, 170.0)
+			_g_tombstone(2380.0, gy, 30.0, 18.0, -2.0)
+			_g_tombstone(3270.0, gy, 36.0, 20.0)
+			_g_cross(2400.0, gy, 48.0)
+		"broken_statues":
+			_g_column(3380.0, gy, 140.0, true)
+			_g_statue(3700.0, gy, 150.0)
+			_g_statue(4120.0, gy, 140.0, true)
+			_g_statue(4580.0, gy, 156.0)
+			draw_circle(Vector2(3870.0, gy - 22.0), 20.0, Color("1c2926"))
+			draw_rect(Rect2(3858.0, gy - 26.0, 8.0, 3.0), Color("050909"))
+			draw_rect(Rect2(3876.0, gy - 26.0, 8.0, 3.0), Color("050909"))
+			draw_rect(Rect2(3866.0, gy - 14.0, 16.0, 2.0), Color("0a1010"))
+			_g_column(4320.0, gy, 150.0, true)
+			_g_brazier(3560.0, gy, 0.9)
+			_g_brazier(4700.0, gy, 0.9)
+		"hallowed_crypt":
+			_g_mausoleum(5440.0, gy, 120.0, 120.0)
+			_g_column(5200.0, gy, 130.0)
+			_g_column(5680.0, gy, 130.0)
+			_g_dead_tree(4900.0, gy, 170.0)
+			_g_tombstone(5080.0, gy, 30.0, 18.0, 1.0)
+			_g_tombstone(5880.0, gy, 34.0, 20.0, -1.0)
+			_g_brazier(5260.0, gy, 1.0)
+			_g_brazier(5620.0, gy, 1.0)
+		"catacombs":
+			draw_rect(Rect2(a, 0.0, b - a, 128.0), Color("050909"))
+			draw_rect(Rect2(a, 122.0, b - a, 8.0), Color("1c2a27"))
+			draw_rect(Rect2(a, 130.0, b - a, gy - 130.0), Color("0a1110"))
+			var axp := floorf(zx0 / 170.0) * 170.0 + 85.0
+			while axp < zx1:
+				if axp >= a - 40.0 and axp <= b + 40.0:
+					draw_rect(Rect2(axp - 26.0, 130.0, 52.0, gy - 130.0), Color("050909"))
+					draw_arc(Vector2(axp, 156.0), 26.0, PI, TAU, 16, Color("2a4038"), 3.0)
+					draw_rect(Rect2(axp - 30.0, 146.0, 4.0, gy - 146.0), Color("1a2825"))
+					if axp >= a - 10.0 and axp <= b + 10.0:
+						_g_flame(axp, 212.0, 0.55)
+				axp += 170.0
+			var nx := floorf((zx0 + 60.0) / 120.0) * 120.0
+			while nx < zx1 - 40.0:
+				if nx >= a - 10.0 and nx <= b + 10.0:
+					draw_rect(Rect2(nx - 14.0, 196.0, 28.0, 30.0), Color("040707"))
+					draw_circle(Vector2(nx, 210.0), 7.0, Color("9fb3a4"))
+					draw_rect(Rect2(nx - 4.0, 207.0, 3.0, 3.0), Color("060a09"))
+					draw_rect(Rect2(nx + 1.0, 207.0, 3.0, 3.0), Color("060a09"))
+					draw_rect(Rect2(nx - 3.0, 216.0, 6.0, 2.0), Color("6f8579"))
+				nx += 120.0
+		"green_flames":
+			var cx := floorf((zx0 + 60.0) / 150.0) * 150.0
+			var gi := 0
+			while cx < zx1 - 20.0:
+				if cx >= a - 10.0 and cx <= b + 10.0:
+					if gi % 3 == 1:
+						_g_column(cx, gy, 140.0, true)
+					else:
+						_g_brazier(cx, gy, 1.05)
+				cx += 150.0
+				gi += 1
+			for hz in arena.hazard_states:
+				if str(hz.get("sectionId", "")) == "green_flames":
+					_g_vent(float(hz["x0"]), float(hz["x1"]), gy)
+			_g_tombstone(7520.0, gy, 30.0, 18.0, -1.0)
+			_g_tombstone(8700.0, gy, 36.0, 20.0, 2.0)
+			draw_rect(Rect2(a, gy - 38.0, b - a, 24.0), Color(0.36, 1.0, 0.52, 0.045))
+		"tomb_of_scribes":
+			var tx := floorf((zx0 + 40.0) / 110.0) * 110.0 + 40.0
+			var ti := 0
+			while tx < zx1 - 40.0:
+				if tx >= a - 20.0 and tx <= b + 20.0:
+					var th := 86.0 + float(_h(ti, 1701) % 26)
+					draw_rect(Rect2(tx - 20.0, gy - th, 40.0, th), Color("141f1d"))
+					draw_rect(Rect2(tx - 24.0, gy - th - 6.0, 48.0, 6.0), Color("22322e"))
+					draw_rect(Rect2(tx - 14.0, gy - th + 10.0, 28.0, 2.0), Color("2e443c"))
+					for ln in range(4):
+						draw_rect(Rect2(tx - 12.0, gy - th + 20.0 + float(ln) * 9.0, 24.0 - float(_h(ti * 7 + ln, 1711) % 10), 2.0), Color("273a34"))
+					_g_flame(tx - 30.0, gy, 0.34)
+				tx += 110.0
+				ti += 1
+			_g_mausoleum(9660.0, gy, 96.0, 104.0)
+			_g_brazier(9060.0, gy, 0.95)
+			_g_brazier(9930.0, gy, 0.95)
+		"grave_procession":
+			_g_column(10060.0, gy, 128.0, true, 26.0)
+			_g_column(10640.0, gy, 138.0, false, 26.0)
+			draw_colored_polygon(PackedVector2Array([Vector2(10040.0, 150.0), Vector2(10340.0, 116.0), Vector2(10660.0, 128.0), Vector2(10660.0, 140.0), Vector2(10340.0, 128.0), Vector2(10040.0, 168.0)]), Color("16211f"))
+			draw_line(Vector2(10060.0, 168.0), Vector2(10340.0, 128.0), Color("2c413a"), 2.0)
+			for hz in arena.hazard_states:
+				if str(hz.get("sectionId", "")) == "grave_procession":
+					_g_vent(float(hz["x0"]), float(hz["x1"]), gy)
+			draw_rect(Rect2(10190.0, 150.0, 24.0, 58.0), Color("241436"))
+			draw_colored_polygon(PackedVector2Array([Vector2(10190.0, 208.0), Vector2(10202.0, 222.0), Vector2(10214.0, 208.0)]), Color("241436"))
+			draw_rect(Rect2(10450.0, 142.0, 24.0, 52.0), Color("241436"))
+			draw_colored_polygon(PackedVector2Array([Vector2(10450.0, 194.0), Vector2(10462.0, 204.0), Vector2(10474.0, 194.0)]), Color("241436"))
+		"undead_court":
+			var ux := floorf((zx0 + 50.0) / 130.0) * 130.0 + 50.0
+			var ui := 0
+			while ux < zx1 - 40.0:
+				if ux >= a - 10.0 and ux <= b + 10.0:
+					if ui % 2 == 0:
+						_g_column(ux, gy, 128.0, true)
+					elif ui % 4 == 1:
+						_g_dead_tree(ux, gy, 150.0)
+					else:
+						_g_brazier(ux, gy, 1.0)
+				ux += 130.0
+				ui += 1
+			draw_rect(Rect2(11280.0, gy - 10.0, 260.0, 10.0), Color("1a2624"))
+			draw_rect(Rect2(11280.0, gy - 10.0, 260.0, 2.0), Color("39584a"))
+			draw_rect(Rect2(11310.0, gy - 18.0, 200.0, 8.0), Color("141d1c"))
+			draw_circle(Vector2(11410.0, gy - 16.0), 28.0, Color(0.36, 1.0, 0.52, 0.07))
+			_g_statue(10760.0, gy, 132.0, true)
+			_g_statue(12020.0, gy, 132.0)
+		"necromancers_spire":
+			_g_tower(12440.0, gy)
+			_g_brazier(12120.0, gy, 1.0)
+			_g_brazier(12320.0, gy, 1.0)
+		"vespera_crypt":
+			draw_rect(Rect2(a, 0.0, b - a, gy), Color("070d0d"))
+			draw_rect(Rect2(a, 96.0, b - a, gy - 96.0), Color("0c1514"))
+			var cy := 96.0
+			var row := 0
+			while cy < gy:
+				draw_rect(Rect2(a, cy, b - a, 1.0), Color("060b0a"))
+				var bx := floorf(a / 40.0) * 40.0 + (20.0 if row % 2 == 1 else 0.0)
+				while bx < b:
+					if bx > a:
+						draw_rect(Rect2(bx, cy + 1.0, 1.0, 18.0), Color("060b0a"))
+					bx += 40.0
+				cy += 19.0
+				row += 1
+			draw_rect(Rect2(a, 96.0, b - a, 4.0), Color("22342f"))
+			for px2 in [12580.0, 12900.0, 13420.0]:
+				if px2 >= a - 30.0 and px2 <= b + 30.0:
+					draw_rect(Rect2(px2 - 28.0, 0.0, 56.0, gy), Color("0a1110"))
+					draw_rect(Rect2(px2 - 32.0, 100.0, 64.0, 10.0), Color("1b2a26"))
+					draw_rect(Rect2(px2 - 32.0, 100.0, 64.0, 2.0), Color("36544a"))
+					draw_rect(Rect2(px2 - 4.0, 118.0, 8.0, gy - 118.0), Color("101b19"))
+					_g_flame(px2, 220.0, 0.7)
+			var tx2 := float((arena.encounter.get("boss", {}) as Dictionary).get("throneX", 13160.0))
+			if tx2 >= a - 130.0 and tx2 <= b + 130.0:
+				draw_rect(Rect2(tx2 - 110.0, gy - 6.0, 220.0, 6.0), Color("1a2624"))
+				draw_rect(Rect2(tx2 - 90.0, gy - 12.0, 180.0, 6.0), Color("121c1a"))
+				draw_rect(Rect2(tx2 - 70.0, gy - 18.0, 140.0, 6.0), Color("0e1615"))
+				draw_circle(Vector2(tx2, gy - 96.0), 92.0, Color(G_GLOW.r, G_GLOW.g, G_GLOW.b, 0.06))
+				draw_rect(Rect2(tx2 - 44.0, gy - 64.0, 88.0, 46.0), Color("0a1110"))
+				draw_rect(Rect2(tx2 - 50.0, gy - 70.0, 100.0, 8.0), Color("2a413a"))
+				_g_flame(tx2, gy - 66.0, 1.6)
+				for hx in [tx2 - 96.0, tx2 + 96.0]:
+					draw_rect(Rect2(hx - 3.0, gy - 58.0, 6.0, 58.0), Color("8c9c8f"))
+					draw_rect(Rect2(hx - 9.0, gy - 64.0, 3.0, 14.0), Color("a9b8ab"))
+					draw_rect(Rect2(hx - 2.0, gy - 68.0, 3.0, 18.0), Color("a9b8ab"))
+					draw_rect(Rect2(hx + 6.0, gy - 64.0, 3.0, 14.0), Color("a9b8ab"))
+			_g_brazier(12740.0, gy, 1.0)
+			_g_brazier(13560.0, gy, 1.0)
 
 
 func _draw_full_world_objects(left: float, right: float) -> void:
@@ -1083,7 +1539,7 @@ func _draw_full_world_objects(left: float, right: float) -> void:
 	# Closed gate while the boss arena is locked.
 	if bool(arena.get("arena_locked")):
 		var gx := float(_m1_scene.get("gateX", 13692.0))
-		if _is_fortress():
+		if _is_fortress() or _is_graveyard():
 			gx = float((arena.encounter.get("boss", {}) as Dictionary).get("arenaX0", 13680.0))
 		if gx > left - 30.0 and gx < right + 30.0:
 			draw_rect(Rect2(gx - 10.0, 96.0, 20.0, gy - 96.0), Color(0.03, 0.04, 0.06, 0.55))

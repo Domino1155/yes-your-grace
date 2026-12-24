@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "0.4.0",
+  "dataVersion": "0.5.0",
   "factions": [
     {
       "id": "bandits",
@@ -22,6 +22,16 @@
         "merc_halberdier",
         "merc_crossbowman",
         "kael_vorn"
+      ]
+    },
+    {
+      "id": "undead",
+      "name": "Undead",
+      "description": "The restless dead that serve Vespera in the forgotten burial city.",
+      "enemyIds": [
+        "skeleton_warrior",
+        "bone_archer",
+        "vespera"
       ]
     }
   ],
@@ -862,6 +872,363 @@
           "stopEnemySpawns": true,
           "clueTitle": "A SEALED LETTER",
           "clueLine": "\"The old man promised us a new world... Find the woman in the crypts. She commands the dead.\" - Kael Vorn"
+        },
+        "arena": {
+          "lockCamera": true,
+          "halfWidth": 520
+        }
+      },
+      "behaviors": []
+    },
+    {
+      "id": "skeleton_warrior",
+      "name": "Skeleton Warrior",
+      "factionId": "undead",
+      "tier": "regular",
+      "role": "Undead melee infantry",
+      "description": "A restless soldier of the old burial city. It closes in with a rusted blade and a wide grave cleave.",
+      "sprite": {
+        "cellWidth": 96,
+        "cellHeight": 96,
+        "bodyWidth": 34,
+        "bodyHeight": 56,
+        "visualHeight": 72
+      },
+      "stats": {
+        "hp": 90,
+        "damage": 15,
+        "moveSpeed": 108,
+        "defense": 0.1,
+        "attackIntervalSeconds": 1.5,
+        "flinchResistance": 0.2
+      },
+      "ai": {
+        "profile": "heavy_melee",
+        "detectRange": 300,
+        "disengageRange": 560,
+        "preferredRange": 86,
+        "helpRadius": 380,
+        "provokedDisengageRange": 900,
+        "repositionCooldownSeconds": 1.0
+      },
+      "attacks": [
+        {
+          "id": "skeleton_slash",
+          "name": "Rusted Blade",
+          "kind": "melee_arc",
+          "minPhase": 1,
+          "range": 96,
+          "arcDegrees": 90,
+          "baseDamage": 0,
+          "damageScale": 1.0,
+          "cooldownSeconds": 1.8,
+          "telegraphSeconds": 0.42,
+          "activeSeconds": 0.16,
+          "recoverySeconds": 0.42,
+          "knockback": 90,
+          "animation": "attack_slash",
+          "vfx": "enemy_slash"
+        },
+        {
+          "id": "skeleton_cleave",
+          "name": "Grave Cleave",
+          "kind": "aoe_self",
+          "minPhase": 1,
+          "triggerRange": 104,
+          "radius": 122,
+          "baseDamage": 3,
+          "damageScale": 1.0,
+          "cooldownSeconds": 7.0,
+          "telegraphSeconds": 0.7,
+          "activeSeconds": 0.2,
+          "recoverySeconds": 0.6,
+          "knockback": 140,
+          "animation": "attack_slash",
+          "vfx": "enemy_cleave"
+        }
+      ],
+      "behaviors": []
+    },
+    {
+      "id": "bone_archer",
+      "name": "Bone Archer",
+      "factionId": "undead",
+      "tier": "regular",
+      "role": "Undead ranged skirmisher",
+      "description": "Keeps its distance and fires a splinter of bone that hits harder than a bandit arrow.",
+      "sprite": {
+        "cellWidth": 96,
+        "cellHeight": 96,
+        "bodyWidth": 26,
+        "bodyHeight": 52,
+        "visualHeight": 64
+      },
+      "stats": {
+        "hp": 55,
+        "damage": 13,
+        "moveSpeed": 104,
+        "defense": 0.0,
+        "attackIntervalSeconds": 2.5,
+        "flinchResistance": 0.0
+      },
+      "ai": {
+        "profile": "ranged_kiter",
+        "detectRange": 350,
+        "disengageRange": 580,
+        "preferredRange": 240,
+        "retreatRange": 150,
+        "retreatSpeedPercent": 10,
+        "helpRadius": 380,
+        "provokedDisengageRange": 900,
+        "repositionCooldownSeconds": 0.8
+      },
+      "attacks": [
+        {
+          "id": "bone_shard",
+          "name": "Bone Shard",
+          "kind": "projectile",
+          "minPhase": 1,
+          "range": 350.0,
+          "projectileSpeed": 520,
+          "projectileRadius": 5,
+          "originHeight": 44,
+          "baseDamage": 2,
+          "damageScale": 1.0,
+          "cooldownSeconds": 2.5,
+          "telegraphSeconds": 0.5,
+          "activeSeconds": 0.08,
+          "recoverySeconds": 0.35,
+          "knockback": 50,
+          "animation": "attack_bow",
+          "vfx": "enemy_arrow"
+        }
+      ],
+      "behaviors": []
+    },
+    {
+      "id": "vespera",
+      "name": "Vespera, the Necromancer Queen",
+      "factionId": "undead",
+      "tier": "boss",
+      "role": "Necromancer queen and Mission 3 boss",
+      "description": "A tall sorceress in a torn black ceremonial dress, with glowing green eyes and a staff crowned by a floating skull. She rarely fights in person: she summons skeletons, hurls bone storms, drains souls, erupts graves, calls an undead army and unleashes a death nova. At half health she becomes enraged, rises above the crypt and calls larger undead while the arena grows more dangerous.",
+      "sprite": {
+        "cellWidth": 224,
+        "cellHeight": 192,
+        "bodyWidth": 84,
+        "bodyHeight": 118,
+        "visualHeight": 128,
+        "feetX": 112,
+        "feetY": 184
+      },
+      "stats": {
+        "hp": 2400,
+        "damage": 25,
+        "moveSpeed": 82,
+        "defense": 0.15,
+        "attackIntervalSeconds": 1.0,
+        "flinchResistance": 1.0
+      },
+      "poise": {
+        "maxPoise": 150,
+        "recoveryPerSecond": 9,
+        "poiseDamageScale": 1.0,
+        "breakSeconds": 2.2,
+        "breakImmunitySeconds": 9.0,
+        "hurtReactionDamage": 30
+      },
+      "ai": {
+        "profile": "boss",
+        "detectRange": 480,
+        "disengageRange": 900,
+        "preferredRange": 150,
+        "helpRadius": 0,
+        "provokedDisengageRange": 900,
+        "repositionCooldownSeconds": 0.8
+      },
+      "attacks": [
+        {
+          "id": "vespera_skeleton_summoning",
+          "name": "Skeleton Summoning",
+          "kind": "summon_allies",
+          "minPhase": 1,
+          "summons": [
+            {
+              "enemyId": "skeleton_warrior",
+              "count": 2
+            }
+          ],
+          "maxUses": 2,
+          "maxActiveAllies": 4,
+          "dealsDamage": false,
+          "baseDamage": 0,
+          "damageScale": 0.0,
+          "cooldownSeconds": 25.0,
+          "telegraphSeconds": 0.8,
+          "activeSeconds": 0.3,
+          "recoverySeconds": 0.5,
+          "knockback": 0,
+          "animation": "attack_summon",
+          "vfx": "boss_reinforcements"
+        },
+        {
+          "id": "vespera_bone_storm",
+          "name": "Bone Storm",
+          "kind": "projectile",
+          "minPhase": 1,
+          "triggerMinRange": 140.0,
+          "triggerMaxRange": 360.0,
+          "range": 360.0,
+          "projectileSpeed": 380,
+          "projectileRadius": 10,
+          "originHeight": 70,
+          "lockAimPoint": true,
+          "splashRadius": 100,
+          "splashDamageScale": 0.7,
+          "explodeVfx": "explosion",
+          "baseDamage": 4,
+          "damageScale": 1.0,
+          "cooldownSeconds": 8.0,
+          "telegraphSeconds": 0.65,
+          "activeSeconds": 0.1,
+          "recoverySeconds": 0.45,
+          "knockback": 110,
+          "animation": "attack_throw",
+          "vfx": "boss_flask"
+        },
+        {
+          "id": "vespera_soul_drain",
+          "name": "Soul Drain",
+          "kind": "melee_arc",
+          "minPhase": 1,
+          "range": 240,
+          "arcDegrees": 40,
+          "baseDamage": 6,
+          "damageScale": 1.0,
+          "cooldownSeconds": 7.5,
+          "telegraphSeconds": 0.7,
+          "activeSeconds": 0.2,
+          "recoverySeconds": 0.5,
+          "knockback": 60,
+          "animation": "attack_cleave",
+          "vfx": "boss_cleave"
+        },
+        {
+          "id": "vespera_grave_eruption",
+          "name": "Grave Eruption",
+          "kind": "aoe_self",
+          "minPhase": 1,
+          "triggerRange": 190,
+          "radius": 200,
+          "baseDamage": 5,
+          "damageScale": 1.0,
+          "cooldownSeconds": 9.0,
+          "telegraphSeconds": 0.9,
+          "activeSeconds": 0.25,
+          "recoverySeconds": 0.7,
+          "knockback": 180,
+          "animation": "attack_slam",
+          "vfx": "boss_ground_slam"
+        },
+        {
+          "id": "vespera_undead_army",
+          "name": "Undead Army",
+          "kind": "summon_allies",
+          "minPhase": 2,
+          "summons": [
+            {
+              "enemyId": "skeleton_warrior",
+              "count": 2
+            },
+            {
+              "enemyId": "bone_archer",
+              "count": 2
+            }
+          ],
+          "maxUses": 1,
+          "maxActiveAllies": 5,
+          "dealsDamage": false,
+          "baseDamage": 0,
+          "damageScale": 0.0,
+          "cooldownSeconds": 30.0,
+          "telegraphSeconds": 0.9,
+          "activeSeconds": 0.35,
+          "recoverySeconds": 0.6,
+          "knockback": 0,
+          "animation": "attack_summon",
+          "vfx": "boss_reinforcements"
+        },
+        {
+          "id": "vespera_death_nova",
+          "name": "Death Nova",
+          "kind": "aoe_self",
+          "minPhase": 2,
+          "triggerRange": 200,
+          "radius": 240,
+          "baseDamage": 9,
+          "damageScale": 1.0,
+          "cooldownSeconds": 12.0,
+          "telegraphSeconds": 0.85,
+          "activeSeconds": 0.3,
+          "recoverySeconds": 0.75,
+          "knockback": 260,
+          "animation": "attack_whirl",
+          "vfx": "boss_whirlwind"
+        }
+      ],
+      "phases": [
+        {
+          "id": "phase_1",
+          "name": "The Necromancer Queen",
+          "hpAtOrBelowPercent": 100,
+          "attackGapSeconds": 0.95,
+          "moveSpeedPercent": 0,
+          "attackWeights": {
+            "vespera_skeleton_summoning": 1,
+            "vespera_bone_storm": 3,
+            "vespera_soul_drain": 3,
+            "vespera_grave_eruption": 3
+          }
+        },
+        {
+          "id": "phase_2",
+          "name": "Necromancer Queen",
+          "hpAtOrBelowPercent": 50,
+          "attackGapSeconds": 0.6,
+          "moveSpeedPercent": 18,
+          "attackWeights": {
+            "vespera_skeleton_summoning": 1,
+            "vespera_bone_storm": 3,
+            "vespera_soul_drain": 2,
+            "vespera_grave_eruption": 3,
+            "vespera_undead_army": 2,
+            "vespera_death_nova": 3
+          },
+          "enterVfx": "boss_enrage",
+          "enterSfx": "boss_enrage",
+          "enterToast": "VESPERA: NECROMANCER QUEEN"
+        }
+      ],
+      "boss": {
+        "intro": {
+          "cinematicId": "vespera_intro",
+          "durationSeconds": 5.4,
+          "invulnerable": true,
+          "bossBarDelaySeconds": 3.6,
+          "musicCue": "boss_vespera",
+          "emergeSeconds": 1.7,
+          "tauntSeconds": 1.7,
+          "name": "VESPERA, THE NECROMANCER QUEEN",
+          "title": "MISTRESS OF THE FORGOTTEN GRAVEYARD",
+          "cameraFocusSeconds": 1.5,
+          "awaitToast": "VESPERA AWAITS"
+        },
+        "death": {
+          "durationSeconds": 3.8,
+          "invulnerable": true,
+          "stopEnemySpawns": true,
+          "clueTitle": "AN ANCIENT TABLET",
+          "clueLine": "\"The five relics... the Seal is failing... Seek the Temple of Mirrors.\" - Vespera"
         },
         "arena": {
           "lockCamera": true,

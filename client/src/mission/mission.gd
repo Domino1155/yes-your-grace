@@ -1296,7 +1296,8 @@ func _update_hazards(dt: float) -> void:
 ## toward the nearer lane edge.
 func _fire_arrow_volley(hz: Dictionary) -> void:
 	hazard_events.append({"type": "hazard_volley", "hazardId": hz["id"], "at": snappedf(wave_clock, 0.01)})
-	Audio.play_sfx("arrow_hit")
+	var grave_fire := str(hz.get("kind", "arrow_volley")) == "grave_fire"
+	Audio.play_sfx("magic_hit" if grave_fire else "arrow_hit")
 	if camera != null and _hazard_near_hero(hz):
 		camera.add_shake(0.18)
 	if hero == null or hero.downed or not hero.is_targetable() or not hero.on_ground:
@@ -1316,7 +1317,7 @@ func _fire_arrow_volley(hz: Dictionary) -> void:
 	hz["hits"] = int(hz["hits"]) + 1
 	hazard_events.append({"type": "hazard_hit", "hazardId": hz["id"], "at": snappedf(wave_clock, 0.01), "amount": float(res.get("amount", 0.0)), "hpDamage": float(res.get("hp_damage", 0.0)), "downed": bool(res.get("downed_now", false))})
 	if hud != null:
-		hud.show_toast("ARROW VOLLEY HIT  -%d HP" % int(roundf(float(res.get("hp_damage", 0.0)))), UiKit.COLOR_RED, 1.4)
+		hud.show_toast("%s HIT  -%d HP" % [str(hz["name"]).to_upper(), int(roundf(float(res.get("hp_damage", 0.0))))], UiKit.COLOR_RED, 1.4)
 
 
 func _hazards_debug() -> Array:
@@ -3244,6 +3245,10 @@ func _interact_label() -> String:
 func hud_hint2() -> String:
 	var lane: Dictionary = _hero_in_hazard()
 	if not lane.is_empty():
+		if str(lane.get("kind", "arrow_volley")) == "grave_fire":
+			if str(lane["phase"]) == HAZARD_WARNING:
+				return "GRAVE FIRE RISING  -  GET CLEAR!"
+			return "GRAVE FIRE LANE  -  CROSS RIGHT AFTER THE BURN"
 		if str(lane["phase"]) == HAZARD_WARNING:
 			return "VOLLEY INCOMING  -  GET CLEAR!"
 		return "ARROW VOLLEY LANE  -  CROSS RIGHT AFTER THE VOLLEY"

@@ -26,6 +26,7 @@ const GROUND := 320.0
 const DT := 0.02
 const M1_ID := "mission_1_bandit_territory"
 const M2_ID := "mission_2_blackthorn_fortress"
+const M3_ID := "mission_3_forgotten_graveyard"
 const M2_ENCOUNTER := "m2_blackthorn_fortress"
 const M2_SLICE := "m2_blackthorn_slice"
 const KAEL_ID := "boss_kael_vorn"
@@ -265,11 +266,12 @@ func _music_logged(dbg: Dictionary, cue: String) -> bool:
 func _section_data() -> void:
 	section_name = "data"
 	var missions: Array = missions_data.get("missions", [])
-	_eq(missions.size(), 2, "missions.json: 2 configured missions (Mission 1 + Mission 2)")
+	_eq(missions.size(), 3, "missions.json: 3 configured missions (Mission 1 + Mission 2 + Mission 3)")
 	var m1: Dictionary = _mission_def(M1_ID)
 	var m2: Dictionary = _mission_def(M2_ID)
 	_eq(str(m1.get("nextMissionId", "")), M2_ID, "Mission 1 nextMissionId -> Mission 2")
-	_check(m2.get("nextMissionId") == null, "Mission 2 is the last mission (nextMissionId null)")
+	_eq(str(m2.get("nextMissionId", "")), M3_ID, "Mission 2 nextMissionId -> Mission 3")
+	_check(_mission_def(M3_ID).get("nextMissionId") == null, "Mission 3 is the last mission (nextMissionId null)")
 	_eq(int(m2.get("order", 0)), 2, "Mission 2 order 2")
 	_eq(str(m2.get("chapter", "")), "Mission 2", "Mission 2 chapter")
 	_eq(str(m2.get("name", "")), "Blackthorn Fortress", "Mission 2 name")
@@ -503,19 +505,30 @@ func _section_data() -> void:
 	_check(MissionProgression.COMING_SOON_TITLE == "MORE MISSIONS COMING SOON", "coming-soon title text")
 	_check(MissionProgression.COMING_SOON_LINE.find("ONLY MISSION") < 0 and MissionProgression.COMING_SOON_LINE.length() > 5, "coming-soon line no longer claims Mission 1 is the only mission (%s)" % MissionProgression.COMING_SOON_LINE)
 	var mp := MissionProgression.new()
-	_eq(mp.order.size(), 2, "progression manager loads 2 missions")
+	_eq(mp.order.size(), 3, "progression manager loads 3 missions")
 	_eq(mp.next_after(M1_ID), M2_ID, "next_after(Mission 1) -> Mission 2")
-	_eq(mp.next_after(M2_ID), "", "next_after(Mission 2) -> none (coming soon)")
+	_eq(mp.next_after(M2_ID), M3_ID, "next_after(Mission 2) -> Mission 3")
+	_eq(mp.next_after(M3_ID), "", "next_after(Mission 3) -> none (coming soon)")
 	_check(mp.has_next_mission(M1_ID), "has_next_mission true for Mission 1")
-	_check(not mp.has_next_mission(M2_ID), "has_next_mission false for Mission 2")
+	_check(mp.has_next_mission(M2_ID), "has_next_mission true for Mission 2")
+	_check(not mp.has_next_mission(M3_ID), "has_next_mission false for Mission 3")
 	_eq(str(mp.next_mission_after(M1_ID).get("name", "")), "Blackthorn Fortress", "next mission comes from data")
-	# Mission 2 confirm vote with no next mission -> coming soon, never loads.
-	mp.begin_confirm(M2_ID, [{"id": "p1", "name": "ANNA"}, {"id": "p2", "name": "BRAM"}])
+	_eq(str(mp.next_mission_after(M2_ID).get("name", "")), "The Forgotten Graveyard", "Mission 3 comes from data")
+	# Mission 3 confirm vote with no next mission -> coming soon, never loads.
+	mp.begin_confirm(M3_ID, [{"id": "p1", "name": "ANNA"}, {"id": "p2", "name": "BRAM"}])
 	var c1: Dictionary = mp.confirm("p1", "ANNA")
-	_check(not bool(c1.get("allConfirmed", false)) and not bool(c1.get("comingSoon", false)), "Mission 2 vote: 1 of 2 not enough")
+	_check(not bool(c1.get("allConfirmed", false)) and not bool(c1.get("comingSoon", false)), "Mission 3 vote: 1 of 2 not enough")
 	var c2: Dictionary = mp.confirm("p2", "BRAM")
-	_check(bool(c2.get("allConfirmed", false)) and bool(c2.get("comingSoon", false)) and not bool(c2.get("loadNext", false)), "Mission 2 vote: all confirmed -> comingSoon, no load")
-	_eq(mp.load_count, 0, "Mission 2 vote never loads a mission")
+	_check(bool(c2.get("allConfirmed", false)) and bool(c2.get("comingSoon", false)) and not bool(c2.get("loadNext", false)), "Mission 3 vote: all confirmed -> comingSoon, no load")
+	_eq(mp.load_count, 0, "Mission 3 vote never loads a mission")
+	# Mission 2 confirm vote with a real next mission -> loads Mission 3 once all confirm.
+	var mp_m2 := MissionProgression.new()
+	mp_m2.begin_confirm(M2_ID, [{"id": "p1", "name": "ANNA"}, {"id": "p2", "name": "BRAM"}])
+	_eq(mp_m2.next_mission_id, M3_ID, "Mission 2 vote: next mission id Mission 3 from data")
+	mp_m2.confirm("p1", "ANNA")
+	var m2v: Dictionary = mp_m2.confirm("p2", "BRAM")
+	_check(bool(m2v.get("loadNext", false)) and str(m2v.get("loadMissionId", "")) == M3_ID, "Mission 2 vote: all confirmed loads Mission 3")
+	_eq(mp_m2.load_count, 1, "Mission 2 vote: exactly one Mission 3 load")
 	# Mission 1 confirm vote with a real next mission -> loads Mission 2 once all confirm.
 	var mp1 := MissionProgression.new()
 	mp1.begin_confirm(M1_ID, [{"id": "p1", "name": "ANNA"}, {"id": "p2", "name": "BRAM"}])
@@ -1285,7 +1298,7 @@ func _section_mission_scene() -> void:
 	_eq(bool(mission_node.hud_boss_state().get("visible", true)), false, "success: boss bar hidden behind the overlay")
 	_eq(bool(mission_node.hero_node.active), false, "success: hero input disabled on the success screen")
 
-	# --- Next Mission on Mission 2 -> MORE MISSIONS COMING SOON (no further mission in data) ---
+	# --- Next Mission on Mission 2 -> Mission 3 (The Forgotten Graveyard) ---
 	var nav: Array = []
 	mission_node.navigate.connect(func(screen_name: String, payload: Dictionary) -> void:
 		nav.append({"screen": screen_name, "payload": payload})
@@ -1293,22 +1306,17 @@ func _section_mission_scene() -> void:
 	mission_node._on_next_mission_pressed()
 	await _wait_frames(3)
 	dbg = mission_node.get_debug_state()
-	_eq(str(dbg.get("overlay", "")), "coming_soon", "next: Mission 2 has no next mission -> MORE MISSIONS COMING SOON state")
-	_eq(nav.size(), 0, "next: no navigate signal for coming soon")
-	ob = dbg.get("overlayButtons", {})
-	_check(ob.has("soon_replay") and ob.has("soon_menu"), "coming soon: Replay Mission + Return to Main Menu buttons shown")
-	_check(not ob.has("next") and not ob.has("replay") and not ob.has("menu"), "coming soon: success buttons hidden")
+	_eq(nav.size(), 1, "next: Next Mission emits navigate once for Mission 3")
+	if nav.size() == 1:
+		_eq(str((nav[0] as Dictionary).get("screen", "")), "mission", "next: navigate target screen 'mission'")
+		var npay: Dictionary = (nav[0] as Dictionary).get("payload", {}) if (nav[0] as Dictionary).get("payload", {}) is Dictionary else {}
+		_eq(str(npay.get("missionId", "")), M3_ID, "next: payload carries mission_3_forgotten_graveyard")
+		_eq(str(npay.get("heroId", "")), "archer", "next: payload keeps the hero")
 	var pe: Array = _events_of(dbg.get("progressionEvents", []), "next_pressed")
-	_eq(pe.size(), 1, "coming soon: next_pressed logged once")
-	_check(str((pe[0] as Dictionary).get("nextMissionId", "x")) == "", "coming soon: next mission id is empty after Mission 2")
-	_eq(_events_of(dbg.get("progressionEvents", []), "coming_soon").size(), 1, "coming soon: coming_soon event logged")
-	_eq(str((dbg.get("progression", {}) as Dictionary).get("comingSoonTitle", "")), "MORE MISSIONS COMING SOON", "coming soon: title text")
-	_eq(str((dbg.get("progression", {}) as Dictionary).get("comingSoonLine", "")), MissionProgression.COMING_SOON_LINE, "coming soon: line text from progression manager")
-	_eq(mission_node.progression.load_count, 0, "coming soon: no mission load requested")
-	mission_node._on_next_mission_pressed()
-	await _wait_frames(2)
-	_eq(str(mission_node.get_debug_state().get("overlay", "")), "coming_soon", "coming soon: pressing Next again keeps the screen")
-	_eq(_events_of(mission_node.get_debug_state().get("progressionEvents", []), "coming_soon").size(), 1, "coming soon: no duplicate coming_soon event")
+	_eq(pe.size(), 1, "next: next_pressed logged once")
+	_eq(str((pe[0] as Dictionary).get("nextMissionId", "")) if pe.size() > 0 else "", M3_ID, "next: next_pressed carries Mission 3 id")
+	_eq(_events_of(dbg.get("progressionEvents", []), "coming_soon").size(), 0, "next: no coming_soon event after Mission 2")
+	_eq(str(dbg.get("overlay", "")), "success", "next: the success overlay stays up until the app switches screens")
 
 	# --- Replay Mission: full reset (hazards included) ---
 	mission_node._on_replay_pressed()

@@ -244,7 +244,7 @@ Kael dies.
 #### Gameplay delivery for Mission 2
 
 - Mission 2 is playable (2026-12-23 content drop, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)).
-- Cutscenes (2026-12-24): the intro video `mission_2_intro`, the boss arrival video `mission_2_boss_kael` and the boss defeat video `mission_2_boss_defeat` use the story and dialogue of this section; see [PHASE_11_REPORT.md](PHASE_11_REPORT.md) §9. Missions 3–9 stay blueprint only.
+- Cutscenes (2026-12-24): the intro video `mission_2_intro`, the boss arrival video `mission_2_boss_kael` and the boss defeat video `mission_2_boss_defeat` use the story and dialogue of this section; see [PHASE_11_REPORT.md](PHASE_11_REPORT.md) §9. Missions 4–9 stay blueprint only.
 
 #### Connection to Mission 3
 
@@ -313,7 +313,7 @@ The heroes discover an ancient tablet. It describes the five relics and the Eter
 #### Gameplay delivery for Mission 3
 
 - Mission 3 is playable (2026-12-24 content drop, see [PHASE_17_REPORT.md](PHASE_17_REPORT.md)).
-- Boss arrival and defeat use the in-engine timelines (`vespera_intro`, 5.4 s; 3.8 s death with the clue "AN ANCIENT TABLET") because Mission 3 has no cutscene videos yet. Missions 4–9 stay blueprint only.
+- Cutscenes (2026-12-24): the intro video `mission_3_intro`, the Vespera arrival video `mission_3_boss_vespera` and the Vespera defeat video `mission_3_boss_defeat` (with the ancient tablet, the serpent queen and the line "Seek the Temple of Mirrors...") use the story and dialogue of this section; see [PHASE_17_REPORT.md](PHASE_17_REPORT.md) §10. The in-engine `vespera_intro` timeline (5.4 s) and the 3.8 s death clue "AN ANCIENT TABLET" stay in the data as fallback. Missions 4–9 stay blueprint only.
 
 ---
 
