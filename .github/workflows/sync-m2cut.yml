@@ -1,0 +1,37 @@
+name: Sync Mission 2 cutscene files
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-m2cut.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-m2cut
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch tarball parts and apply
+        run: |
+          set -euo pipefail
+          BASE="https://yes-your-grace-data-t3ogqi.freebuff.site/data/sync-20261224-m2cut"
+          for p in 0 1 2; do
+            curl -fsSL --retry 5 --retry-delay 3 "$BASE.bin.part$p" -o "/tmp/sync-20261224-m2cut.bin.part$p"
+          done
+          curl -fsSL --retry 5 --retry-delay 3 "$BASE.sha256" -o /tmp/sync-20261224-m2cut.sha256
+          cat /tmp/sync-20261224-m2cut.bin.part0 /tmp/sync-20261224-m2cut.bin.part1 /tmp/sync-20261224-m2cut.bin.part2 > /tmp/sync-20261224-m2cut.bin
+          cd /tmp && sha256sum -c sync-20261224-m2cut.sha256
+          tar -xf /tmp/sync-20261224-m2cut.bin -C "$GITHUB_WORKSPACE"
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; else git commit -m "Add Mission 2 cutscenes: intro, Kael arrival and Kael defeat videos" && git push; fi
