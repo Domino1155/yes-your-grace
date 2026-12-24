@@ -367,6 +367,28 @@ func _rebuild_cpu_buttons() -> void:
 		_cpu_buttons[cpu_id] = btn
 
 
+## Co-op first-camp fix: a party with no healer and a free seat gets a tip
+## under the hero list (the host's ADD CPU fills empty seats with a CPU hero).
+func _party_needs_healer() -> bool:
+	var players: Array = Net.room.get("players", [])
+	if players.is_empty():
+		return false
+	if players.size() >= int(Net.room.get("maxPlayers", 4)):
+		return false
+	for entry in players:
+		if entry is Dictionary and str((entry as Dictionary).get("heroId", "")) == "healer":
+			return false
+	return true
+
+
+func _hero_tip_text() -> String:
+	if not _party_needs_healer():
+		return "PICK OR CHANGE YOUR HERO BEFORE THE START"
+	if Net.is_host():
+		return "NO HEALER YET - PICK HEALER OR ADD CPU"
+	return "NO HEALER YET - HOST CAN PICK HEALER OR ADD CPU"
+
+
 func _short_invite_url() -> String:
 	var url := Net.invite_url()
 	if url.length() > 68:
@@ -486,7 +508,7 @@ func _draw_chrome(ci: CanvasItem) -> void:
 	# Hero picker panel.
 	UiKit.draw_panel(ci, Rect2(324, 100, 300, 212), UiKit.COLOR_PANEL, UiKit.COLOR_PANEL_BORDER, true, true)
 	UiKit.draw_text(ci, "SELECT YOUR HERO", Vector2(334, 108), 8, UiKit.COLOR_GOLD, true)
-	UiKit.draw_text(ci, "PICK OR CHANGE YOUR HERO BEFORE THE START", Vector2(334, 298), 8, UiKit.COLOR_MUTED)
+	UiKit.draw_text(ci, _hero_tip_text(), Vector2(334, 298), 8, UiKit.COLOR_AMBER if _party_needs_healer() else UiKit.COLOR_MUTED)
 	# The selected hero row carries the main-menu highlight at rest.
 	var local := Net.local_player()
 	var mine_btn: Button = _hero_buttons.get(str(local.get("heroId", "")), null)
@@ -542,6 +564,7 @@ func get_debug_state() -> Dictionary:
 		"players": players,
 		"heroesTakenByOthers": taken.keys(),
 		"hint": _hint_text,
+		"heroTip": _hero_tip_text(),
 		"error": _error_text,
 		"copied": _copied_text,
 		"buttons": _button_rects(_buttons),

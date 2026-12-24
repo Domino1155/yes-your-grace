@@ -465,9 +465,24 @@ Not a numbered phase and no game-rule change: the co-op HUD no longer redraws fo
 
 ---
 
+## Co-op First Camp: Wave 2 Waits for Wave 1 (2026-12-24)
+
+Not a numbered phase: the first camp of the full co-op Mission 1 no longer sends both waves at once, and the online lobby shows a Healer tip for small parties. Full notes: README, "Co-op First Camp: Wave 2 Waits for Wave 1 (2026-12-24)"; [Phase 10 Report §12.13](PHASE_10_REPORT.md).
+
+- **Finding:** in `encounters.json` (`m1_bandit_territory`) wave `forest_trail_2` (4 bandits) was an `enter` trigger at x 1180, like every other wave, so it armed 0.2 s after a hero passed x 1180 with wave 1 (3 bandits) still alive — 7 bandits at the first camp (1,136 HP at 2 players). `missions.json` says `previous_wave_cleared` for the same wave.
+- **Data:** `shared/data/encounters.json` `forest_trail_2` trigger `enter` → `previous_wave_cleared`, `delaySeconds` 0.2 → 0.6 (triggerX stays 1180). First camp now: 3 bandits, then 4 bandits after wave 1 is cleared.
+- **Client:** `client/src/ui/lobby_screen.gd` shows "NO HEALER YET - PICK HEALER OR ADD CPU" (host) or "NO HEALER YET - HOST CAN PICK HEALER OR ADD CPU" (other players) under the hero list when the party has no Healer and a free seat; `heroTip` in the debug state.
+- **Tests/tooling:** `tests/phase10.test.mjs` new sim test (wave 2 stays un-armed while wave 1 is alive; spawns 4 after the clear); `tools/live_coop_check.mjs` new two-player live check (Playwright; spawn and first-camp fps / draw calls for both players, camp wave counts).
+- **Checks:** server `npm test` 151 pass / 0 fail / 1 skipped, data validation OK; `tools/test_phase6.gd` 523 / 0; `tools/test_phase9.gd` 572 / 0; export `index.pck` 18,964,852 bytes, SHA-256 `e543dcc0…`; 2-player bot full Mission 1 success (405.2 s; also success before the change, 398.3 s).
+- **Live (Fly.io, new build, room `XK4P82`):** lobby tips on both pages (cleared by ADD CPU → CPU 1 Healer; back after REMOVE); at the camp for 8 s: 3 wave-1 bandits, 0 wave-2 bandits; the scripted 2-player check (`tools/live_coop_check.mjs`, room `HMJ9RQ`) printed RESULT OK (spawn 14 fps / 18 draw calls, camp 16 fps / 26–27 draw calls, wave 1 = 3, wave 2 = 0).
+- **Hosted copies:** Fly.io now serves `e543dcc0…`; Freebuff and GitHub Pages still serve the tutorial build (`e2dca13b…`).
+- **Limits:** no human play-test (scripted input only; no dodge, block or potions); the live "wave 2 after the clear" step was not reached in the browser (server sim test only); real GPU, Firefox and Safari not checked.
+
+---
+
 ## Hosted Copies Updated — First-Camp Frame Rate Build (2026-12-24)
 
-Not a numbered phase and no code change: the Fly.io link now serves the co-op first-camp frame rate build (`index.pck` 18,964,340 bytes, SHA-256 `eeacaadc53003b004ad40ec6cd99141906937dcf5285d38d50e22bfd48233ac4`, same as the local export); Freebuff and GitHub Pages still serve the tutorial build (`e2dca13b…`, 18,948,248 bytes).
+Not a numbered phase and no code change: the Fly.io link serves the co-op first-camp frame rate build (`index.pck` 18,964,340 bytes, SHA-256 `eeacaadc53003b004ad40ec6cd99141906937dcf5285d38d50e22bfd48233ac4`, same as the local export); Freebuff and GitHub Pages still serve the tutorial build (`e2dca13b…`, 18,948,248 bytes).
 
 - **Fly.io:** deployed 2026-12-24 01:40 UTC, Machine `4d891d2dea93e8` healthy, `/healthz` OK, served `index.pck` matches.
 - **Two-player session on the Fly.io link (host Archer `p_13ddf37f`, guest Templar; cloud Chromium, virtual GPU, host tab + guest in its own window; `window.__realmbreakers.perf` sampled every 100 ms on both pages):** CREATE PARTY → invite link → guest joins → both READY → START MISSION → cutscene skipped → Bandit Territory (x 96 / 142).

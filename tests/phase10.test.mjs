@@ -208,3 +208,36 @@ test("encounter HP tuning: the slice keeps 1.0x base HP for online rooms", () =>
   spawnWave(sim, "trail_guard");
   near(enemy(sim, "bandit_swordsman").c.stats.maxHp(), 55, 0.01, "slice swordsman HP");
 });
+
+test("first camp: forest_trail_2 arms only after forest_trail_1 is cleared (no 7-bandit pile-up)", () => {
+  const sim = makeSim(party(2), { encounterId: "m1_bandit_territory" });
+  const wave = (id) => sim.waves.find((w) => w.id === id);
+  for (const p of sim.players.values()) {
+    p.c.stats.baseMaxHp = 9000;
+    p.c.stats.hp = 9000;
+  }
+  let seq = 0;
+  const step = (ticks) => {
+    for (let i = 0; i < ticks; i += 1) {
+      seq += 1;
+      for (const id of sim.playerOrder) sim.queueInput(id, idle(seq));
+      sim.step(DT);
+    }
+  };
+  // Both players stand past both first-camp triggers (x 780 and x 1180).
+  for (const id of sim.playerOrder) sim.players.get(id).c.position.x = 1260;
+  step(90); // 3 s
+  assert.equal(wave("forest_trail_1").spawned, true, "wave 1 spawns in the first camp");
+  assert.equal(wave("forest_trail_2").spawned, false, "wave 2 does not spawn while wave 1 is alive");
+  assert.equal(wave("forest_trail_2").delayLeft, -1, "wave 2 is not armed while wave 1 is alive");
+  assert.equal(sim.enemies.filter((e) => e.wave === "forest_trail_2").length, 0, "no wave 2 bandits on the field");
+  assert.equal(sim.enemies.filter((e) => e.wave === "forest_trail_1" && e.c.alive).length, 3, "only the 3 wave 1 bandits are alive");
+  // Clear wave 1: wave 2 arms and spawns after its delay.
+  for (const e of sim.enemies) {
+    if (e.wave === "forest_trail_1") e.c.takeDamage(null, { baseDamage: 99999, damageType: "true" }, { source_id: "test" });
+  }
+  step(30); // 1 s
+  assert.equal(wave("forest_trail_1").cleared, true, "wave 1 is cleared");
+  assert.equal(wave("forest_trail_2").spawned, true, "wave 2 spawns after wave 1 is cleared (delay 0.6 s)");
+  assert.equal(sim.enemies.filter((e) => e.wave === "forest_trail_2" && e.c.alive).length, 4, "4 wave 2 bandits spawn");
+});

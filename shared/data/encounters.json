@@ -546,9 +546,9 @@
         {
           "id": "forest_trail_2",
           "sectionId": "forest_trail",
-          "trigger": "enter",
+          "trigger": "previous_wave_cleared",
           "triggerX": 1180.0,
-          "delaySeconds": 0.2,
+          "delaySeconds": 0.6,
           "spawns": [
             {
               "enemyId": "bandit_swordsman",
