@@ -4,7 +4,7 @@
 | --- | --- |
 | Document version | 1.6 (cross-browser and sound check) |
 | Date | 2026-12-23 |
-| Current phase | **Phase 10 — released for approval (1.0.0)**; Mission 2 content drop delivered for review (2026-12-23, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)); Mission 1 replay rewards delivered for review (2026-12-23, see [PHASE_12_REPORT.md](PHASE_12_REPORT.md)); player feedback and error reports delivered for review (2026-12-23, see [PHASE_13_REPORT.md](PHASE_13_REPORT.md)); cross-browser and sound check done (2026-12-23, see [PHASE_14_REPORT.md](PHASE_14_REPORT.md)) |
+| Current phase | **Phase 10 — released for approval (1.0.0)**; Mission 2 content drop delivered for review (2026-12-23, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)); Mission 1 replay rewards delivered for review (2026-12-23, see [PHASE_12_REPORT.md](PHASE_12_REPORT.md)); player feedback and error reports delivered for review (2026-12-23, see [PHASE_13_REPORT.md](PHASE_13_REPORT.md)); cross-browser and sound check done (2026-12-23, see [PHASE_14_REPORT.md](PHASE_14_REPORT.md)); Mission 3 content drop delivered for review (2026-12-24, see [PHASE_17_REPORT.md](PHASE_17_REPORT.md)) |
 | Next phase | Not started (waits for review) |
 | Related documents | [Narrative Bible](NARRATIVE_BIBLE.md), [Game Design Document](GAME_DESIGN.md), [Network Protocol](NETWORK_PROTOCOL.md), [Technical Architecture](TECHNICAL_ARCHITECTURE.md), [Art Direction](ART_DIRECTION.md), [Phase 0 Report](PHASE_0_REPORT.md), [Phase 1 Report](PHASE_1_REPORT.md), [Phase 2 Report](PHASE_2_REPORT.md), [Phase 3 Report](PHASE_3_REPORT.md), [Phase 4 Report](PHASE_4_REPORT.md), [Phase 5 Report](PHASE_5_REPORT.md), [Phase 6 Report](PHASE_6_REPORT.md), [Phase 7 Report](PHASE_7_REPORT.md) |
 
@@ -26,6 +26,7 @@ This document is the controlled phase plan for the master roadmap. Work does not
 | 9 | UI, audio and presentation polish | **Complete — pending approval** | [Phase 9 Report](PHASE_9_REPORT.md) |
 | 10 | Balancing, testing, optimisation and deployment | **Delivered for approval** (1.0.0) | [Phase 10 Report](PHASE_10_REPORT.md) |
 | M2 | Mission 2 — Blackthorn Fortress (content drop) | **Complete — pending approval** | [Mission 2 Report](PHASE_11_REPORT.md) |
+| M3 | Mission 3 — The Forgotten Graveyard (content drop) | **Complete — pending approval** | [Mission 3 Report](PHASE_17_REPORT.md) |
 | R1 | Mission 1 replay rewards — medals, rank, best times, weekly list (content drop) | **Complete — pending approval** | [Replay Rewards Report](PHASE_12_REPORT.md) |
 | FB | Player feedback button and automatic error reports (content drop) | **Complete — pending approval** | [Feedback and Error Reports Report](PHASE_13_REPORT.md) |
 | XB | Cross-browser smoke check (Chromium, Firefox, Edge) and sound check (QA check) | **Complete — pending approval** | [Cross-Browser and Sound Report](PHASE_14_REPORT.md) |
@@ -585,6 +586,26 @@ Not a numbered phase and no game-rule change: the older headless test suites wer
 - **No regression seen:** `tools/test_menu.gd` 46 / 0, `tools/test_tutorial.gd` 133 / 0, `tools/test_feedback.gd` 201 / 0, `tools/test_replay_rewards.gd` 214 / 0.
 
 Limits: the video overlays were not viewed in a browser in this pass (real playback is unchanged; only the headless branch was added); the other headless suites were not re-run.
+
+---
+
+## Mission 3 — The Forgotten Graveyard (content drop, 2026-12-24)
+
+Not a numbered phase: Mission 3 on the existing pipeline (after Mission 2, requested as the next content step). Full report: [PHASE_17_REPORT.md](PHASE_17_REPORT.md).
+
+Delivered:
+
+- **Mission chain:** Mission 2 `nextMissionId` → `mission_3_forgotten_graveyard`; Mission 3 `nextMissionId` null (ends in More Missions Coming Soon). The solo NEXT MISSION button loads Mission 3; the online vote loads Mission 3 with the co-op slice `m3_graveyard_slice`.
+- **Enemies (undead faction):** Skeleton Warrior (heavy melee: Rusted Blade, Grave Cleave) and Bone Archer (ranged kiter: Bone Shard). 16 waves = 62 spawns (36 + 26), 1.8× HP in the full mission.
+- **Hazard lanes (new kind `grave_fire`):** Grave Mist, Green Flames and Grave Procession; green flame visuals and grave-fire HUD hints/toasts on the existing lane system. Solo only; Mission 2 arrow-volley text unchanged.
+- **Boss:** Vespera, the Necromancer Queen (2400 HP, six attacks, phase 2 at 50 % HP with Undead Army and Death Nova, in-engine 5.4 s `vespera_intro` arrival, in-engine 3.8 s death clue "AN ANCIENT TABLET" pointing to the Temple of Mirrors; no cutscene videos yet).
+- **Level:** 12 sections, 4 captured scholars, 10 loot containers, 17 solids (two Catacombs stairs), procedural green-flame graveyard backdrop per section in `mission_world.gd`, data-driven text.
+- **Art:** 3 new palette-variant sprite sets (`skeleton_warrior`, `bone_archer`, `vespera`) via `art_src/m3_export.py`; preview `docs/art/mission3_preview.png`.
+- **Checks:** server `npm test` 161 tests: 160 pass, 1 skipped (PostgreSQL), 0 fail; `tools/test_mission3.gd` 600 / 0; `tools/test_mission2.gd` 614 / 0; `tools/test_phase6.gd` 525 / 0; Web export exit 0; browser full-win check on the local export RESULT OK (65.2 s) with 17 screenshots in `docs/art/mission3_browser_*.png`.
+- **Limits:** no cutscene videos yet; hazards solo only; co-op slice has no boss or hazards; no medal/weekly rules for Mission 3 yet; hosted copies (Fly.io, Freebuff, GitHub Pages) were not updated with this build.
+
+Gate: Mission 3 is playable from Mission 2 Next Mission to MISSION SUCCESS and MORE MISSIONS COMING SOON, with tests and browser evidence delivered. Status: **delivered for review**.
+
 
 ---
 

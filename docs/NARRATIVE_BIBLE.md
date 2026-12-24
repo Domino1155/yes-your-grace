@@ -310,6 +310,11 @@ She dies.
 
 The heroes discover an ancient tablet. It describes the five relics and the Eternal Seal. The tablet contains an image of a serpent-like woman guarding an ancient temple. The heroes now understand that something much older than the current kingdom is involved. Their next destination is the Temple of Mirrors.
 
+#### Gameplay delivery for Mission 3
+
+- Mission 3 is playable (2026-12-24 content drop, see [PHASE_17_REPORT.md](PHASE_17_REPORT.md)).
+- Boss arrival and defeat use the in-engine timelines (`vespera_intro`, 5.4 s; 3.8 s death with the clue "AN ANCIENT TABLET") because Mission 3 has no cutscene videos yet. Missions 4–9 stay blueprint only.
+
 ---
 
 ### Mission 4 — The Temple of Mirrors
@@ -843,13 +848,13 @@ These notes track how current project files follow the narrative bible. They do 
 
 ### Mission 1 scope
 
-- Missions 1 and 2 are the configured missions in `shared/data/missions.json` (`mission_1_bandit_territory` → `mission_2_blackthorn_fortress` → `null`).
+- Missions 1, 2 and 3 are the configured missions in `shared/data/missions.json` (`mission_1_bandit_territory` → `mission_2_blackthorn_fortress` → `mission_3_forgotten_graveyard` → `null`).
 - Mission 1 data and design use **Rusk, the Bandit Captain** as the boss. His abilities are Cleaver Smash, Ground Slam, Shoulder Charge, Berserker Rage and Reinforcements.
 - Rusk is about twice the visible height of a regular 64 px hero, so his visible height is 128 px.
 - Mission 1 opens in the royal castle throne room with King Aldric III and then moves into Bandit Territory. The scene of the King's summons is not built yet. It belongs to Phase 6 with the rest of the mission flow.
-- Mission 1 ends with Rusk's dialogue, the thrown Ashen Crown insignia, the mercenary fortress map and the payment documents. It points to Blackthorn Fortress, which is now playable as Mission 2. Mission 2 ends with Kael's sealed letter pointing to Vespera in the burial city; Mission 3 is not built yet.
+- Mission 1 ends with Rusk's dialogue, the thrown Ashen Crown insignia, the mercenary fortress map and the payment documents. It points to Blackthorn Fortress, which is now playable as Mission 2. Mission 2 ends with Kael's sealed letter pointing to Vespera in the burial city, which is now playable as Mission 3. Mission 3 ends with Vespera's ancient tablet pointing to the Temple of Mirrors (Mission 4).
 - Mission 1 must not reveal Malrec's guilt or Drakmor's true role.
-- Missions 3–9 are recorded for planning only. Do not add their missions, bosses, enemy factions or playable content before approval.
+- Missions 4–9 are recorded for planning only. Do not add their missions, bosses, enemy factions or playable content before approval.
 
 ### Characters already referenced in art and UI planning
 
