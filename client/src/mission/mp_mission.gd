@@ -577,7 +577,10 @@ func _toast(text: String, color: Color = UiKit.COLOR_CREAM) -> void:
 # ---------------------------------------------------------------------------
 
 func _on_mission_started(start_msg: Dictionary) -> void:
-	if not active or str(start.get("missionId", "")) != str(start_msg.get("missionId", "")) or int(start.get("seed", 0)) != int(start_msg.get("seed", 0)):
+	var same_mission := str(start.get("missionId", "")) == str(start_msg.get("missionId", "")) and int(start.get("seed", 0)) == int(start_msg.get("seed", 0))
+	# A drop-in rejoin comes back with a new player id: rebuild the view for the new hero.
+	var new_player := local_id != "" and not str(Net.player_id).is_empty() and str(Net.player_id) != local_id
+	if not active or not same_mission or new_player:
 		_begin(start_msg)
 	else:
 		Net.begin_input_stream()
@@ -774,7 +777,10 @@ func _begin(start_msg: Dictionary) -> void:
 	Net.begin_input_stream()
 	Audio.play_music("combat")
 	Audio.play_ambience("forest")
-	if not checkpoint_info.is_empty():
+	if bool(start.get("rejoined", false)):
+		# Mid-mission rejoin (page reload, reconnect or drop-in): the hero is back beside the party.
+		_toast("REJOINED THE MISSION - %s" % str(start.get("missionName", "FOREST ROAD")).to_upper(), UiKit.COLOR_GOLD_LIGHT)
+	elif not checkpoint_info.is_empty():
 		# Co-op safety net: this attempt restarted at the current section checkpoint.
 		_toast("RESTARTED AT CHECKPOINT - %s" % str(checkpoint_info.get("sectionName", "SECTION")).to_upper(), UiKit.COLOR_GOLD_LIGHT)
 		if int(checkpoint_info.get("enemyHpPercent", 100)) < 100 or int(checkpoint_info.get("bonusPotions", 0)) > 0:
@@ -920,12 +926,14 @@ func _on_snapshot(snap: Dictionary) -> void:
 
 	# Players.
 	var players_snap: Variant = snap.get("players", [])
+	var seen_players := {}
 	if players_snap is Array:
 		for entry in players_snap:
 			if not entry is Dictionary:
 				continue
 			var p: Dictionary = entry
 			var pid := str(p.get("id", ""))
+			seen_players[pid] = true
 			var px := float(p.get("x", 0.0))
 			var py := float(p.get("y", ground_y))
 			if not players.has(pid):
@@ -965,6 +973,18 @@ func _on_snapshot(snap: Dictionary) -> void:
 			var cds_val: Variant = p.get("cooldowns", {})
 			view["cooldowns"] = cds_val if cds_val is Dictionary else {}
 			_push_buffer(view, latest_snap_time, px, py)
+	# Remove hero views of players who are no longer in the mission (left or grace ended).
+	for old_pid in players.keys():
+		if seen_players.has(old_pid):
+			continue
+		var old_view: Dictionary = players[old_pid]
+		var old_node: Variant = old_view.get("node", null)
+		if old_node != null and is_instance_valid(old_node):
+			old_node.queue_free()
+		if old_pid == local_id:
+			local_node = null
+			local_pos_valid = false
+		players.erase(old_pid)
 	# Local hero state (adopt the local id when it arrives after the mission start).
 	if local_id == "" or local_node == null or not players.has(local_id):
 		_resolve_local()
@@ -1455,6 +1475,10 @@ func _handle_event(ev: Dictionary) -> void:
 			_toast("%s DISCONNECTED - RECONNECT WINDOW OPEN" % str(ev.get("name", "PLAYER")).to_upper(), UiKit.COLOR_AMBER)
 		"player_reconnected":
 			_toast("%s RECONNECTED" % str(ev.get("name", "PLAYER")).to_upper(), Color("8de08a"))
+		"player_rejoined":
+			_toast("%s REJOINED THE MISSION" % str(ev.get("name", "PLAYER")).to_upper(), Color("8de08a"))
+		"player_joined":
+			_toast("%s JOINED THE MISSION" % str(ev.get("name", "PLAYER")).to_upper(), Color("8de08a"))
 		"player_left":
 			_toast("%s LEFT THE MISSION" % str(ev.get("name", "PLAYER")).to_upper(), UiKit.COLOR_AMBER)
 		"potion_failed_other":

@@ -402,9 +402,9 @@ func _route_mp_mission() -> void:
 	var key := "%s:%s" % [str(Net.room.get("code", "")), mission_id]
 	if _mp_route != "" and _cutscene_key == key:
 		return
-	# A resumed session that lands directly in a running mission (not through
-	# the lobby) joined the mission late: no cutscene for it.
-	var resumed_into_mission := bool(Net.resumed) and _current_name != "lobby"
+	# A resumed session or a drop-in rejoin that lands directly in a running
+	# mission (not through the lobby) joined the mission late: no cutscene for it.
+	var resumed_into_mission := bool(Net.resumed) or _current_name != "lobby"
 	Net.resumed = false
 	var cut := _cutscene_for_mission(mission_id)
 	_mp_route = "cutscene" if not cut.is_empty() and not resumed_into_mission else "mission"

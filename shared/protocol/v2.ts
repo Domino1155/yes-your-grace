@@ -82,6 +82,11 @@ export interface RoomCreateV2 {
 export interface RoomJoinV2 {
   type: "room.join";
   code: string;
+  /**
+   * Mid-mission rejoin (2026-12-24): optional hero the joining player had
+   * before. The server keeps it when it is free, else gives the next free hero.
+   */
+  heroId?: string;
 }
 
 export interface RoomLeaveV2 {
@@ -335,6 +340,11 @@ export interface MissionStartV2 {
   players: MissionStartPlayer[];
   /** Present when this mission restart came from a checkpoint after a wipe. */
   checkpoint?: CheckpointInfoV2;
+  /**
+   * True when this mission.start is a reconnect or drop-in rejoin into a
+   * running mission (the client skips the intro cutscene and shows REJOINED).
+   */
+  rejoined?: boolean;
 }
 
 export interface SnapshotPlayer {
@@ -676,7 +686,7 @@ const PROFILE_KEY_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
 const MAX_POTIONS = 3;
 const PING_KEYS = new Set(["type", "seq", "clientTime"]);
 const EMPTY_KEYS = new Set(["type"]);
-const ROOM_JOIN_KEYS = new Set(["type", "code"]);
+const ROOM_JOIN_KEYS = new Set(["type", "code", "heroId"]);
 const SELECT_HERO_KEYS = new Set(["type", "heroId"]);
 const READY_KEYS = new Set(["type", "ready"]);
 const ADD_CPU_KEYS = new Set(["type", "heroId"]);
@@ -767,8 +777,15 @@ function parseRoomJoin(record: JsonRecord, issues: string[]): ParseResult<RoomJo
     code = record.code.trim().toUpperCase();
     if (!ROOM_CODE_PATTERN.test(code)) issues.push("code: Expected a 6-character room code.");
   }
+  let heroId: string | undefined;
+  if (record.heroId !== undefined) {
+    if (typeof record.heroId !== "string" || !HERO_ID_PATTERN.test(record.heroId)) issues.push("heroId: Expected a hero id.");
+    else heroId = record.heroId;
+  }
   if (issues.length > 0) return fail(issues);
-  return { ok: true, value: { type: "room.join", code } };
+  const value: RoomJoinV2 = { type: "room.join", code };
+  if (heroId !== undefined) value.heroId = heroId;
+  return { ok: true, value };
 }
 
 function parseSelectHero(record: JsonRecord, issues: string[]): ParseResult<LobbySelectHeroV2> {
@@ -1018,6 +1035,7 @@ export function parseServerMessageV2(raw: unknown): ParseResult<ServerMessageV2>
       if (!Array.isArray(raw.players)) issues.push("players: Expected an array.");
       if (!isFiniteNumber(raw.reviveHoldSeconds)) issues.push("reviveHoldSeconds: Expected a number.");
       if (raw.checkpoint !== undefined) issues.push(...checkpointIssues(raw.checkpoint, "checkpoint"));
+      if (raw.rejoined !== undefined && typeof raw.rejoined !== "boolean") issues.push("rejoined: Expected a boolean.");
       break;
     case "snapshot":
       if (!isIntegerInRange(raw.tick, 0, MAX_SEQUENCE)) issues.push("tick: Expected an integer.");

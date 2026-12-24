@@ -28,10 +28,15 @@ import {
 } from "./combat.js";
 import { makeAIState, updateAI, notifyAIEvent, callForHelpAI, currentAnim, telegraphProgress, pendingAttack, STATE_DEAD, type AIState } from "./ai.js";
 import { CivilianManager, STATE_TIED, STATE_RESCUED, PHASE_WAITING, PHASE_FREED, PHASE_CAPTURED, PHASE_REWARDED } from "./civilians.js";
-import { Terrain, type TerrainLayout } from "./terrain.js";
+import { Terrain, TERRAIN_NO_IGNORE, type TerrainLayout } from "./terrain.js";
 import type { CheckpointInfoV2, MissionResultV2, SnapshotArea, SnapshotCivilian, SnapshotContainer, SnapshotEnemy, SnapshotEvent, SnapshotPickup, SnapshotPlayer, SnapshotProjectile, SnapshotV2 } from "../../../shared/protocol/v2.js";
 
 export type MissionOutcome = "active" | "success" | "failed";
+
+/** Mid-mission rejoin: a returning hero farther than this from every teammate moves to the party. */
+export const REJOIN_SNAP_DISTANCE = 140;
+/** Mid-mission rejoin: gap between the returning hero and the teammate it stands beside. */
+const JOIN_OFFSETS = [-34, 34, -68, 68, -102, 102];
 
 /** Co-op safety nets: wipes at the same checkpoint before a retry gets soft help. */
 export const SOFTEN_AFTER_WIPES = 2;
@@ -386,48 +391,9 @@ export class MissionSim {
 
     let index = 0;
     for (const p of options.players) {
-      const heroDef = this.heroDefs.get(p.heroId);
-      if (!heroDef) throw new Error(`Unknown hero "${p.heroId}"`);
-      const c = Combatant.fromHero(p.id, heroDef, this.rules, this.rng);
-      c.displayName = p.name;
-      // Phase 7: a stored profile sets the potions carried into the mission;
-      // players without a profile (or older clients) start with the full belt.
-      // A checkpoint restore uses the potions saved at the section start; a soft
-      // retry adds one extra potion per hero.
       const saved = restored?.players[p.id];
-      const carried = typeof p.potions === "number" && Number.isFinite(p.potions) ? Math.trunc(p.potions) : this.rules.maxPotions;
-      const basePotions = saved ? saved.potions : carried;
-      c.potions = Math.max(0, Math.min(this.rules.maxPotions, Math.trunc(basePotions) + this.softenBonusPotions));
       const x = restored ? restored.spawnX + index * 46 : this.heroSpawnX + index * 46;
-      this.engine.addCombatant(c, { x, y: this.groundY }, 1);
-      const player: MissionPlayer = {
-        id: p.id,
-        name: p.name,
-        heroId: p.heroId,
-        spawnX: x,
-        c,
-        connected: true,
-        input: { seq: 0, move: 0, aimX: x + 100, aimY: this.groundY - 30, jump: false, primary: false, ability: false, potion: false, interact: false, revive: false, crouch: false, block: false, dash: false },
-        pending: null,
-        lastRawInteract: false,
-        ackSeq: 0,
-        awaitStreamStart: true,
-        reviveTarget: "",
-        reviveProgress: 0,
-        beingRevivedBy: "",
-        interactProgress: 0,
-        interactContainer: "",
-        wasCasting: false,
-        blockedReviveBy: "",
-        lastX: x,
-        anim: "idle",
-        removeAt: null,
-        pickupsCollected: saved?.pickupsCollected ?? 0,
-        futureUnlocks: saved ? { ...saved.futureUnlocks } : {},
-        cpu: p.cpu === true,
-      };
-      this.players.set(p.id, player);
-      this.playerOrder.push(p.id);
+      this.addHeroPlayer(p, x, this.groundY, saved);
       index += 1;
     }
 
@@ -470,6 +436,73 @@ export class MissionSim {
     }
 
     if (restored) this.applyCheckpoint(restored);
+  }
+
+  /**
+   * Builds, places and registers one hero combatant. Phase 7: a stored profile
+   * sets the potions carried into the mission; players without a profile (or
+   * older clients) start with the full belt. A checkpoint restore uses the
+   * potions saved at the section start; a soft retry adds one extra potion.
+   */
+  private addHeroPlayer(
+    entry: { id: string; name: string; heroId: string; potions?: number; cpu?: boolean },
+    x: number,
+    y: number,
+    saved?: { potions: number; pickupsCollected: number; futureUnlocks: Record<string, number> },
+  ): MissionPlayer {
+    const heroDef = this.heroDefs.get(entry.heroId);
+    if (!heroDef) throw new Error(`Unknown hero "${entry.heroId}"`);
+    const c = Combatant.fromHero(entry.id, heroDef, this.rules, this.rng);
+    c.displayName = entry.name;
+    const carried = typeof entry.potions === "number" && Number.isFinite(entry.potions) ? Math.trunc(entry.potions) : this.rules.maxPotions;
+    const basePotions = saved ? saved.potions : carried;
+    c.potions = Math.max(0, Math.min(this.rules.maxPotions, Math.trunc(basePotions) + this.softenBonusPotions));
+    this.engine.addCombatant(c, { x, y }, 1);
+    const player: MissionPlayer = {
+      id: entry.id,
+      name: entry.name,
+      heroId: entry.heroId,
+      spawnX: x,
+      c,
+      connected: true,
+      input: { seq: 0, move: 0, aimX: x + 100, aimY: y - 30, jump: false, primary: false, ability: false, potion: false, interact: false, revive: false, crouch: false, block: false, dash: false },
+      pending: null,
+      lastRawInteract: false,
+      ackSeq: 0,
+      awaitStreamStart: true,
+      reviveTarget: "",
+      reviveProgress: 0,
+      beingRevivedBy: "",
+      interactProgress: 0,
+      interactContainer: "",
+      wasCasting: false,
+      blockedReviveBy: "",
+      lastX: x,
+      anim: "idle",
+      removeAt: null,
+      pickupsCollected: saved?.pickupsCollected ?? 0,
+      futureUnlocks: saved ? { ...saved.futureUnlocks } : {},
+      cpu: entry.cpu === true,
+    };
+    this.players.set(entry.id, player);
+    this.playerOrder.push(entry.id);
+    return player;
+  }
+
+  /**
+   * Mid-mission rejoin (2026-12-24): adds a hero to a running mission beside
+   * the party at its current position (drop-in after the reconnect grace ended
+   * or after a page reload outside the old session).
+   */
+  addPlayer(entry: { id: string; name: string; heroId: string; potions?: number; cpu?: boolean }): MissionPlayer | null {
+    if (this.state !== "active") return null;
+    const existing = this.players.get(entry.id);
+    if (existing) return existing;
+    if (!this.heroDefs.has(entry.heroId)) return null;
+    const pos = this.partyJoinPosition();
+    const player = this.addHeroPlayer(entry, pos.x, pos.y);
+    this.emit({ type: "player_joined", playerId: player.id, name: player.name, heroId: player.heroId, x: Math.round(pos.x * 100) / 100, y: Math.round(pos.y * 100) / 100, position: { x: pos.x, y: pos.y } });
+    return player;
   }
 
   // -------------------------------------------------------------------------
@@ -595,12 +628,25 @@ export class MissionSim {
   setPlayerConnected(playerId: string, connected: boolean): void {
     const p = this.players.get(playerId);
     if (!p) return;
+    const wasConnected = p.connected;
     p.connected = connected;
     p.c.inactive = !connected;
     p.removeAt = null;
     if (connected) {
       // A reconnecting client restarts its input stream at seq 1 (mission.start is sent again).
       p.awaitStreamStart = true;
+      // Mid-mission rejoin: the party moved on while the player was away, so
+      // the returning hero comes back at the party's position.
+      if (!wasConnected && this.state === "active" && this.moveHeroToParty(p)) {
+        this.emit({
+          type: "player_rejoined",
+          playerId,
+          name: p.name,
+          x: Math.round(p.c.position.x * 100) / 100,
+          y: Math.round(p.c.position.y * 100) / 100,
+          position: { x: p.c.position.x, y: p.c.position.y },
+        });
+      }
     }
     p.pending = null;
     p.input.jump = false;
@@ -626,6 +672,70 @@ export class MissionSim {
     } else {
       this.emit({ type: "player_reconnected", playerId, name: p.name });
     }
+  }
+
+  /**
+   * World point next to the party for a hero that rejoins a running mission:
+   * beside the nearest connected teammate (on the same floor / surface), or
+   * the hero spawn when no teammate is connected.
+   */
+  partyJoinPosition(excludeId = ""): { x: number; y: number } {
+    const party = this.activePlayers().filter((p) => p.id !== excludeId);
+    if (party.length === 0) return { x: this.heroSpawnX, y: this.groundY };
+    const humans = party.filter((p) => !p.cpu);
+    const pool = humans.length > 0 ? humans : party;
+    const anchor = pool.find((p) => p.c.alive && !p.c.downed) ?? pool[0] as MissionPlayer;
+    const ay = anchor.c.position.y;
+    const minX = 12;
+    const maxX = Math.max(minX, this.width - 12);
+    for (const offset of JOIN_OFFSETS) {
+      const x = Math.max(minX, Math.min(maxX, anchor.c.position.x + offset));
+      if (party.some((p) => Math.abs(p.c.position.x - x) < 22 && Math.abs(p.c.position.y - ay) < 48)) continue;
+      const fy = this.floorNear(x, ay);
+      if (Math.abs(fy - ay) > 48) continue;
+      return { x, y: fy };
+    }
+    const fallbackX = Math.max(minX, Math.min(maxX, anchor.c.position.x));
+    return { x: fallbackX, y: this.floorNear(fallbackX, ay) };
+  }
+
+  /** Floor surface at x closest to y (terrain aware; the plain ground without terrain). */
+  private floorNear(x: number, y: number): number {
+    if (!this.terrain) return this.groundY;
+    let best = this.groundY;
+    let bestD = Math.abs(this.groundY - y);
+    for (const f of this.terrain.surfacesAt(x)) {
+      const d = Math.abs(f - y);
+      if (d < bestD) {
+        best = f;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Moves a returning hero to the party when the party is no longer beside
+   * them. A hero who is still close to a teammate stays where they are.
+   */
+  private moveHeroToParty(p: MissionPlayer): boolean {
+    const party = this.activePlayers().filter((q) => q.id !== p.id);
+    if (party.length === 0) return false;
+    const near = party.some((q) => Math.abs(q.c.position.x - p.c.position.x) <= REJOIN_SNAP_DISTANCE && Math.abs(q.c.position.y - p.c.position.y) <= 96);
+    if (near) return false;
+    const pos = this.partyJoinPosition(p.id);
+    const c = p.c;
+    c.position = { x: pos.x, y: pos.y };
+    c.groundY = pos.y;
+    c.onGround = true;
+    c.jumpVelocity = 0;
+    c.knockbackVelocity = { x: 0, y: 0 };
+    c.dashTimeLeft = 0;
+    c.dropIgnoreY = TERRAIN_NO_IGNORE;
+    p.lastX = pos.x;
+    p.interactProgress = 0;
+    p.interactContainer = "";
+    return true;
   }
 
   removePlayer(playerId: string): void {

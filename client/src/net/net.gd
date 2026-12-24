@@ -27,9 +27,14 @@ const CONNECT_TIMEOUT_MSEC := 10_000
 const HANDSHAKE_TIMEOUT_MSEC := 6_000
 const PING_INTERVAL_SECONDS := 2.0
 const RECONNECT_INTERVAL_SECONDS := 0.8
-const RECONNECT_WINDOW_SECONDS := 20.0
+## Covers the 45 s server reconnect grace (plus margin). After the grace the
+## server drops the old session; the first reconnect after that rejoins the
+## running mission as a drop-in player with the saved room code.
+const RECONNECT_WINDOW_SECONDS := 55.0
 const INPUT_RATE := 30.0
 const RESUME_STORAGE_KEY := "rb_resume_v2"
+## Per-tab room memory: { code, heroId } for a mid-mission rejoin.
+const ROOM_STORAGE_KEY := "rb_room_v2"
 
 # Connection state visible to the UI.
 var status := "offline"          # offline | connecting | connected | reconnecting
@@ -38,6 +43,12 @@ var player_id := ""
 var resume_token := ""
 var display_name := ""
 var _resume_key := RESUME_STORAGE_KEY
+## Resume token that was sent in the hello of this connection.
+var _hello_resume_token := ""
+## True while an automatic drop-in room.join (saved room code) is waiting for its answer.
+var _rejoin_pending := false
+## Short message for the next screen after a failed rejoin or a lost connection.
+var last_notice := ""
 var server_info: Dictionary = {}
 var latency_ms := -1.0
 
@@ -195,6 +206,7 @@ func _open_socket() -> void:
 		return
 	if _socket != null:
 		_socket.close(1000, "reconnect")
+	_hello_resume_token = resume_token
 	_socket = WebSocketPeer.new()
 	_socket.supported_protocols = PackedStringArray([WS_SUBPROTOCOL])
 	if not _is_web:
@@ -271,10 +283,13 @@ func _handle_socket_failure(detail: String) -> void:
 		connection_changed.emit()
 		return
 	if not room.is_empty() or not start_payload.is_empty():
+		# The retry window starts with the first failure; failed retries inside the
+		# window must not push the deadline out again.
+		if status != "reconnecting":
+			_reconnect_started_msec = Time.get_ticks_msec()
+			_reconnect_timer = 0.0
 		status = "reconnecting"
 		status_detail = "Connection lost. Reconnecting..."
-		_reconnect_timer = 0.0
-		_reconnect_started_msec = Time.get_ticks_msec()
 		connection_changed.emit()
 		return
 	_want_connection = false
@@ -285,7 +300,18 @@ func _handle_socket_failure(detail: String) -> void:
 
 func _tick_reconnect(delta: float) -> void:
 	if Time.get_ticks_msec() - _reconnect_started_msec > int(RECONNECT_WINDOW_SECONDS * 1000.0):
-		_set_failure("Could not reconnect to the game server.")
+		var had_room := not room.is_empty() or not start_payload.is_empty()
+		var failed_detail := "Could not reconnect to the game server."
+		_set_failure(failed_detail)
+		if had_room:
+			# Back to the party menu; the saved room code stays for a manual join.
+			_rejoin_pending = false
+			last_notice = "Connection lost. Press JOIN PARTY and enter the room code to rejoin."
+			room = {}
+			start_payload = {}
+			last_result = {}
+			last_next_status = {}
+			room_closed.emit("connection_lost", last_notice)
 		return
 	_reconnect_timer -= delta
 	if _reconnect_timer <= 0.0:
@@ -315,7 +341,10 @@ func disconnect_from_server() -> void:
 	player_id = ""
 	resumed = false
 	resume_token = ""
+	_hello_resume_token = ""
+	_rejoin_pending = false
 	clear_tab_resume_token()
+	_clear_room_meta()
 	room = {}
 	start_payload = {}
 	last_snapshot = {}
@@ -360,6 +389,8 @@ func _drain_packets() -> void:
 func _handle_message(msg: Dictionary) -> void:
 	match str(msg.get("type", "")):
 		"welcome":
+			var was_resuming := not _hello_resume_token.is_empty()
+			var had_room := not room.is_empty() or not start_payload.is_empty()
 			player_id = str(msg.get("playerId", ""))
 			resumed = bool(msg.get("resumed", false))
 			resume_token = str(msg.get("resumeToken", resume_token))
@@ -373,6 +404,11 @@ func _handle_message(msg: Dictionary) -> void:
 				_save_resume_token(resume_token)
 			connection_changed.emit()
 			welcome_received.emit(msg)
+			# Mid-mission rejoin: the old session is gone (grace ended or the page
+			# was reloaded outside it). Join the running mission again with the
+			# saved room code; the server places the hero next to the party.
+			if not resumed and (was_resuming or had_room):
+				_attempt_rejoin()
 		"pong":
 			var seq := int(msg.get("seq", -1))
 			if _ping_sent_ms.has(seq):
@@ -381,11 +417,25 @@ func _handle_message(msg: Dictionary) -> void:
 		"error":
 			last_error_code = str(msg.get("code", ""))
 			last_error_message = str(msg.get("message", ""))
+			if _rejoin_pending:
+				# The saved room cannot be rejoined (ended, full or finished).
+				_rejoin_pending = false
+				last_notice = last_error_message if last_error_message != "" else "Could not rejoin the party."
+				room = {}
+				start_payload = {}
+				last_result = {}
+				last_next_status = {}
+				_clear_room_meta()
+				room_closed.emit("rejoin_failed", last_notice)
 			server_error.emit(last_error_code, last_error_message)
 		"room.state":
 			room = msg.get("room", {})
+			_rejoin_pending = false
+			_save_room_meta()
 			room_state_changed.emit(room)
 		"room.closed":
+			_rejoin_pending = false
+			_clear_room_meta()
 			room = {}
 			start_payload = {}
 			last_result = {}
@@ -761,6 +811,62 @@ func _save_resume_token(token: String) -> void:
 	JavaScriptBridge.eval("(function(){try{sessionStorage.setItem('%s',%s);}catch(e){}})();" % [_resume_key, JSON.stringify(token)], true)
 
 
+## Remembers the room code and local hero of this tab for a mid-mission rejoin.
+func _save_room_meta() -> void:
+	if not _is_web or room.is_empty():
+		return
+	var code := str(room.get("code", ""))
+	if code.is_empty():
+		return
+	var hero_id := str(local_player().get("heroId", ""))
+	var payload := JSON.stringify({"code": code, "heroId": hero_id})
+	JavaScriptBridge.eval("(function(){try{sessionStorage.setItem('%s',%s);}catch(e){}})();" % [ROOM_STORAGE_KEY, JSON.stringify(payload)], true)
+
+
+func load_room_meta() -> Dictionary:
+	if not _is_web:
+		return {}
+	var resolved: Variant = JavaScriptBridge.eval("(function(){try{return sessionStorage.getItem('%s')||'';}catch(e){return '';}})()" % ROOM_STORAGE_KEY, true)
+	var text := str(resolved) if resolved != null else ""
+	if text.is_empty():
+		return {}
+	var parsed: Variant = JSON.parse_string(text)
+	if parsed is Dictionary:
+		return parsed as Dictionary
+	return {}
+
+
+func _clear_room_meta() -> void:
+	if not _is_web:
+		return
+	JavaScriptBridge.eval("(function(){try{sessionStorage.removeItem('%s');}catch(e){}})();" % ROOM_STORAGE_KEY, true)
+
+
+## Joins the saved room again after a reconnect found the old session gone.
+func _attempt_rejoin() -> void:
+	var meta := load_room_meta()
+	var code := str(meta.get("code", ""))
+	if code.is_empty():
+		if not room.is_empty() or not start_payload.is_empty():
+			# No room code to come back with: leave the dead mission view.
+			_rejoin_pending = false
+			last_notice = "Your old session ended. Join the party again with its room code."
+			room = {}
+			start_payload = {}
+			last_result = {}
+			last_next_status = {}
+			room_closed.emit("session_expired", last_notice)
+		return
+	_rejoin_pending = true
+	last_error_code = ""
+	last_error_message = ""
+	var join_msg := {"type": "room.join", "code": code}
+	var hero_id := str(meta.get("heroId", ""))
+	if hero_id != "":
+		join_msg["heroId"] = hero_id
+	_send_json(join_msg)
+
+
 func load_tab_resume_token() -> String:
 	if _is_web:
 		var resolved: Variant = JavaScriptBridge.eval("(function(){try{return sessionStorage.getItem('%s')||'';}catch(e){return '';}})()" % _resume_key, true)
@@ -799,6 +905,9 @@ func get_debug_state() -> Dictionary:
 		"statusDetail": status_detail,
 		"playerId": player_id,
 		"displayName": display_name,
+		"resumed": resumed,
+		"rejoinPending": _rejoin_pending,
+		"roomMeta": load_room_meta(),
 		"latencyMs": latency_ms,
 		"room": {"code": room.get("code", ""), "state": room.get("state", ""), "hostId": room.get("hostId", ""), "players": players},
 		"inviteUrl": invite_url(),

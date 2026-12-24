@@ -295,7 +295,7 @@ export class RoomManager {
         return;
       }
       room.sim.setPlayerConnected(session.playerId, true);
-      this.send(session, this.missionStartMessage(room));
+      this.send(session, this.missionStartMessage(room, true));
     } else if (room.state === "results" && room.lastResult) {
       this.send(session, room.lastResult);
       if (room.nextConfirm) this.send(session, this.nextStatusMessage(room, session.playerId, false));
@@ -417,16 +417,18 @@ export class RoomManager {
     for (const id of room.players) this.send(this.sessions.get(id), msg);
   }
 
-  private missionStartMessage(room: Room): MissionStartV2 {
+  private missionStartMessage(room: Room, rejoined = false): MissionStartV2 {
     const sim = room.sim as MissionSim;
     const summary = sim.rulesSummary();
     const players: MissionStartV2["players"] = [];
     for (const id of sim.playerOrder) {
       const p = sim.players.get(id);
       if (!p) continue;
-      players.push({ id: p.id, name: p.name, heroId: p.heroId, x: p.spawnX });
+      // Current position, not the original spawn: a reconnecting or rejoining
+      // hero starts the client view where the hero is now (next to the party).
+      players.push({ id: p.id, name: p.name, heroId: p.heroId, x: Math.round(p.c.position.x * 100) / 100 });
     }
-    return {
+    const start: MissionStartV2 = {
       type: "mission.start",
       missionId: sim.missionId,
       missionName: sim.missionName,
@@ -451,6 +453,8 @@ export class RoomManager {
       // Present only when the mission restarted from a checkpoint after a wipe.
       checkpoint: sim.restoredFromCheckpoint ? sim.checkpointInfo() ?? undefined : undefined,
     };
+    if (rejoined) start.rejoined = true;
+    return start;
   }
 
   private migrateHostIfNeeded(room: Room): void {
@@ -511,7 +515,7 @@ export class RoomManager {
         this.createRoom(session);
         return;
       case "room.join":
-        this.joinRoom(session, message.code);
+        this.joinRoom(session, message.code, message.heroId);
         return;
       case "room.leave":
       case "mission.leave":
@@ -602,7 +606,7 @@ export class RoomManager {
     this.broadcastRoomState(room);
   }
 
-  private joinRoom(session: Session, code: string): void {
+  private joinRoom(session: Session, code: string, heroIdPreference?: string): void {
     if (session.roomCode) {
       if (session.roomCode === code) {
         const same = this.rooms.get(code);
@@ -617,8 +621,13 @@ export class RoomManager {
       this.sendError(session.playerId, "room_not_found", `No party exists with room code ${code}. Check the code and try again.`);
       return;
     }
+    if (room.state === "active") {
+      // Mid-mission rejoin: join the running mission as a drop-in hero.
+      this.joinActiveRoom(session, room, heroIdPreference);
+      return;
+    }
     if (room.state !== "lobby") {
-      this.sendError(session.playerId, "mission_running", "This party has already started its mission.");
+      this.sendError(session.playerId, "mission_running", "This party has already finished its mission.");
       return;
     }
     if (room.players.length + room.cpus.length >= room.maxPlayers) {
@@ -626,13 +635,76 @@ export class RoomManager {
       return;
     }
     const taken = this.takenHeroes(room);
-    const heroId = room.allowDuplicateHeroes ? this.heroIds()[0] ?? "archer" : this.defaultHeroId(taken);
+    // A rejoining player keeps the hero they had when it is free; anyone else
+    // gets the next free hero.
+    const preferred = heroIdPreference && this.freeHeroChoice(room, taken, heroIdPreference);
+    const heroId = preferred || (room.allowDuplicateHeroes ? this.heroIds()[0] ?? "archer" : this.defaultHeroId(taken));
     session.heroId = heroId;
     session.ready = false;
     room.players.push(session.playerId);
     session.roomCode = room.code;
     this.logger?.info("Player joined room", { roomCode: room.code, playerId: session.playerId, name: session.name });
     this.broadcastRoomState(room);
+  }
+
+  /** The requested hero when it exists and is free in this room, else "". */
+  private freeHeroChoice(room: Room, taken: Set<string>, heroId: string): string {
+    if (!this.heroIds().includes(heroId)) return "";
+    if (!room.allowDuplicateHeroes && taken.has(heroId)) return "";
+    return heroId;
+  }
+
+  /**
+   * Mid-mission rejoin (2026-12-24): a player whose session ended (page reload
+   * or connection loss longer than the grace window) joins a running mission
+   * again with the room code. The hero appears next to the party at its current
+   * position. When every seat is held by CPU companions, the last CPU gives up
+   * its seat to the human player.
+   */
+  private joinActiveRoom(session: Session, room: Room, heroIdPreference?: string): void {
+    const sim = room.sim;
+    if (!sim || sim.state !== "active") {
+      this.sendError(session.playerId, "mission_running", "This party has already finished its mission.");
+      return;
+    }
+    if (room.players.length + room.cpus.length >= room.maxPlayers && room.cpus.length > 0) {
+      const cpu = room.cpus.pop();
+      if (cpu) {
+        room.companions.delete(cpu.id);
+        sim.removePlayer(cpu.id);
+        this.logger?.info("CPU companion removed for a rejoining player", { roomCode: room.code, cpuId: cpu.id });
+      }
+    }
+    if (room.players.length + room.cpus.length >= room.maxPlayers) {
+      this.sendError(session.playerId, "room_full", `Party ${room.code} is full (${room.maxPlayers} players maximum).`);
+      return;
+    }
+    const taken = this.takenHeroes(room);
+    const preferred = heroIdPreference ? this.freeHeroChoice(room, taken, heroIdPreference) : "";
+    const heroId = preferred || (room.allowDuplicateHeroes ? this.heroIds()[0] ?? "archer" : this.defaultHeroId(taken));
+    let potions: number | undefined;
+    if (session.profileKey) {
+      const stored = this.profiles.potionsFor(session.profileKey);
+      if (stored !== null) potions = stored;
+    }
+    const added = sim.addPlayer({ id: session.playerId, name: session.name, heroId, potions });
+    if (!added) {
+      this.sendError(session.playerId, "mission_running", "This party has already finished its mission.");
+      return;
+    }
+    session.heroId = heroId;
+    session.ready = true;
+    room.players.push(session.playerId);
+    session.roomCode = room.code;
+    this.logger?.info("Player joined running mission", {
+      roomCode: room.code,
+      playerId: session.playerId,
+      name: session.name,
+      heroId,
+      x: Math.round(added.c.position.x),
+    });
+    this.broadcastRoomState(room);
+    this.send(session, this.missionStartMessage(room, true));
   }
 
   private leaveRoom(session: Session): void {

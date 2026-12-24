@@ -480,6 +480,21 @@ Not a numbered phase: the first camp of the full co-op Mission 1 no longer sends
 
 ---
 
+## Mid-Mission Rejoin: Reload, Connection Loss and Drop-In (2026-12-24)
+
+Not a numbered phase: a player who reloads the page or loses the connection during an online mission rejoins the running mission beside the party. Full notes: README, "Mid-Mission Rejoin: Reload, Connection Loss and Drop-In (2026-12-24)"; [Phase 10 Report §12.14](PHASE_10_REPORT.md); [Network Protocol §8.0.6](NETWORK_PROTOCOL.md).
+
+- **Inside the grace window:** a resumed session gets the same player id and hero and `mission.start.rejoined: true`; `MissionSim.moveHeroToParty()` moves the hero next to the nearest connected teammate when it is more than 140 px away (`partyJoinPosition()`: 34 / 68 / 102 px to the side, on the floor, no overlap).
+- **Session gone:** the client re-joins with `room.join(code, heroId)`; `room.join` is accepted on `state === "active"` and adds a new hero beside the party (`MissionSim.addPlayer()`). `room.join.heroId` keeps the hero when it is free; otherwise the next free hero is used. When all four seats are full, the last CPU companion gives its seat to the human; four humans get `room_full`; result screens still answer `mission_running`.
+- **Client:** `rb_room_v2` in `sessionStorage` (`code`, `heroId`), reconnect window 55 s, fallback `room.join` on `resumed: false`, notices for a failed rejoin / expired session / lost connection, cutscene skipped on rejoin, ghost hero views removed, `player_joined` / `player_rejoined` toasts.
+- **Tests/tooling:** `tests/multiplayer.test.mjs` (mid-mission reload resume; drop-in after grace with the same hero and working input; CPU eviction and `room_full`), `tests/protocol-v2.test.mjs` (`room.join.heroId`, `mission.start.rejoined`), `tools/live_coop_check.mjs` (reload and connection-loss checks before the camp walk; `--no-rejoin` skips them).
+- **Checks:** server `npm test` 155 tests: 154 pass, 1 skipped, 0 fail; `tools/test_phase9.gd` 572 / 0; export `index.pck` 18,967,988 bytes, SHA-256 `91bffe57…`.
+- **Live (Fly.io, new build, two players, room `AVEZ43`):** `tools/live_coop_check.mjs` RESULT OK. Reload: guest back as `p_47e4dd75` (Templar) at gap 34 px from the host who walked 183 px; 14 snapshots/0.6 s; `rejoined: true`. Connection loss (socket drop + guest tab paused 4.6 s): the host saw the guest disconnected and walked 208 px; guest back at gap 34 px; 13 snapshots/0.6 s; `rejoined: true`; moved 61 px on the first input. Fly server log for `AVEZ43`: `Player disconnected` (grace 45 s) → `Player resumed session` twice for the guest. Camp after the rejoin: wave 1 = 3, wave 2 = 0.
+- **Hosted copies:** Fly.io now serves `91bffe57…`; Freebuff and GitHub Pages still serve the tutorial build (`e2dca13b…`).
+- **Limits:** the connection loss is a socket drop through the app's test hook with the guest tab paused (not a real network cut); drop-in by a new player is covered by server and protocol tests, not by the browser run; no human play-test, real GPU, Firefox or Safari.
+
+---
+
 ## Hosted Copies Updated — First-Camp Frame Rate Build (2026-12-24)
 
 Not a numbered phase and no code change: the Fly.io link serves the co-op first-camp frame rate build (`index.pck` 18,964,340 bytes, SHA-256 `eeacaadc53003b004ad40ec6cd99141906937dcf5285d38d50e22bfd48233ac4`, same as the local export); Freebuff and GitHub Pages still serve the tutorial build (`e2dca13b…`, 18,948,248 bytes).

@@ -2,9 +2,15 @@
 //
 // Opens the hosted link as two real browser players (host: Archer, guest:
 // Templar), creates a party, joins it through the invite link, starts Mission 1
-// (skips the intro cutscene), walks both heroes to the first camp and prints
-// the frame rate and draw calls for both players. Exits with 1 when a player
-// does not reach the first camp with enemies.
+// (skips the intro cutscene), checks the mid-mission rejoin:
+//   1. RELOAD: the guest reloads the page while the host walks on. The guest
+//      must come back to the same hero in the running mission, beside the host.
+//   2. CONNECTION LOSS: the guest's socket is dropped (the app's test hook
+//      netDrop) and the guest tab is paused through the DevTools protocol for a
+//      few seconds while the host walks on. It must reconnect to the running
+//      mission, again beside the host.
+// Then both heroes walk to the first camp, and the script prints the frame
+// rate and draw calls for both players. Exits with 1 when a check fails.
 //
 // Usage (once: install Playwright with Chromium, for example in a temp folder):
 //   npm i playwright && npx playwright install chromium
@@ -17,8 +23,9 @@
 //   --headed           show the browser windows (default headless)
 //   --keep             leave the browser open at the end (for a look)
 //   --json=<file>      write the full summary JSON to this file
+//   --no-rejoin        skip the reload and connection-loss rejoin checks
 //
-// What it reads from each page: window.__realmbreakers = { screen, data, perf }.
+// What it reads from each page: window.__realmbreakers = { screen, data, perf, net }.
 // perf = { fps, drawCalls, primitives, processMs, physicsMs, publishMs }.
 //
 // Note on one machine: two WebGL pages are slower than one page, and a page in
@@ -38,8 +45,11 @@ const SAMPLE_SECONDS = Number(args.seconds ?? 5);
 const HEADED = args.headed === "true";
 const KEEP = args.keep === "true";
 const JSON_OUT = args.json ? String(args.json) : "";
+const REJOIN = args["no-rejoin"] !== "true";
 const VIEW = { width: 936, height: 659 };
 const CAMP = { hostX: 1245, guestX: 1305 };
+// The first wave (forest_trail_1) arms at x = 780; the rejoin checks stay left of it.
+const QUIET = { hostX: 190, guestX: 230, reloadHostX: 400, dropHostX: 640 };
 const LOGICAL = { w: 640, h: 360 };
 
 let chromium;
@@ -61,6 +71,25 @@ function state(page) {
     perf: window.__realmbreakers.perf ?? null,
     net: window.__realmbreakers.net ?? null,
   })) : null));
+}
+
+/** Player id, hero and x of the page's local hero, and the connected state of the other player. */
+function meOf(s) {
+  const id = String(s?.data?.localId || s?.net?.playerId || "");
+  const list = s?.data?.players || [];
+  const mine = list.find((p) => p.id === id) || null;
+  const other = list.find((p) => p.id !== id) || null;
+  return {
+    id,
+    heroId: String(mine?.heroId || ""),
+    x: Number(s?.data?.local?.x ?? 0),
+    connected: mine ? mine.connected !== false : false,
+    otherId: String(other?.id || ""),
+    otherHeroId: String(other?.heroId || ""),
+    otherConnected: other ? other.connected !== false : false,
+    otherX: other ? Number(other.x ?? 0) : null,
+    players: list.length,
+  };
 }
 
 async function clickLogical(page, lx, ly) {
@@ -181,6 +210,236 @@ function fmtPerf(label, who, s) {
   return { fps, drawCalls: dc, primitives: prim, processMs: proc, publishMs: pub, rafPerSec: s.rafPerSec, visibility: s.vis };
 }
 
+/** Holds D on a page until its local hero reaches targetX (Space hops when stuck). */
+async function walkRight(page, who, targetX, timeoutMs = 12000) {
+  await page.keyboard.down("KeyD");
+  const t0 = Date.now();
+  let lastX = -1e9;
+  let lastT = Date.now();
+  let reached = false;
+  try {
+    while (Date.now() - t0 < timeoutMs) {
+      const s = await state(page);
+      if (!s || !s.data || s.screen !== "mp_mission") {
+        await sleep(80);
+        continue;
+      }
+      const x = Number(s.data.local.x);
+      if (x >= targetX) {
+        reached = true;
+        break;
+      }
+      const now = Date.now();
+      if (Math.abs(x - lastX) > 2) {
+        lastX = x;
+        lastT = now;
+      } else if (now - lastT > 900) {
+        await page.keyboard.press("Space");
+        lastT = now;
+        await sleep(250);
+      }
+      await sleep(40);
+    }
+  } finally {
+    await page.keyboard.up("KeyD").catch(() => {});
+  }
+  await sleep(120);
+  const s = await state(page);
+  const x = Number(s?.data?.local?.x ?? 0);
+  if (!reached) log(`note: ${who} walk to ${targetX} timed out at x ${Math.round(x)}`);
+  return x;
+}
+
+/** Waits until a page is back in the running online mission. */
+async function waitForMission(page, who, ms = 30000) {
+  return waitFor(page, (s) => s.screen === "mp_mission" && s.active && s.data?.mission?.state === "active" && s.net?.status === "connected", ms, "the running mission", who);
+}
+
+/** Number of new snapshots the page received in ms. */
+async function snapshotsIn(page, ms = 600) {
+  const a = await state(page);
+  await sleep(ms);
+  const b = await state(page);
+  return Number(b?.data?.snapshots ?? 0) - Number(a?.data?.snapshots ?? 0);
+}
+
+/**
+ * Mid-mission rejoin checks on the Fly link:
+ *   reload    - the guest reloads the page while the host walks on.
+ *   reconnect - the guest loses its connection while the host walks on.
+ * Both must bring the guest back beside the host in the same running mission.
+ */
+async function checkRejoins(host, guest, cdp, summary) {
+  // Walk both to a quiet part of the trail (before the first wave trigger at x 780).
+  await host.bringToFront();
+  await Promise.all([walkRight(host, "host", QUIET.hostX, 6000), walkRight(guest, "guest", QUIET.guestX, 6000)]);
+  await sleep(900);
+  const quietH = meOf(await state(host));
+  const quietG = meOf(await state(guest));
+  log(`quiet trail spot: host x ${Math.round(quietH.x)}, guest x ${Math.round(quietG.x)}`);
+
+  // ---- 1. Page reload mid-mission -------------------------------------------------
+  {
+    const reloadErr = guard(guest.reload({ waitUntil: "load", timeout: 90000 }));
+    await sleep(700);
+    // The party walks on while the guest's page reloads.
+    const hostAtReturn = await walkRight(host, "host", QUIET.reloadHostX, 9000);
+    const err = await reloadErr;
+    if (err) throw new Error(`guest reload failed: ${err}`);
+    const screenAfterEnter = await enterGame(guest, "guest(reload)");
+    const gs = await waitForMission(guest, "guest(reload)", 40000);
+    await sleep(1600);
+    const h = await state(host);
+    const g = await state(guest);
+    const hm = meOf(h);
+    const gm = meOf(g);
+    const snaps = await snapshotsIn(guest, 600);
+    const rec = {
+      method: "page reload (F5) on the guest tab",
+      screenAfterEnter,
+      guestPlayerBefore: quietG.id,
+      guestPlayerAfter: gm.id,
+      samePlayer: gm.id === quietG.id,
+      heroBefore: quietG.heroId,
+      heroAfter: gm.heroId,
+      sameHero: gm.heroId === quietG.heroId,
+      hostXBefore: Math.round(quietH.x),
+      hostXAtReturn: Math.round(hm.x),
+      guestXAtReturn: Math.round(gm.x),
+      gapAtReturn: Math.round(Math.abs(gm.x - hm.x)),
+      hostMovedDuringReload: Math.round(hm.x - quietH.x),
+      guestSnapshotsIn600ms: snaps,
+      rejoinedFlag: Boolean(g.net?.startPayload?.rejoined),
+      guestMissionState: gs?.data?.mission?.state ?? "",
+      hostSeesGuestConnected: hm.otherConnected === true && hm.otherId === gm.id,
+      hostSeesTwoPlayers: hm.players === 2,
+    };
+    summary.reload = rec;
+    log(`reload: guest back in mission ${gm.id} (${gm.heroId}) at x ${rec.guestXAtReturn}, host x ${rec.hostXAtReturn}, gap ${rec.gapAtReturn} px; host moved ${rec.hostMovedDuringReload} px during the reload; ${snaps} snapshots/0.6 s; rejoined flag ${rec.rejoinedFlag}`);
+    if (!rec.samePlayer) throw new Error(`reload: guest came back as a new player (${rec.guestPlayerBefore} -> ${rec.guestPlayerAfter})`);
+    if (!rec.sameHero) throw new Error(`reload: guest hero changed (${rec.heroBefore} -> ${rec.heroAfter})`);
+    if (rec.hostMovedDuringReload < 150) throw new Error(`reload: host did not move on during the reload (${rec.hostMovedDuringReload} px)`);
+    if (!rec.guestMissionState || rec.guestMissionState !== "active") throw new Error(`reload: guest is not in an active mission (${rec.guestMissionState})`);
+    if (!rec.hostSeesGuestConnected || !rec.hostSeesTwoPlayers) throw new Error("reload: host does not see the guest connected");
+    if (rec.guestSnapshotsIn600ms < 3) throw new Error(`reload: guest gets no snapshots (${rec.guestSnapshotsIn600ms}/0.6 s)`);
+    if (rec.gapAtReturn > 120) throw new Error(`reload: guest did not rejoin at the party's position (gap ${rec.gapAtReturn} px)`);
+    if (!rec.rejoinedFlag) throw new Error("reload: mission.start was not marked as a rejoin");
+  }
+
+  // ---- 2. Connection loss mid-mission ---------------------------------------------
+  {
+    const beforeH = meOf(await state(host));
+    const beforeG = meOf(await state(guest));
+    // The guest loses its connection mid-mission: the app's test hook drops the
+    // guest's WebSocket (a real close, so the server starts the 45 s grace
+    // window). The guest tab is then paused through the DevTools protocol, so it
+    // stays offline (no reconnect attempts) while the host walks on. Resuming
+    // the tab lets the client reconnect and resume the running mission.
+    const method = "socket drop (netDrop test hook), guest tab paused through CDP";
+    const tOff = Date.now();
+    await guest.evaluate(() => {
+      (window.__realmbreakersTestQueue = window.__realmbreakersTestQueue || []).push({ op: "netDrop" });
+    });
+    let dropped = false;
+    while (Date.now() - tOff < 3000) {
+      const gs = await state(guest);
+      if (gs?.net && gs.net.status !== "connected") {
+        dropped = true;
+        break;
+      }
+      await sleep(15);
+    }
+    if (!dropped) throw new Error("reconnect: the guest did not notice the socket drop");
+    await cdp.send("Debugger.pause");
+    let resumed = false;
+    let sawDisconnect = false;
+    let hostDuringOfflineX = beforeH.x;
+    let wasOfflineMs = 0;
+    try {
+      while (Date.now() - tOff < 6000) {
+        const hm = meOf(await state(host));
+        if (hm.otherId === beforeG.id && hm.otherConnected === false) {
+          sawDisconnect = true;
+          break;
+        }
+        await sleep(150);
+      }
+      if (sawDisconnect) hostDuringOfflineX = await walkRight(host, "host", QUIET.dropHostX, 8000);
+      await sleep(900);
+      wasOfflineMs = Date.now() - tOff;
+      await cdp.send("Debugger.resume");
+      resumed = true;
+    } finally {
+      if (!resumed) await cdp.send("Debugger.resume").catch(() => {});
+    }
+    // Wait for the guest to come back and the host to see it connected again.
+    const tBack = Date.now();
+    let back = false;
+    while (Date.now() - tBack < 25000) {
+      const gs = await state(guest);
+      const hm = meOf(await state(host));
+      if (gs && gs.screen === "mp_mission" && gs.active && gs.net?.status === "connected" && hm.otherConnected === true && hm.otherId === beforeG.id) {
+        back = true;
+        break;
+      }
+      await sleep(250);
+    }
+    await sleep(1400);
+    const h = await state(host);
+    const g = await state(guest);
+    const hm = meOf(h);
+    const gm = meOf(g);
+    const snaps = await snapshotsIn(guest, 600);
+    // The rejoined guest can move at once (short step left, away from the wave trigger).
+    await guest.bringToFront();
+    await guest.keyboard.down("KeyA");
+    await sleep(260);
+    await guest.keyboard.up("KeyA");
+    await sleep(300);
+    const gmMoved = meOf(await state(guest));
+    const rec = {
+      method,
+      sawDisconnect,
+      offlineSeconds: Math.round(wasOfflineMs / 100) / 10,
+      guestPlayerBefore: beforeG.id,
+      guestPlayerAfter: gm.id,
+      samePlayer: gm.id === beforeG.id,
+      heroBefore: beforeG.heroId,
+      heroAfter: gm.heroId,
+      sameHero: gm.heroId === beforeG.heroId,
+      guestXBeforeOffline: Math.round(beforeG.x),
+      hostXBeforeOffline: Math.round(beforeH.x),
+      hostXAtReturn: Math.round(hm.x),
+      guestXAtReturn: Math.round(gm.x),
+      gapAtReturn: Math.round(Math.abs(gm.x - hm.x)),
+      hostMovedDuringOffline: Math.round(hostDuringOfflineX - beforeH.x),
+      guestStepLeftPx: Math.round(gmMoved.x - gm.x),
+      guestSnapshotsIn600ms: snaps,
+      guestReconnects: Number(g.net?.reconnects ?? 0),
+      rejoinedFlag: Boolean(g.net?.startPayload?.rejoined),
+      hostSeesGuestConnected: hm.otherConnected === true && hm.otherId === gm.id,
+      hostSeesTwoPlayers: hm.players === 2,
+    };
+    summary.reconnect = rec;
+    log(`reconnect (${method}): guest back in mission ${gm.id} (${gm.heroId}) at x ${rec.guestXAtReturn}, host x ${rec.hostXAtReturn}, gap ${rec.gapAtReturn} px; host moved ${rec.hostMovedDuringOffline} px while the guest was offline ${rec.offlineSeconds} s; ${snaps} snapshots/0.6 s; step ${rec.guestStepLeftPx} px; retries ${rec.guestReconnects}`);
+    if (!rec.sawDisconnect) throw new Error("reconnect: the host never saw the guest disconnect");
+    if (!back) throw new Error("reconnect: the guest did not come back to the mission");
+    if (!rec.samePlayer) throw new Error(`reconnect: guest came back with a new player id (${rec.guestPlayerBefore} -> ${rec.guestPlayerAfter})`);
+    if (!rec.sameHero) throw new Error(`reconnect: guest hero changed (${rec.heroBefore} -> ${rec.heroAfter})`);
+    if (rec.hostMovedDuringOffline < 140) throw new Error(`reconnect: host did not move on while the guest was offline (${rec.hostMovedDuringOffline} px)`);
+    if (!rec.hostSeesGuestConnected || !rec.hostSeesTwoPlayers) throw new Error("reconnect: host does not see the guest connected");
+    if (rec.guestSnapshotsIn600ms < 3) throw new Error(`reconnect: guest gets no snapshots (${rec.guestSnapshotsIn600ms}/0.6 s)`);
+    if (rec.gapAtReturn > 120) throw new Error(`reconnect: guest did not rejoin at the party's position (gap ${rec.gapAtReturn} px)`);
+    if (!rec.rejoinedFlag) throw new Error("reconnect: mission.start was not marked as a rejoin");
+    if (rec.guestStepLeftPx > -15) throw new Error(`reconnect: rejoined guest did not move with input (${rec.guestStepLeftPx} px)`);
+  }
+}
+
+/** Turns a promise rejection into a value so the main flow can keep working. */
+function guard(promise) {
+  return promise.then(() => "", (e) => String(e?.message ?? e));
+}
+
 async function main() {
   const summary = { url: URL_BASE, at: new Date().toISOString(), notes: [] };
   const browser = await chromium.launch({ headless: !HEADED });
@@ -188,6 +447,10 @@ async function main() {
   const guestCtx = await browser.newContext({ viewport: VIEW });
   const host = await hostCtx.newPage();
   const guest = await guestCtx.newPage();
+  // DevTools session for the guest tab: it pauses the tab during the
+  // connection-loss check (see checkRejoins).
+  const guestCdp = await guestCtx.newCDPSession(guest);
+  await guestCdp.send("Debugger.enable");
   let failed = false;
   try {
     // ---- Host: main menu -> MULTIPLAYER -> CREATE PARTY ----
@@ -209,8 +472,8 @@ async function main() {
     const sep = URL_BASE.includes("?") ? "&" : "?";
     await guest.goto(`${URL_BASE}${sep}room=${room}`, { waitUntil: "load", timeout: 90000 });
     const guestScreen = await enterGame(guest, "guest");
-    if (guestScreen !== "lobby") throw new Error(`guest: expected the lobby after the invite link, got "${guestScreen}"`);
-    const gl = await waitFor(guest, (s) => s.screen === "lobby" && (s.data?.players || []).length >= 2, 15000, "the party of two", "guest");
+    if (guestScreen !== "lobby" && guestScreen !== "multiplayer") throw new Error(`guest: expected the lobby or the join flow after the invite link, got "${guestScreen}"`);
+    const gl = await waitFor(guest, (s) => s.screen === "lobby" && (s.data?.players || []).length >= 2, 20000, "the party of two", "guest");
     summary.guestPlayer = gl.data?.you ?? null;
     log(`guest ${gl.data?.you?.playerId} (${gl.data?.you?.heroId})  hero tip: "${gl.data?.heroTip ?? ""}"`);
 
@@ -248,41 +511,19 @@ async function main() {
     };
     if (spawn.some((s) => s.rafPerSec < 5)) summary.notes.push("a page rendered almost no frames during the spawn sample (background tab?)");
 
+    // ---- Mid-mission rejoin: page reload and connection loss ----
+    if (REJOIN) await checkRejoins(host, guest, guestCdp, summary);
+
     // ---- Walk both heroes right to the first camp (D, Space hops when stuck) ----
-    await host.keyboard.down("KeyD");
-    await guest.keyboard.down("KeyD");
-    const walkT0 = Date.now();
-    const last = { host: { x: 0, t: Date.now() }, guest: { x: 0, t: Date.now() } };
-    const done = { host: false, guest: false };
-    while (Date.now() - walkT0 < 16000) {
-      const hs = await state(host);
-      const gs = await state(guest);
-      const hx = hs.data.local.x;
-      const gx = gs.data.local.x;
-      const now = Date.now();
-      if (!done.host && hx >= CAMP.hostX) { await host.keyboard.up("KeyD"); done.host = true; }
-      if (!done.guest && gx >= CAMP.guestX) { await guest.keyboard.up("KeyD"); done.guest = true; }
-      if (done.host && done.guest) break;
-      if (!done.host) {
-        if (Math.abs(hx - last.host.x) > 2) { last.host.x = hx; last.host.t = now; }
-        else if (now - last.host.t > 900) { await host.keyboard.press("Space"); last.host.t = now; await sleep(250); }
-      }
-      if (!done.guest) {
-        if (Math.abs(gx - last.guest.x) > 2) { last.guest.x = gx; last.guest.t = now; }
-        else if (now - last.guest.t > 900) { await guest.keyboard.press("Space"); last.guest.t = now; await sleep(250); }
-      }
-      await sleep(40);
-    }
-    await host.keyboard.up("KeyD").catch(() => {});
-    await guest.keyboard.up("KeyD").catch(() => {});
+    await host.bringToFront();
+    await Promise.all([walkRight(host, "host", CAMP.hostX, 16000), walkRight(guest, "guest", CAMP.guestX, 16000)]);
     const at = await state(host);
     const atG = await state(guest);
     summary.campPositions = {
-      seconds: Math.round((Date.now() - walkT0) / 100) / 10,
       hostX: Math.round(at.data.local.x),
       guestX: Math.round(atG.data.local.x),
     };
-    log(`walked to the camp in ${summary.campPositions.seconds} s: host x ${summary.campPositions.hostX}, guest x ${summary.campPositions.guestX}`);
+    log(`walked to the camp: host x ${summary.campPositions.hostX}, guest x ${summary.campPositions.guestX}`);
 
     // ---- Camp sample (wave 1 spawned; wait 3 s so it is on the field) ----
     await host.bringToFront();

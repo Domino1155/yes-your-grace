@@ -958,3 +958,154 @@ test("resume takeover: a late close of the old connection does not disconnect th
   env.advance(200);
   assert.equal(session.connected, false, "the owner connection close disconnects the player");
 });
+
+test("mid-mission reload resume: the returning hero rejoins at the party's position", () => {
+  const env = setup();
+  const { host, guests, all, code } = startParty(env, ["Ann", "Bob"]);
+  const bob = guests[0];
+  const room = env.rm.rooms.get(code);
+  readyAll(all);
+  host.send({ type: "lobby.start" });
+  env.advance(200);
+  // Ann walks right for 2 s, then stops; Bob stays at the spawn.
+  host.send(input({ seq: 1, move: 1, aimX: 900, aimY: 300 }));
+  env.advance(2000);
+  host.send(input({ seq: 2, move: 0, aimX: 900, aimY: 300 }));
+  env.advance(100);
+  host.clear();
+
+  // Bob reloads the page: his socket closes, then resumes inside the 45 s grace.
+  bob.close();
+  env.advance(3000);
+  const awaySnap = host.last("snapshot");
+  assert.equal(awaySnap.players.find((p) => p.id === bob.playerId).connected, false);
+  bob.clear();
+  const resumed = env.connect("Bob", bob.resumeToken);
+  assert.equal(resumed.helloResult.resumed, true);
+  assert.equal(resumed.playerId, bob.playerId, "inside the grace window the same hero comes back");
+  bob.inbox = resumed.inbox;
+  const start = resumed.last("mission.start");
+  assert.ok(start, "the resumed player gets mission.start for the running mission");
+  assert.equal(parseServerMessageV2(start).ok, true);
+  assert.equal(start.rejoined, true, "mission.start is marked as a rejoin");
+  assert.equal(room.missionsStarted, 1, "the mission is not restarted");
+  env.advance(200);
+  const snap = resumed.of("snapshot").pop();
+  assert.ok(snap, "snapshots resume for the resumed player");
+  assert.equal(snap.you.playerId, bob.playerId);
+  const ann = snap.players.find((p) => p.id === host.playerId);
+  const bobSnap = snap.players.find((p) => p.id === bob.playerId);
+  assert.ok(ann.x > 500, `Ann walked away (x=${ann.x})`);
+  assert.equal(bobSnap.connected, true);
+  assert.ok(Math.abs(bobSnap.x - ann.x) <= 120, `Bob rejoins next to Ann (Bob x=${bobSnap.x}, Ann x=${ann.x})`);
+  assert.ok(Math.abs(bobSnap.x - ann.x) >= 15, "the returning hero stands beside the teammate, not on the same spot");
+  const startBob = start.players.find((p) => p.id === bob.playerId);
+  assert.ok(Math.abs(startBob.x - ann.x) <= 120, `mission.start carries the rejoin position (x=${startBob.x}, Ann x=${ann.x})`);
+  const resumedEvents = resumed.of("snapshot").flatMap((s) => s.events);
+  assert.ok(resumedEvents.some((e) => e.type === "player_rejoined" && e.playerId === bob.playerId), "the party is told about the rejoin");
+  const hostEvents = host.of("snapshot").flatMap((s) => s.events);
+  assert.ok(hostEvents.some((e) => e.type === "player_rejoined" && e.playerId === bob.playerId), "Ann sees the rejoin event too");
+  assert.ok(host.of("snapshot").pop().players.find((p) => p.id === bob.playerId).connected, "Ann sees Bob connected again");
+});
+
+test("mid-mission drop-in: a player whose grace ended rejoins the running mission at the party", () => {
+  const env = setup();
+  const { host, guests, all, code } = startParty(env, ["Ann", "Bob"]);
+  const bob = guests[0];
+  const room = env.rm.rooms.get(code);
+  readyAll(all);
+  host.send({ type: "lobby.start" });
+  env.advance(200);
+  host.send(input({ seq: 1, move: 1, aimX: 900, aimY: 300 }));
+  env.advance(1600);
+  host.send(input({ seq: 2, move: 0, aimX: 900, aimY: 300 }));
+  env.advance(100);
+
+  // Bob stays away longer than the 45 s mission grace: the server removes his hero and session.
+  bob.close();
+  env.advance(46_000);
+  assert.equal(room.players.length, 1, "the old hero was removed after the grace");
+  assert.equal(env.rm.sessions.has(bob.playerId), false);
+  assert.equal(room.missionsStarted, 1);
+
+  // Bob comes back with a new connection and joins the running room by code (drop-in),
+  // asking for the hero he had before.
+  const seed = room.seed;
+  host.clear();
+  const back = env.connect("Bob");
+  back.clear();
+  back.send({ type: "room.join", code, heroId: "templar" });
+  const state = back.last("room.state");
+  assert.ok(state, "the rejoining player gets room.state");
+  assert.equal(state.room.state, "active");
+  assert.equal(state.room.players.length, 2);
+  assert.equal(state.room.players.find((p) => p.id === back.playerId).heroId, "templar", "the rejoining player keeps the hero they had");
+  const start = back.last("mission.start");
+  assert.ok(start, "the rejoining player gets mission.start for the running mission");
+  assert.equal(parseServerMessageV2(start).ok, true);
+  assert.equal(start.rejoined, true);
+  assert.equal(start.seed, seed, "the same running mission");
+  assert.equal(room.missionsStarted, 1, "drop-in does not restart the mission");
+  env.advance(250);
+  const snap = back.of("snapshot").pop();
+  assert.ok(snap, "snapshots reach the rejoined player");
+  const ann = snap.players.find((p) => p.id === host.playerId);
+  const backSnap = snap.players.find((p) => p.id === back.playerId);
+  assert.equal(backSnap.heroId, "templar");
+  assert.equal(backSnap.connected, true);
+  assert.ok(ann.x > 400, `Ann walked away (x=${ann.x})`);
+  assert.ok(Math.abs(backSnap.x - ann.x) <= 120, `Bob drops in next to Ann (Bob x=${backSnap.x}, Ann x=${ann.x})`);
+  const startBack = start.players.find((p) => p.id === back.playerId);
+  assert.ok(Math.abs(startBack.x - ann.x) <= 120, `mission.start carries the drop-in position (x=${startBack.x})`);
+  const hostSnap = host.of("snapshot").pop();
+  assert.deepEqual(hostSnap.players.map((p) => p.id).sort(), [host.playerId, back.playerId].sort(), "Ann sees the rejoined hero");
+  assert.ok(host.of("snapshot").flatMap((s) => s.events).some((e) => e.type === "player_joined" && e.playerId === back.playerId), "the party is told about the drop-in");
+  // The rejoined hero is playable at once.
+  back.send(input({ seq: 1, move: -1, aimX: 0, aimY: 300 }));
+  env.advance(250);
+  const moved = back.of("snapshot").pop().players.find((p) => p.id === back.playerId);
+  assert.ok(moved.x < backSnap.x - 20, `the rejoined hero moves with input (${backSnap.x} -> ${moved.x})`);
+});
+
+test("mid-mission drop-in: a CPU companion gives its seat to a returning human; a full party is refused", () => {
+  const env = setup();
+  const host = env.connect("Ann");
+  host.send({ type: "room.create" });
+  const code = host.last("room.state").room.code;
+  for (let i = 0; i < 3; i += 1) host.send({ type: "lobby.addCpu" });
+  host.send({ type: "lobby.ready", ready: true });
+  host.send({ type: "lobby.start" });
+  env.advance(200);
+  const room = env.rm.rooms.get(code);
+  assert.equal(room.cpus.length, 3);
+  assert.equal(room.state, "active");
+
+  // First human joins the full (1 human + 3 CPU) running mission: the last CPU gives up its seat.
+  const a = env.connect("Abe");
+  a.clear();
+  a.send({ type: "room.join", code, heroId: "archer" });
+  const aStart = a.last("mission.start");
+  assert.ok(aStart, "drop-in works when CPU companions fill the seats");
+  assert.equal(aStart.rejoined, true);
+  assert.equal(room.cpus.length, 2, "one CPU companion gave up its seat");
+  assert.equal(room.cpus.some((c) => c.id === "cpu_3"), false);
+  assert.equal(room.players.includes(a.playerId), true);
+  assert.equal(room.sim.players.has("cpu_3"), false, "the removed CPU left the mission");
+  assert.equal(room.sim.players.has(a.playerId), true);
+  assert.equal(aStart.players.find((p) => p.id === a.playerId).heroId, "templar", "a taken hero request falls back to the next free hero");
+
+  // Two more humans join (each evicts one CPU); the last human fills the party.
+  const b = env.connect("Bea");
+  b.send({ type: "room.join", code });
+  const c = env.connect("Cam");
+  c.send({ type: "room.join", code });
+  assert.equal(room.cpus.length, 0);
+  assert.equal(room.players.length, 4);
+
+  // A fifth human cannot drop into a full party of humans.
+  const d = env.connect("Dee");
+  d.clear();
+  d.send({ type: "room.join", code });
+  assert.equal(d.last("error").code, "room_full");
+  assert.equal(room.players.includes(d.playerId), false);
+});

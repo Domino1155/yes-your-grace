@@ -72,6 +72,13 @@ test("room messages normalize the room code and validate hero ids and ready flag
   const join = parseClientMessageV2({ type: "room.join", code: " ab2cde " });
   assert.equal(join.ok, true);
   if (join.ok) assert.deepEqual(join.value, { type: "room.join", code: "AB2CDE" });
+  // Mid-mission rejoin: an optional hero id travels with room.join and is validated.
+  const rejoin = parseClientMessageV2({ type: "room.join", code: "AB2CDE", heroId: "templar" });
+  assert.equal(rejoin.ok, true);
+  if (rejoin.ok) assert.deepEqual(rejoin.value, { type: "room.join", code: "AB2CDE", heroId: "templar" });
+  for (const heroId of ["", "Templar", "hero space", 5, null]) {
+    assert.equal(parseClientMessageV2({ type: "room.join", code: "AB2CDE", heroId }).ok, false, `room.join hero ${JSON.stringify(heroId)} must be rejected`);
+  }
   for (const badCode of ["", "ABC", "ABCDEFG", "ABC0DE", "ABCODE", "ABILDE", "ABC1DE", 123, null]) {
     assert.equal(parseClientMessageV2({ type: "room.join", code: badCode }).ok, false, `code ${JSON.stringify(badCode)} must be rejected`);
   }
@@ -161,6 +168,8 @@ test("server message parser accepts every v2 message type and rejects malformed 
   assert.equal(parseServerMessageV2({ ...room, room: { ...room.room, state: "paused" } }).ok, false);
   assert.equal(parseServerMessageV2({ type: "room.closed", reason: "left", message: "bye" }).ok, true);
   assert.equal(parseServerMessageV2({ type: "mission.start", missionId: "m", encounterId: "e", width: 2600, groundY: 320, reviveHoldSeconds: 10, players: [] }).ok, true);
+  assert.equal(parseServerMessageV2({ type: "mission.start", missionId: "m", encounterId: "e", width: 2600, groundY: 320, reviveHoldSeconds: 10, players: [], rejoined: true }).ok, true);
+  assert.equal(parseServerMessageV2({ type: "mission.start", missionId: "m", encounterId: "e", width: 2600, groundY: 320, reviveHoldSeconds: 10, players: [], rejoined: "yes" }).ok, false);
   const snapshot = {
     type: "snapshot",
     tick: 1,

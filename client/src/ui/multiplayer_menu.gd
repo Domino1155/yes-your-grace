@@ -69,6 +69,11 @@ func _ready() -> void:
 
 	Net.ensure_connected(_current_name())
 	_refresh_status()
+	# A failed mid-mission rejoin or a lost connection leaves a short notice for this screen.
+	if not Net.last_notice.is_empty():
+		_status_text = Net.last_notice.to_upper()
+		_status_color = UiKit.COLOR_AMBER
+		Net.last_notice = ""
 	if _auto_join_armed and Net.status == "connected":
 		_try_auto_join()
 	if _chrome != null:
@@ -272,13 +277,18 @@ func _on_server_error(code: String, message: String) -> void:
 			_set_status(message.to_upper(), UiKit.COLOR_RED)
 
 
-func _on_room_closed(_reason: String, _message: String) -> void:
+func _on_room_closed(reason: String, message: String) -> void:
 	_auto_join_armed = false
 	_pending_action = ""
 	if not _retry_after_leave.is_empty():
 		var action := _retry_after_leave
 		_retry_after_leave = ""
 		_execute(action)
+		return
+	if reason == "rejoin_failed" or reason == "session_expired" or reason == "connection_lost":
+		# The running mission could not be rejoined: explain why instead of "you left".
+		Net.last_notice = ""
+		_set_status(message.to_upper() if message != "" else "COULD NOT REJOIN THE PARTY.", UiKit.COLOR_AMBER)
 		return
 	_set_status("YOU LEFT THE PARTY.", UiKit.COLOR_MUTED)
 
