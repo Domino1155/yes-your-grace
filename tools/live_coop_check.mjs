@@ -5,10 +5,14 @@
 // (skips the intro cutscene), checks the mid-mission rejoin:
 //   1. RELOAD: the guest reloads the page while the host walks on. The guest
 //      must come back to the same hero in the running mission, beside the host.
-//   2. CONNECTION LOSS: the guest's socket is dropped (the app's test hook
-//      netDrop) and the guest tab is paused through the DevTools protocol for a
-//      few seconds while the host walks on. It must reconnect to the running
-//      mission, again beside the host.
+//   2. CONNECTION LOSS: the guest browser's network is cut for longer than the
+//      45 s server grace window. All guest traffic goes through a local HTTP
+//      proxy owned by this script; the proxy closes every open tunnel and
+//      refuses new tunnels, so the guest's real WebSocket closes and the guest
+//      page keeps retrying its connection (no test hook, tab not paused). Once
+//      the server drops the old guest session, the proxy accepts traffic
+//      again; the next retry reaches the server and the guest drops into the
+//      running mission with the same hero, beside the host.
 // Then both heroes walk to the first camp, and the script prints the frame
 // rate and draw calls for both players. Exits with 1 when a check fails.
 //
@@ -32,6 +36,8 @@
 // a background tab stops rendering (requestAnimationFrame 0/s). The script
 // prints the measured rAF rate of each page; if a page is hidden it warns that
 // its fps is not valid.
+import http from "node:http";
+import net from "node:net";
 import { writeFileSync } from "node:fs";
 
 const args = Object.fromEntries(
@@ -51,6 +57,10 @@ const CAMP = { hostX: 1245, guestX: 1305 };
 // The first wave (forest_trail_1) arms at x = 780; the rejoin checks stay left of it.
 const QUIET = { hostX: 190, guestX: 230, reloadHostX: 400, dropHostX: 640 };
 const LOGICAL = { w: 640, h: 360 };
+// Connection-loss check. The server drops a disconnected player after the 45 s
+// reconnect grace; the client keeps retrying for 55 s after the first failure.
+const GRACE_SECONDS = 45;
+const RETRY_AFTER_GRACE_MS = 2400;
 
 let chromium;
 try {
@@ -264,12 +274,119 @@ async function snapshotsIn(page, ms = 600) {
 }
 
 /**
+ * Local HTTP proxy for the guest browser. During the connection-loss check the
+ * proxy cuts the guest's network: it destroys every open tunnel and refuses
+ * new tunnels until restored. The guest's WebSocket then closes and its
+ * reconnect attempts fail at the network level, while the host stays direct.
+ */
+function createNetProxy() {
+  const sockets = new Set();
+  const stats = { connects: 0, rejected: 0, tunnels: 0, active: 0, cut: false, targets: [] };
+  const track = (s) => {
+    sockets.add(s);
+    s.on("close", () => sockets.delete(s));
+    s.on("error", () => {});
+  };
+  const server = http.createServer((req, res) => {
+    if (stats.cut) {
+      stats.rejected += 1;
+      req.socket.destroy();
+      return;
+    }
+    let target;
+    try {
+      target = new URL(req.url);
+    } catch {
+      res.writeHead(400);
+      res.end();
+      return;
+    }
+    const headers = { ...req.headers, host: target.host };
+    delete headers["proxy-connection"];
+    const upReq = http.request(
+      {
+        host: target.hostname,
+        port: Number(target.port || 80),
+        method: req.method,
+        path: target.pathname + target.search,
+        headers,
+      },
+      (upRes) => {
+        res.writeHead(upRes.statusCode ?? 502, upRes.headers);
+        upRes.pipe(res);
+      },
+    );
+    upReq.on("socket", (s) => track(s));
+    upReq.on("error", () => {
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+    });
+    req.pipe(upReq);
+  });
+  server.on("connection", (s) => track(s));
+  server.on("connect", (req, clientSocket, head) => {
+    stats.connects += 1;
+    track(clientSocket);
+    if (stats.cut) {
+      stats.rejected += 1;
+      clientSocket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
+    const i = req.url.lastIndexOf(":");
+    const host = i > 0 ? req.url.slice(0, i) : req.url;
+    const port = i > 0 ? Number(req.url.slice(i + 1)) : 443;
+    stats.targets.push(`${host}:${port}`);
+    let counted = true;
+    const upstream = net.connect(port, host, () => {
+      clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+      if (head && head.length) upstream.write(head);
+      upstream.pipe(clientSocket);
+      clientSocket.pipe(upstream);
+    });
+    stats.tunnels += 1;
+    stats.active += 1;
+    track(upstream);
+    upstream.on("close", () => {
+      if (counted) {
+        counted = false;
+        stats.active = Math.max(0, stats.active - 1);
+      }
+    });
+    upstream.on("error", () => clientSocket.destroy());
+    clientSocket.on("close", () => upstream.destroy());
+  });
+  return {
+    stats,
+    cut() {
+      stats.cut = true;
+      for (const s of [...sockets]) s.destroy();
+    },
+    restore() {
+      stats.cut = false;
+    },
+    listen: () =>
+      new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+      }),
+    close: () =>
+      new Promise((resolve) => {
+        for (const s of [...sockets]) s.destroy();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+/**
  * Mid-mission rejoin checks on the Fly link:
  *   reload    - the guest reloads the page while the host walks on.
- *   reconnect - the guest loses its connection while the host walks on.
- * Both must bring the guest back beside the host in the same running mission.
+ *   reconnect - the guest's network is cut past the server's 45 s grace while
+ *               the host walks on, then comes back.
+ * Both must bring the guest back beside the host in the same running mission
+ * with the same hero. Within the grace the guest keeps its player id; after
+ * the grace it joins again through the saved room code (new player id).
  */
-async function checkRejoins(host, guest, cdp, summary) {
+async function checkRejoins(host, guest, proxy, summary) {
   // Walk both to a quiet part of the trail (before the first wave trigger at x 780).
   await host.bringToFront();
   await Promise.all([walkRight(host, "host", QUIET.hostX, 6000), walkRight(guest, "guest", QUIET.guestX, 6000)]);
@@ -326,64 +443,100 @@ async function checkRejoins(host, guest, cdp, summary) {
     if (!rec.rejoinedFlag) throw new Error("reload: mission.start was not marked as a rejoin");
   }
 
-  // ---- 2. Connection loss mid-mission ---------------------------------------------
+  // ---- 2. Connection loss mid-mission (real network cut past the grace) -----------
   {
     const beforeH = meOf(await state(host));
-    const beforeG = meOf(await state(guest));
-    // The guest loses its connection mid-mission: the app's test hook drops the
-    // guest's WebSocket (a real close, so the server starts the 45 s grace
-    // window). The guest tab is then paused through the DevTools protocol, so it
-    // stays offline (no reconnect attempts) while the host walks on. Resuming
-    // the tab lets the client reconnect and resume the running mission.
-    const method = "socket drop (netDrop test hook), guest tab paused through CDP";
-    const tOff = Date.now();
-    await guest.evaluate(() => {
-      (window.__realmbreakersTestQueue = window.__realmbreakersTestQueue || []).push({ op: "netDrop" });
-    });
-    let dropped = false;
-    while (Date.now() - tOff < 3000) {
-      const gs = await state(guest);
-      if (gs?.net && gs.net.status !== "connected") {
-        dropped = true;
-        break;
-      }
-      await sleep(15);
+    const beforeGS = await state(guest);
+    const beforeG = meOf(beforeGS);
+    const seedBefore = Number(beforeGS?.data?.seed ?? 0);
+    const method = "real network cut: the guest browser goes through a local proxy; every tunnel is closed and new tunnels are refused until the server grace window has ended";
+    if (proxy.stats.tunnels < 1 || proxy.stats.active < 1) {
+      throw new Error("reconnect: the guest browser did not send its traffic through the proxy");
     }
-    if (!dropped) throw new Error("reconnect: the guest did not notice the socket drop");
-    await cdp.send("Debugger.pause");
-    let resumed = false;
+    const proxyTunnelsBeforeCut = proxy.stats.tunnels;
+    const proxyActiveBeforeCut = proxy.stats.active;
+
+    // Cut the guest's network: close every open tunnel (its WebSocket and page
+    // connection) and refuse new tunnels. The guest tab is not paused: the
+    // client keeps retrying its connection every 0.8 s while the cut lasts.
+    const tOff = Date.now();
+    proxy.cut();
     let sawDisconnect = false;
     let hostDuringOfflineX = beforeH.x;
-    let wasOfflineMs = 0;
+    let graceExpiredSeen = false;
+    let graceExpiredAt = 0;
+    let reconnectsAtGrace = 0;
+    let stillReconnectingBeforeRestore = false;
+    let reconnectsBeforeRestore = 0;
+    let rejectedBeforeRestore = 0;
+    let tRestore = 0;
     try {
-      while (Date.now() - tOff < 6000) {
+      let noticed = false;
+      while (Date.now() - tOff < 5000) {
+        const gs = await state(guest);
+        if (gs?.net && gs.net.status !== "connected") {
+          noticed = true;
+          break;
+        }
+        await sleep(40);
+      }
+      if (!noticed) throw new Error("reconnect: the guest did not notice the network cut");
+      // The server sees the socket close; the host must see the guest disconnected.
+      while (Date.now() - tOff < 8000) {
         const hm = meOf(await state(host));
         if (hm.otherId === beforeG.id && hm.otherConnected === false) {
           sawDisconnect = true;
           break;
         }
-        await sleep(150);
+        await sleep(120);
       }
-      if (sawDisconnect) hostDuringOfflineX = await walkRight(host, "host", QUIET.dropHostX, 8000);
-      await sleep(900);
-      wasOfflineMs = Date.now() - tOff;
-      await cdp.send("Debugger.resume");
-      resumed = true;
+      if (!sawDisconnect) throw new Error("reconnect: the host never saw the guest disconnect");
+      // The party walks on while the guest is offline.
+      hostDuringOfflineX = await walkRight(host, "host", QUIET.dropHostX, 9000);
+      // Wait for the server to drop the old guest session (the 45 s grace ends),
+      // then keep the cut for RETRY_AFTER_GRACE_MS more so the browser retries
+      // after the grace window too.
+      while (Date.now() - tOff < 52000) {
+        const hm = meOf(await state(host));
+        if (!graceExpiredSeen && hm.players === 1 && hm.otherId === "") {
+          graceExpiredSeen = true;
+          graceExpiredAt = Date.now();
+          reconnectsAtGrace = Number((await state(guest))?.net?.reconnects ?? 0);
+        }
+        if (graceExpiredSeen && Date.now() - graceExpiredAt >= RETRY_AFTER_GRACE_MS) break;
+        await sleep(200);
+      }
+      if (!graceExpiredSeen) throw new Error("reconnect: the server did not drop the old guest session during the cut");
+      const gc = await state(guest);
+      stillReconnectingBeforeRestore = gc?.screen === "mp_mission" && gc?.active === true && gc?.net?.status === "reconnecting";
+      reconnectsBeforeRestore = Number(gc?.net?.reconnects ?? 0);
+      rejectedBeforeRestore = proxy.stats.rejected;
     } finally {
-      if (!resumed) await cdp.send("Debugger.resume").catch(() => {});
+      // Let the guest's network work again: the next retry reaches the server.
+      tRestore = Date.now();
+      proxy.restore();
     }
-    // Wait for the guest to come back and the host to see it connected again.
-    const tBack = Date.now();
+    const offlineMs = tRestore - tOff;
+    // Wait for the next retry to reach the server and drop the guest back in.
+    const tWait = Date.now();
+    let tWelcome = 0;
     let back = false;
-    while (Date.now() - tBack < 25000) {
+    while (Date.now() - tWait < 20000) {
       const gs = await state(guest);
+      if (!tWelcome && gs?.net?.status === "connected") tWelcome = Date.now();
+      const gmNow = meOf(gs);
       const hm = meOf(await state(host));
-      if (gs && gs.screen === "mp_mission" && gs.active && gs.net?.status === "connected" && hm.otherConnected === true && hm.otherId === beforeG.id) {
+      if (
+        gs && gs.screen === "mp_mission" && gs.active && gs.net?.status === "connected"
+        && gmNow.id !== "" && gmNow.id !== beforeG.id
+        && hm.players === 2 && hm.otherId === gmNow.id && hm.otherConnected === true
+      ) {
         back = true;
         break;
       }
-      await sleep(250);
+      await sleep(150);
     }
+    const rejoinAt = Date.now();
     await sleep(1400);
     const h = await state(host);
     const g = await state(guest);
@@ -399,14 +552,29 @@ async function checkRejoins(host, guest, cdp, summary) {
     const gmMoved = meOf(await state(guest));
     const rec = {
       method,
+      proxyTunnelsBeforeCut,
+      proxyActiveBeforeCut,
+      proxyRejectedWhileOffline: rejectedBeforeRestore,
       sawDisconnect,
-      offlineSeconds: Math.round(wasOfflineMs / 100) / 10,
+      graceExpiredSeen,
+      graceExpiredAfterSeconds: Math.round((graceExpiredAt - tOff) / 100) / 10,
+      offlineSeconds: Math.round(offlineMs / 100) / 10,
+      guestStillReconnectingBeforeRestore: stillReconnectingBeforeRestore,
+      guestReconnectsAtGrace: reconnectsAtGrace,
+      guestReconnectsBeforeRestore: reconnectsBeforeRestore,
+      guestReconnectsTotal: Number(g.net?.reconnects ?? 0),
+      welcomeAfterRestoreMs: tWelcome ? tWelcome - tRestore : null,
+      rejoinAfterRestoreMs: back ? rejoinAt - tRestore : null,
       guestPlayerBefore: beforeG.id,
       guestPlayerAfter: gm.id,
-      samePlayer: gm.id === beforeG.id,
+      newPlayerAfterGrace: gm.id !== "" && gm.id !== beforeG.id,
       heroBefore: beforeG.heroId,
       heroAfter: gm.heroId,
       sameHero: gm.heroId === beforeG.heroId,
+      missionSeedBefore: seedBefore,
+      missionSeedAfter: Number(g?.data?.seed ?? 0),
+      sameMission: Number(g?.data?.seed ?? 0) === seedBefore,
+      guestMissionState: g?.data?.mission?.state ?? "",
       guestXBeforeOffline: Math.round(beforeG.x),
       hostXBeforeOffline: Math.round(beforeH.x),
       hostXAtReturn: Math.round(hm.x),
@@ -415,23 +583,28 @@ async function checkRejoins(host, guest, cdp, summary) {
       hostMovedDuringOffline: Math.round(hostDuringOfflineX - beforeH.x),
       guestStepLeftPx: Math.round(gmMoved.x - gm.x),
       guestSnapshotsIn600ms: snaps,
-      guestReconnects: Number(g.net?.reconnects ?? 0),
       rejoinedFlag: Boolean(g.net?.startPayload?.rejoined),
       hostSeesGuestConnected: hm.otherConnected === true && hm.otherId === gm.id,
       hostSeesTwoPlayers: hm.players === 2,
     };
     summary.reconnect = rec;
-    log(`reconnect (${method}): guest back in mission ${gm.id} (${gm.heroId}) at x ${rec.guestXAtReturn}, host x ${rec.hostXAtReturn}, gap ${rec.gapAtReturn} px; host moved ${rec.hostMovedDuringOffline} px while the guest was offline ${rec.offlineSeconds} s; ${snaps} snapshots/0.6 s; step ${rec.guestStepLeftPx} px; retries ${rec.guestReconnects}`);
-    if (!rec.sawDisconnect) throw new Error("reconnect: the host never saw the guest disconnect");
-    if (!back) throw new Error("reconnect: the guest did not come back to the mission");
-    if (!rec.samePlayer) throw new Error(`reconnect: guest came back with a new player id (${rec.guestPlayerBefore} -> ${rec.guestPlayerAfter})`);
+    log(`reconnect (${method}): guest offline ${rec.offlineSeconds} s; grace ended after ${rec.graceExpiredAfterSeconds} s; the guest retried ${rec.guestReconnectsBeforeRestore} times while offline (${rec.guestReconnectsAtGrace} before the grace ended, ${rec.proxyRejectedWhileOffline} tunnels refused); after the network came back the next retry reached the server in ${rec.welcomeAfterRestoreMs ?? "-"} ms and the guest was back in the mission ${rec.rejoinAfterRestoreMs ?? "-"} ms later as new player ${gm.id} (${gm.heroId}) at x ${rec.guestXAtReturn}, host x ${rec.hostXAtReturn}, gap ${rec.gapAtReturn} px; host moved ${rec.hostMovedDuringOffline} px while the guest was offline; ${snaps} snapshots/0.6 s; step ${rec.guestStepLeftPx} px; retries total ${rec.guestReconnectsTotal}`);
+    if (!rec.guestStillReconnectingBeforeRestore) throw new Error("reconnect: the guest left the reconnect loop before the network came back");
+    if (rec.offlineSeconds <= GRACE_SECONDS) throw new Error(`reconnect: the network came back before the grace window ended (${rec.offlineSeconds} s)`);
+    if (rec.guestReconnectsBeforeRestore < 20) throw new Error(`reconnect: the guest did not keep retrying while offline (${rec.guestReconnectsBeforeRestore} retries)`);
+    if (rec.guestReconnectsBeforeRestore <= rec.guestReconnectsAtGrace) throw new Error("reconnect: the guest did not retry after the grace window ended");
+    if (!back) throw new Error("reconnect: the guest did not come back to the mission after the network came back");
+    if (!rec.newPlayerAfterGrace) throw new Error(`reconnect: the old session came back after the grace window (${rec.guestPlayerBefore} -> ${rec.guestPlayerAfter})`);
     if (!rec.sameHero) throw new Error(`reconnect: guest hero changed (${rec.heroBefore} -> ${rec.heroAfter})`);
-    if (rec.hostMovedDuringOffline < 140) throw new Error(`reconnect: host did not move on while the guest was offline (${rec.hostMovedDuringOffline} px)`);
+    if (!rec.sameMission) throw new Error(`reconnect: the guest landed in another mission (seed ${rec.missionSeedBefore} -> ${rec.missionSeedAfter})`);
+    if (rec.guestMissionState !== "active") throw new Error(`reconnect: guest is not in an active mission (${rec.guestMissionState})`);
     if (!rec.hostSeesGuestConnected || !rec.hostSeesTwoPlayers) throw new Error("reconnect: host does not see the guest connected");
     if (rec.guestSnapshotsIn600ms < 3) throw new Error(`reconnect: guest gets no snapshots (${rec.guestSnapshotsIn600ms}/0.6 s)`);
     if (rec.gapAtReturn > 120) throw new Error(`reconnect: guest did not rejoin at the party's position (gap ${rec.gapAtReturn} px)`);
     if (!rec.rejoinedFlag) throw new Error("reconnect: mission.start was not marked as a rejoin");
+    if (rec.hostMovedDuringOffline < 140) throw new Error(`reconnect: host did not move on while the guest was offline (${rec.hostMovedDuringOffline} px)`);
     if (rec.guestStepLeftPx > -15) throw new Error(`reconnect: rejoined guest did not move with input (${rec.guestStepLeftPx} px)`);
+    if (rec.guestReconnectsTotal <= rec.guestReconnectsBeforeRestore) throw new Error("reconnect: the guest did not reconnect through its retry loop");
   }
 }
 
@@ -442,15 +615,15 @@ function guard(promise) {
 
 async function main() {
   const summary = { url: URL_BASE, at: new Date().toISOString(), notes: [] };
+  // The guest browser sends all its traffic through a local proxy; cutting the
+  // proxy is the real network cut used by the connection-loss check.
+  const proxy = createNetProxy();
+  const proxyPort = await proxy.listen();
   const browser = await chromium.launch({ headless: !HEADED });
   const hostCtx = await browser.newContext({ viewport: VIEW });
-  const guestCtx = await browser.newContext({ viewport: VIEW });
+  const guestCtx = await browser.newContext({ viewport: VIEW, proxy: { server: `http://127.0.0.1:${proxyPort}`, bypass: "<-loopback>" } });
   const host = await hostCtx.newPage();
   const guest = await guestCtx.newPage();
-  // DevTools session for the guest tab: it pauses the tab during the
-  // connection-loss check (see checkRejoins).
-  const guestCdp = await guestCtx.newCDPSession(guest);
-  await guestCdp.send("Debugger.enable");
   let failed = false;
   try {
     // ---- Host: main menu -> MULTIPLAYER -> CREATE PARTY ----
@@ -512,7 +685,7 @@ async function main() {
     if (spawn.some((s) => s.rafPerSec < 5)) summary.notes.push("a page rendered almost no frames during the spawn sample (background tab?)");
 
     // ---- Mid-mission rejoin: page reload and connection loss ----
-    if (REJOIN) await checkRejoins(host, guest, guestCdp, summary);
+    if (REJOIN) await checkRejoins(host, guest, proxy, summary);
 
     // ---- Walk both heroes right to the first camp (D, Space hops when stuck) ----
     await host.bringToFront();
@@ -556,6 +729,7 @@ async function main() {
     log(failed ? "RESULT: FAILED" : "RESULT: OK");
     if (KEEP) log("browser left open (--keep); close it to exit");
     else await browser.close();
+    await proxy.close().catch(() => {});
   }
   process.exit(failed ? 1 : 0);
 }
