@@ -1,0 +1,33 @@
+name: Sync Mission 3 hosted-redeply docs
+on:
+  push:
+    paths:
+      - .github/workflows/sync-m3hosted.yml
+permissions:
+  contents: write
+jobs:
+  sync-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Download, verify and extract the docs archive
+        run: |
+          set -euo pipefail
+          curl -fsSL -o sync-20261224-m3hosted.bin https://yes-your-grace-data-t3ogqi.freebuff.site/data/sync-20261224-m3hosted.bin
+          curl -fsSL -o sync-20261224-m3hosted.sha256 https://yes-your-grace-data-t3ogqi.freebuff.site/data/sync-20261224-m3hosted.sha256
+          sha256sum -c sync-20261224-m3hosted.sha256
+          tar -xzf sync-20261224-m3hosted.bin
+          rm -f sync-20261224-m3hosted.bin sync-20261224-m3hosted.sha256
+      - name: Commit and push docs
+        run: |
+          set -euo pipefail
+          git config user.name "Domino1155"
+          git config user.email "joshuasaid11000@gmail.com"
+          git add README.md docs
+          if git diff --cached --quiet; then echo "No docs changes to commit"; exit 1; fi
+          git commit -m "Docs: record Mission 3 hosted redeploy and live link check (2026-12-24)"
+          git push origin HEAD:main
