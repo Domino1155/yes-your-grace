@@ -518,7 +518,7 @@ Not a numbered phase and no game-rule change: the timeout notice now stays in th
 - **Timeout scenario again (local, 96 s, RESULT OK):** left the mission 55.5 s after the cut; timeline 467 ms notice / `connecting` → 4419 ms the same notice / `offline`; `noticeKeptOffline: true`; 2 lines, widest 284 px, font 8; manual join as new `p_d8147d12` (templar), same mission seed 1847876579, gap 34 px, host moved 325 px, 12 snapshots/0.6 s, A step −55 px, `rejoined: true`.
 - **Restart scenario again (local, 30.8 s, RESULT OK, port 3101, room `9NH4SU` → `P9FVTE`):** menus 2402/2511 ms, `room_not_found`; host notice 2 lines (widest 288 px) fits, guest notice 1 line (234 px) fits; new party joined.
 - **Screenshots (viewed by eye):** `var/rejoin-shots-fix/` (workspace, not committed): timeout menu at return and after settle, rejoin views, restart menus and new lobby; JSON `local_fix_timeout.json`, `local_fix_restart.json`.
-- **Limits:** hosted copies not updated; other rejoin scenarios not re-run; the invite-link auto-rejoin finding was fixed later the same day ("Rejoin After Timeout" below); real GPU, Firefox, Safari not checked.
+- **Limits:** other rejoin scenarios not re-run; the invite-link auto-rejoin finding was fixed later the same day ("Rejoin After Timeout" below); the hosted copies were updated later the same day ("Hosted Copies Updated — Rejoin Fix Build" below); real GPU, Firefox, Safari not checked.
 
 ## Rejoin After Timeout: Invite-Link Guest Presses JOIN PARTY (2026-12-24)
 
@@ -530,11 +530,23 @@ Not a numbered phase and no game-rule change: after the 55 s reconnect window ev
 - **Timeout scenario (local, 91.4 s, RESULT OK):** left the mission 59.3 s after the cut; timeline 0 ms notice|`connecting` → 3361 ms notice|`connected`; idle 3172 ms with no auto-rejoin; `roomMeta: {}`, `rejoinPending: false`, room code `4UJAMX` filled; notice 2 lines (284 px) fits; host saw 1 player; JOIN PARTY (no typing) rejoined as new `p_b66fe6d9` (templar), same mission seed 2002852494, gap 34 px, host moved 283 px, 14 snapshots/0.6 s, A step −61 px, `rejoined: true`.
 - **Restart scenario again (local, 31.7 s, RESULT OK, port 3101):** room `8MRXKY` → `AZB6DJ`, menus 2439/2500 ms, `room_not_found`; `NO PARTY EXISTS WITH ROOM CODE 8MRXKY. CHECK THE CODE AND TRY AGAIN.` on both in 2 lines (fits); guest code field held `8MRXKY` (invite) with no auto-join; new party joined.
 - **Screenshots (viewed by eye):** `var/rejoin-shots-invite/` (workspace, not committed): timeout menu at return and after settle, rejoin views, restart host/guest menus, new lobby; JSON `local_timeout_invite.json`, `local_restart_invite.json`.
-- **Limits:** hosted copies not updated; `ingrace`, `rapidreload`, `dropin` and `outage` not re-run; page reload after a timeout not run in the browser; real GPU, Firefox, Safari not checked.
+- **Limits:** `ingrace`, `rapidreload`, `dropin` and `outage` not re-run; page reload after a timeout not run in the browser; real GPU, Firefox, Safari not checked. The hosted copies were updated to this build later the same day ("Hosted Copies Updated — Rejoin Fix Build" below).
+
+## Hosted Copies Updated — Rejoin Fix Build (2026-12-24)
+
+Not a numbered phase and no code change: all hosted copies now serve the rejoin fix build `index.pck` 18,971,172 bytes, SHA-256 `188ec5a49e6bb53234c42d1a0c4b3380a038ea43f4a517807a7520e157709334` (same as the local export; includes the §12.16 and §12.17 rejoin fixes); `index.wasm` 32,012,415 bytes, SHA-256 `ff9a6dd128625680e56144c68144397c3ae8118f7b4af23ade85e5adee4446e0`. Full notes: README, "Hosted Copies Updated — Rejoin Fix Build (2026-12-24)"; [Phase 10 Report §12.18](PHASE_10_REPORT.md).
+
+- **Freebuff:** site payload rebuilt with `node site/build_site.mjs`; production deploy `yyg-site-deploy-20261224-invite-01` (12:13 UTC, published) and preview deploy `yyg-site-deploy-20261224-invite-prev-01` (12:13 UTC, published); served `index.pck` and joined `index.wasm` match; `/healthz` OK.
+- **GitHub Pages:** `deploy-pages.yml` run 86 (`workflow_dispatch` on `main` `66aa8bc7`, success); served `index.pck` and `index.wasm` match.
+- **Fly.io:** `fly deploy --ha=false --remote-only`; machine `4d891d2dea93e8` version 34 (`iad`) started 12:14 UTC, 1 check passing, `/healthz` OK; served `index.pck` matches.
+- **Live timeout scenario on the Fly.io link (92.2 s, RESULT OK):** invite-link guest (room `ZEUT52`), left the mission 59 s after the cut; pending connect → connected at 4271 ms; idle 3115 ms with no auto-rejoin; `roomMeta: {}`, `rejoinPending: false`, room code `ZEUT52` filled; notice 2 lines (284 px) fits; JOIN PARTY (no typing) rejoined as new `p_130178f8` (templar), same mission seed 1587845320, gap 34 px, host moved 283 px, 12 snapshots/0.6 s, A step −68 px, `rejoined: true`.
+- **Live load check (headless Chromium):** Freebuff production, preview and GitHub Pages each reached the main menu (`version=1.0.0`, `phase=10`, seven buttons), no page errors.
+- **Screenshots (viewed by eye):** `var/hosted-invite-shots/` (workspace, not committed): timeout menu at return and after settle, rejoined guest view, host view; JSON `fly_timeout_invite.json`.
+- **Limits:** other rejoin scenarios not re-run on the live links; multiplayer not checked on the Freebuff, preview and GitHub Pages copies; real GPU, Firefox, Safari not checked.
 
 ## Hosted Copies Updated — First-Camp Frame Rate Build (2026-12-24)
 
-Not a numbered phase and no code change: the Fly.io link serves the co-op first-camp frame rate build (`index.pck` 18,964,340 bytes, SHA-256 `eeacaadc53003b004ad40ec6cd99141906937dcf5285d38d50e22bfd48233ac4`, same as the local export); Freebuff and GitHub Pages still serve the tutorial build (`e2dca13b…`, 18,948,248 bytes).
+Not a numbered phase and no code change: the Fly.io link served the co-op first-camp frame rate build (`index.pck` 18,964,340 bytes, SHA-256 `eeacaadc53003b004ad40ec6cd99141906937dcf5285d38d50e22bfd48233ac4`, same as the local export); Freebuff and GitHub Pages served the tutorial build (`e2dca13b…`, 18,948,248 bytes) until all copies were updated to the rejoin fix build `188ec5a4…` ("Hosted Copies Updated — Rejoin Fix Build" above).
 
 - **Fly.io:** deployed 2026-12-24 01:40 UTC, Machine `4d891d2dea93e8` healthy, `/healthz` OK, served `index.pck` matches.
 - **Two-player session on the Fly.io link (host Archer `p_13ddf37f`, guest Templar; cloud Chromium, virtual GPU, host tab + guest in its own window; `window.__realmbreakers.perf` sampled every 100 ms on both pages):** CREATE PARTY → invite link → guest joins → both READY → START MISSION → cutscene skipped → Bandit Territory (x 96 / 142).
@@ -549,7 +561,7 @@ Limits: both clients on one VM with one virtual GPU (a single page on this VM me
 
 ## Hosted Copies Updated — Tutorial Build (2026-12-24)
 
-Not a numbered phase and no game-rule change: Fly.io, Freebuff and GitHub Pages served the web export rebuilt from `main` (`ef98a3b`); `index.pck` 18,948,248 bytes, SHA-256 `e2dca13b10f7eeadef709822f9de53eeb1e4db01b76a1000b534412500b58546` (Fly.io was updated again later on 2026-12-24 to `eeacaadc…`, see the section above; Freebuff and GitHub Pages still serve this build). Full notes: README, "Hosted Copies Updated — Tutorial Build (2026-12-24)".
+Not a numbered phase and no game-rule change: Fly.io, Freebuff and GitHub Pages served the web export rebuilt from `main` (`ef98a3b`); `index.pck` 18,948,248 bytes, SHA-256 `e2dca13b10f7eeadef709822f9de53eeb1e4db01b76a1000b534412500b58546` (Fly.io was updated again later on 2026-12-24 to `eeacaadc…`, see the section above; later all copies were updated to the rejoin fix build `188ec5a4…`, see "Hosted Copies Updated — Rejoin Fix Build" above). Full notes: README, "Hosted Copies Updated — Tutorial Build (2026-12-24)".
 
 - **Previous build:** the hosted `index.pck` of 2026-12-23 (`05ee8d1c…`, 18,959,812 bytes) already contained the tutorial code; the rebuilt pck differs only in `src/core/ui_kit.gdc` and `src/ui/boss_cutscene_overlay.gdc` (the 2026-12-23 test-repair changes, no browser-play change). The site payload was rebuilt with `node site/build_site.mjs`.
 - **Fly.io:** version 30, deployed 2026-12-24 00:33 UTC, Machine `4d891d2dea93e8` (`iad`) started, health check passing, `/healthz` OK, served `index.pck` matches the local build.
