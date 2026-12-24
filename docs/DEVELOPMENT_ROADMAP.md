@@ -454,6 +454,21 @@ Limits: a full Mission 1 play-through on the live link was not run (checked to t
 
 ---
 
+## Hosted Copies Updated — Tutorial Build (2026-12-24)
+
+Not a numbered phase and no game-rule change: Fly.io, Freebuff and GitHub Pages now serve the web export rebuilt from `main` (`ef98a3b`); `index.pck` 18,948,248 bytes, SHA-256 `e2dca13b10f7eeadef709822f9de53eeb1e4db01b76a1000b534412500b58546`. Full notes: README, "Hosted Copies Updated — Tutorial Build (2026-12-24)".
+
+- **Previous build:** the hosted `index.pck` of 2026-12-23 (`05ee8d1c…`, 18,959,812 bytes) already contained the tutorial code; the rebuilt pck differs only in `src/core/ui_kit.gdc` and `src/ui/boss_cutscene_overlay.gdc` (the 2026-12-23 test-repair changes, no browser-play change). The site payload was rebuilt with `node site/build_site.mjs`.
+- **Fly.io:** version 30, deployed 2026-12-24 00:33 UTC, Machine `4d891d2dea93e8` (`iad`) started, health check passing, `/healthz` OK, served `index.pck` matches the local build.
+- **Freebuff:** production deploy `yyg-site-deploy-20261224-tut-01` (00:33 UTC, published); served `index.pck` matches, `index.wasm` 32,012,415 bytes in two chunks.
+- **GitHub Pages:** `deploy-pages.yml` run 65 (`workflow_dispatch`, 00:33:55 UTC, success 00:34:29 UTC); served `index.pck` matches (the workflow copies the build from the Freebuff site).
+- **Live check — tutorial on the Fly.io link (cloud Chromium, desktop viewport, 16–25 FPS, real clicks and keys):** main menu TUTORIAL → hero select `tutorial` → Archer → START TUTORIAL → completed all seven steps (MOVE, JUMP, ATTACK, ABILITY, BLOCK, DASH, PEDESTAL) → "TUTORIAL COMPLETE" panel (PLAY MISSION 1 focused, SKIP TUTORIAL hidden) → REPLAY TUTORIAL → step 1/7 again → SKIP TUTORIAL → "TUTORIAL SKIPPED" panel → RETURN TO MENU → main menu; no page errors.
+- **Live check — Freebuff and GitHub Pages:** main menu TUTORIAL → hero select → START TUTORIAL → step 1/7 MOVE → held D → step 2/7 JUMP; no page errors.
+
+Limits: the full seven-step run was done on the Fly.io link only; Freebuff and GitHub Pages were checked to step 2/7; multiplayer on the new build, a real phone, sound and a screenshot were not checked.
+
+---
+
 ## Stale Headless Test Suites Repaired (2026-12-23)
 
 Not a numbered phase and no game-rule change: the older headless test suites were repaired after the cutscene videos changed the Mission 1 start and the boss intro/death flow. Full notes and counts: README, "Stale Headless Test Suites Repaired (2026-12-23)".
