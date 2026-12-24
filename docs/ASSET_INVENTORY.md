@@ -310,14 +310,15 @@ title cards are drawn into the frames by the renderer.
 | `mission_1_intro.ogv` | Mission 1 pre-mission intro | 51.5 s | 5,177,026 B | `make_mission_1_cutscene.py` | `throne`, `dragon`, `bandits`, `heroes`, `insignia` | `docs/art/cutscene_mission_1_review.png` |
 | `mission_1_boss_rusk.ogv` | Mission 1 boss arrival (Rusk) | 30.5 s | 4,437,136 B | `make_mission_1_boss_cutscene.py` | `rusk_throne`, `rusk_stand`, `rusk_heroes` | `docs/art/cutscene_mission_1_boss_review.png` |
 | `mission_1_boss_defeat.ogv` | Mission 1 boss defeat (Rusk) | 32.5 s | 4,020,800 B | `make_mission_1_boss_defeat_cutscene.py` | `rusk_kneel`, `insignia` | `docs/art/cutscene_mission_1_boss_defeat_review.png` |
-| `mission_2_intro.ogv` | Mission 2 pre-mission intro (new 2026-12-24) | 53.0 s | 6,122,142 B | `make_mission_2_cutscene.py` | `blackthorn_gate`, `mercenary_road`, `blackthorn_yard`, `blackthorn_prison`, `blackthorn_cargo`, `kael_courtyard` | `docs/art/cutscene_mission_2_review.png` |
-| `mission_2_boss_kael.ogv` | Mission 2 boss arrival (Kael Vorn, new 2026-12-24) | 31.0 s | 2,700,545 B | `make_mission_2_boss_cutscene.py` | `kael_courtyard`, `kael_army`, `kael_sword` | `docs/art/cutscene_mission_2_boss_review.png` |
-| `mission_2_boss_defeat.ogv` | Mission 2 boss defeat (Kael Vorn, new 2026-12-24) | 35.0 s | 3,692,298 B | `make_mission_2_boss_defeat_cutscene.py` | `kael_kneel`, `sealed_letter` | `docs/art/cutscene_mission_2_boss_defeat_review.png` |
+| `mission_2_intro.ogv` | Mission 2 pre-mission intro (new 2026-12-24; re-rendered after the panel fixes, 2026-12-24) | 53.0 s | 5,549,892 B | `make_mission_2_cutscene.py` | `blackthorn_gate`, `mercenary_road`, `blackthorn_yard`, `blackthorn_prison`, `blackthorn_cargo`, `kael_courtyard` | `docs/art/cutscene_mission_2_review.png` |
+| `mission_2_boss_kael.ogv` | Mission 2 boss arrival (Kael Vorn, new 2026-12-24; re-rendered after the panel fixes, 2026-12-24) | 31.0 s | 3,163,848 B | `make_mission_2_boss_cutscene.py` | `kael_courtyard`, `kael_army`, `kael_sword` | `docs/art/cutscene_mission_2_boss_review.png` |
+| `mission_2_boss_defeat.ogv` | Mission 2 boss defeat (Kael Vorn, new 2026-12-24; re-rendered after the panel fixes, 2026-12-24) | 35.0 s | 3,936,544 B | `make_mission_2_boss_defeat_cutscene.py` | `kael_kneel`, `sealed_letter` | `docs/art/cutscene_mission_2_boss_defeat_review.png` |
 | `mission_3_intro.ogv` | Mission 3 pre-mission intro (new 2026-12-24) | 53.0 s | 7,636,138 B | `make_mission_3_cutscene.py` | `graveyard_gate`, `undead_road`, `hallowed_crypt`, `catacombs`, `green_flames`, `vespera_queen` | `docs/art/cutscene_mission_3_review.png` |
 | `mission_3_boss_vespera.ogv` | Mission 3 boss arrival (Vespera, new 2026-12-24) | 31.0 s | 3,744,601 B | `make_mission_3_boss_cutscene.py` | `catacombs`, `vespera_queen` | `docs/art/cutscene_mission_3_boss_review.png` |
 | `mission_3_boss_defeat.ogv` | Mission 3 boss defeat (Vespera, new 2026-12-24) | 35.0 s | 3,497,995 B | `make_mission_3_boss_defeat_cutscene.py` | `vespera_fall`, `ancient_tablet` | `docs/art/cutscene_mission_3_boss_defeat_review.png` |
 
 Mission 2 panels are generated illustrations (2026-12-24); see [PHASE_11_REPORT.md](PHASE_11_REPORT.md) §9.
+All 10 Mission 2 panels were reviewed and corrected on 2026-12-24 (7 replaced with new images, 3 repaired in place: document text, crown flames, cloth emblem, banner emblems, letter badge and knife). See [PHASE_11_REPORT.md](PHASE_11_REPORT.md) §10.
 Each `.ogv` has a Godot `.uid` file next to it.
 
 Mission 3 panels are generated illustrations (2026-12-24) in the Mission 2

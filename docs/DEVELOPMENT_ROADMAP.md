@@ -591,6 +591,10 @@ Limits: the video overlays were not viewed in a browser in this pass (real playb
 
 ## Mission 3 — The Forgotten Graveyard (content drop, 2026-12-24)
 
+## Mission 2 cutscene review and fixes (2026-12-24)
+
+Not a numbered phase and no game-rule change: all 10 Mission 2 cutscene panels were checked against `docs/NARRATIVE_BIBLE.md`, the hero data and the canonical hero and Ashen Crown sheets, and corrected (7 panels replaced, 3 repaired in place). The three Mission 2 videos were re-rendered with the same 53.0 / 31.0 / 35.0 s durations, the Web export was rebuilt (`index.pck` 47,014,224 bytes, SHA-256 `5eab9164…`) and the hosted copies were updated. Details: README, "Mission 2 Cutscene Review and Fixes (2026-12-24)"; [PHASE_11_REPORT.md](PHASE_11_REPORT.md) §10.
+
 Not a numbered phase: Mission 3 on the existing pipeline (after Mission 2, requested as the next content step). Full report: [PHASE_17_REPORT.md](PHASE_17_REPORT.md).
 
 Delivered:
