@@ -2,7 +2,7 @@
 
 Request: *"start working on mission 3"*.
 
-Scope: new content drop on the Mission 2 pipeline (data, art variants, client theme and hazard hook, tests, browser check, docs). Status: delivered for review. No cutscene videos yet. Hosted copies (Fly.io, Freebuff, GitHub Pages) were **not** redeployed with this build.
+Scope: new content drop on the Mission 2 pipeline (data, art variants, client theme and hazard hook, tests, browser check, docs). Status: delivered for review. No cutscene videos yet. Hosted copies (Fly.io, Freebuff, GitHub Pages) were redeployed with this build on 2026-12-24 (§9).
 
 ## 1. Result in one sentence
 
@@ -84,7 +84,7 @@ Mission 3 "The Forgotten Graveyard" is playable from Mission 2's **NEXT MISSION*
 - **Hazards are solo only** (the server simulation ignores them); the co-op slice has no hazards and no boss.
 - **No medal or weekly list rules for Mission 3** (`missions[].medals` missing), so the success screen posts a weekly time that the server answers with 400, as on Mission 2.
 - **Sprites are palette variants** of existing atlases (new hand-drawn art is a separate art task).
-- **Hosted copies (Fly.io, Freebuff, GitHub Pages) were not updated** with the Mission 3 build; the live links still serve the Mission 2 cutscene build. The docs were synced to GitHub `main`.
+- **Hosted copies (Fly.io, Freebuff, GitHub Pages) were updated** with the Mission 3 build on 2026-12-24 (§9); the docs were synced to GitHub `main` on 2026-12-24.
 - `tools/test_replay_rewards.gd` and other unrelated suites were not re-run this pass (no replay/medal code changed; Mission 3 adds no medal block).
 
 ## 8. Items for review
@@ -92,4 +92,16 @@ Mission 3 "The Forgotten Graveyard" is playable from Mission 2's **NEXT MISSION*
 1. Mission 3 balance: wave counts (62 spawns, 1.8× HP), Vespera's 2400 HP, summon caps (4 then 5 active allies) and grave-fire timings (4.8 / 3.8 / 3.6 s cycles) are a first pass and wait for a human playthrough.
 2. Decide on Mission 3 cutscene videos (intro, Vespera arrival, defeat with the ancient tablet) and the generated-art style for them.
 3. Decide whether Mission 3 gets medal/weekly rules.
-4. Decide when to redeploy the hosted copies (Fly.io, Freebuff, GitHub Pages) with the Mission 3 build.
+4. Done 2026-12-24: the hosted copies (Fly.io, Freebuff, GitHub Pages) were redeployed with the Mission 3 build (§9).
+
+## 9. Hosted copies updated — Mission 3 build (2026-12-24)
+
+Redeployed from the 2026-12-24 Web export (`index.pck` 31,999,144 bytes, SHA-256 `3125c1877035a0c2fb549cd43c4a5d4ee01955395e6229c6402b051b1ed63da8`; `index.wasm` 32,012,415 bytes, SHA-256 `ff9a6dd128625680e56144c68144397c3ae8118f7b4af23ade85e5adee4446e0`).
+
+- **Freebuff** (`https://yes-your-grace-4k28nh.freebuff.site/`): `node site/build_site.mjs` rebuilt `site/public` (pck split into `pck/index.pck.0` 16,777,216 bytes + `pck/index.pck.1` 15,221,928 bytes; wasm unchanged). Production deploy `yyg-site-deploy-20261224-m3-prod-01` at 17:37 UTC and preview deploy `yyg-site-deploy-20261224-m3-prev-01` at 17:37 UTC (both succeeded; environments published; `/healthz` 200).
+- **GitHub Pages** (`https://domino1155.github.io/yes-your-grace/`): workflow `deploy-pages.yml` run 96 (`workflow_dispatch` on `main` `26949902`, started 17:38 UTC, success at 17:39 UTC; the workflow copies the build from the Freebuff site).
+- **Fly.io** (`https://yes-your-grace-coop.fly.dev/`, app `yes-your-grace-coop`): `fly deploy --ha=false --remote-only` at 17:37 UTC (exit 0); image `yes-your-grace-coop:deployment-01MAMJ1BYV2WXX2V9C1QGQG3Q3`, one Machine `4d891d2dea93e8` (`iad`), started, 1/1 checks passing, `/healthz` 200. Multiplayer on this link was not re-tested in the browser this pass.
+- **Served files:** all four links (Fly.io, Freebuff production, Freebuff preview, GitHub Pages) return HTTP 200 for `/`, `/index.pck` and `/index.wasm`; the served `index.pck` and `index.wasm` SHA-256 match the local export on every link.
+- **Live browser load check** (`var/m3_hosted_check.mjs`, headless Chromium 936 × 659, `var/hosted_m3_check_{fly,prod,prev,pages}.json`, screenshots `var/hosted-m3-shots/*.png` which were viewed): on all four links the page reaches the main menu in 5.1–6.9 s, the debug bridge starts Mission 3, the briefing shows `mission_3_forgotten_graveyard` (The Forgotten Graveyard, 12 sections, `m3_forgotten_graveyard`, width 13600), and a real click on **BEGIN MISSION** opens the section 1 story card (`story.active true`). No page errors, no `window.__rbErrors` entries on Fly.io, Freebuff production and Freebuff preview.
+- **Known console noise:** the briefing asks for the Mission 3 weekly list, which has no rules yet. The static hosts answer 404, so Freebuff production and preview log one `Failed to load resource: 404` console error; GitHub Pages logs the same 404 plus one Godot error (`Condition "err != 0 && err != 1" is true` at `core/io/stream_peer_gzip.cpp:117`) from reading the 404 body. The game continues normally. Fly.io logged no console errors.
+- **Not checked on the hosted copies:** a full Mission 3 playthrough to MISSION SUCCESS, cooperative multiplayer on the Freebuff or Pages links, audio, a real GPU, Firefox and Safari.
