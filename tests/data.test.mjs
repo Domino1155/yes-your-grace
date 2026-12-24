@@ -298,6 +298,21 @@ test("full Mission 2 encounter: 16 mercenary waves, boss, prisoner rescues and 3
       }
     }
   }
+  // Every solid on the main path must be passable with a running jump. The jump
+  // apex is 45.3 px, so blocking solids stay at 42 px or less above the floor;
+  // the only taller solid is the undercroft deck, which has a stair ramp at each end.
+  for (const s of enc.terrain.solids) {
+    const h = enc.groundY - s.top;
+    if (s.id === "undercroft_deck") {
+      assert.ok(h > 42, "the undercroft deck stays the tall platform");
+      const up = enc.terrain.stairs.find((r) => Math.abs(r.x1 - s.x0) < 0.01 && Math.abs(r.y1 - s.top) < 0.01 && Math.abs(r.y0 - enc.groundY) < 0.01);
+      const down = enc.terrain.stairs.find((r) => Math.abs(r.x0 - s.x1) < 0.01 && Math.abs(r.y0 - s.top) < 0.01 && Math.abs(r.y1 - enc.groundY) < 0.01);
+      assert.ok(up, "the undercroft deck has a stair ramp up to its left end");
+      assert.ok(down, "the undercroft deck has a stair ramp down from its right end");
+      continue;
+    }
+    assert.ok(h <= 42, `${s.id}: solid is ${h} px above the floor and cannot be jumped (limit 42 px)`);
+  }
   // New mechanic: tower arrow volleys (hazard lanes) on the solo client.
   assert.equal(enc.hazards.length, 3);
   const lanes = enc.hazards.map((h) => [h.id, h.x0, h.x1]);
