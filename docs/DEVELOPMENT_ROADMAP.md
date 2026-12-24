@@ -465,9 +465,24 @@ Not a numbered phase and no game-rule change: the co-op HUD no longer redraws fo
 
 ---
 
+## Hosted Copies Updated — First-Camp Frame Rate Build (2026-12-24)
+
+Not a numbered phase and no code change: the Fly.io link now serves the co-op first-camp frame rate build (`index.pck` 18,964,340 bytes, SHA-256 `eeacaadc53003b004ad40ec6cd99141906937dcf5285d38d50e22bfd48233ac4`, same as the local export); Freebuff and GitHub Pages still serve the tutorial build (`e2dca13b…`, 18,948,248 bytes).
+
+- **Fly.io:** deployed 2026-12-24 01:40 UTC, Machine `4d891d2dea93e8` healthy, `/healthz` OK, served `index.pck` matches.
+- **Two-player session on the Fly.io link (host Archer `p_13ddf37f`, guest Templar; cloud Chromium, virtual GPU, host tab + guest in its own window; `window.__realmbreakers.perf` sampled every 100 ms on both pages):** CREATE PARTY → invite link → guest joins → both READY → START MISSION → cutscene skipped → Bandit Territory (x 96 / 142).
+  - **Spawn (no enemies):** host 29 fps median (27–30), 18 draw calls (max 38), 889 primitives; guest 29 fps median (27–31), 18 draw calls (max 38), 889 primitives.
+  - **First camp with enemies** (6 s window; 7 bandits alive, 3–4 in view, both firing; host downed in the last ~1.9 s, guest up): host 19 fps median (16–21), 29 draw calls median (21 low, 55 max), 1,257 primitives median; guest 18 fps median (17–20), 29 draw calls median (21 low, 51 max), 1,255 primitives median.
+  - **Earlier 8 s fight window in the session** (3 in view; both heroes downed partway → MISSION FAILED on both pages → RETRY from the checkpoint): host 22 fps median (20–25), 23 draw calls median (18–67); guest 23 fps median (21–24, 17 min), 22 draw calls median (16–66); 1,380 / 1,350 primitives median.
+  - Idle frames 16–18 draw calls (cached HUD), HUD-redraw frames 45–67.
+
+Limits: both clients on one VM with one virtual GPU (a single page on this VM measured 41–43 fps in the camp in the local rig check); a background tab renders no frames, so the guest ran in a separate window; a desktop GPU, a full Mission 1 on the new build, and Freebuff / GitHub Pages on the new build were not checked.
+
+---
+
 ## Hosted Copies Updated — Tutorial Build (2026-12-24)
 
-Not a numbered phase and no game-rule change: Fly.io, Freebuff and GitHub Pages now serve the web export rebuilt from `main` (`ef98a3b`); `index.pck` 18,948,248 bytes, SHA-256 `e2dca13b10f7eeadef709822f9de53eeb1e4db01b76a1000b534412500b58546`. Full notes: README, "Hosted Copies Updated — Tutorial Build (2026-12-24)".
+Not a numbered phase and no game-rule change: Fly.io, Freebuff and GitHub Pages served the web export rebuilt from `main` (`ef98a3b`); `index.pck` 18,948,248 bytes, SHA-256 `e2dca13b10f7eeadef709822f9de53eeb1e4db01b76a1000b534412500b58546` (Fly.io was updated again later on 2026-12-24 to `eeacaadc…`, see the section above; Freebuff and GitHub Pages still serve this build). Full notes: README, "Hosted Copies Updated — Tutorial Build (2026-12-24)".
 
 - **Previous build:** the hosted `index.pck` of 2026-12-23 (`05ee8d1c…`, 18,959,812 bytes) already contained the tutorial code; the rebuilt pck differs only in `src/core/ui_kit.gdc` and `src/ui/boss_cutscene_overlay.gdc` (the 2026-12-23 test-repair changes, no browser-play change). The site payload was rebuilt with `node site/build_site.mjs`.
 - **Fly.io:** version 30, deployed 2026-12-24 00:33 UTC, Machine `4d891d2dea93e8` (`iad`) started, health check passing, `/healthz` OK, served `index.pck` matches the local build.
