@@ -1,0 +1,33 @@
+name: Sync Mission 3 cutscene review
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Download, verify and unpack the bundle
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://yes-your-grace-data-t3ogqi.freebuff.site/data/M3REVIEW.zip" -o /tmp/m3review.zip
+          echo "e53d16d9acebe68a7ae1bc0d24bd637d428e45e271f5d4db11f6724d26ee4eba  /tmp/m3review.zip" | sha256sum -c -
+          unzip -o -q /tmp/m3review.zip -d .
+      - name: Commit and push to main
+        run: |
+          set -euo pipefail
+          git status --porcelain
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git commit -m "Review and fix Mission 3 cutscene panels; re-render videos; add Vespera crypt entry panel; update docs"
+          git push origin HEAD:main
