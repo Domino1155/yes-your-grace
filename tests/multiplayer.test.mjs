@@ -1109,3 +1109,191 @@ test("mid-mission drop-in: a CPU companion gives its seat to a returning human; 
   assert.equal(d.last("error").code, "room_full");
   assert.equal(room.players.includes(d.playerId), false);
 });
+
+test("mid-mission rejoin: a downed hero comes back downed beside the party and revive state clears; a drop-in after grace starts at full HP", () => {
+  const env = setup();
+  const { host, guests, all, code } = startParty(env, ["Ann", "Bob"]);
+  const bob = guests[0];
+  const room = env.rm.rooms.get(code);
+  readyAll(all);
+  host.send({ type: "lobby.start" });
+  env.advance(200);
+  const hostP = room.sim.players.get(host.playerId);
+  const bobP = room.sim.players.get(bob.playerId);
+  // Ann walks right for 2 s, away from the spawn where Bob stays.
+  host.send(input({ seq: 1, move: 1, aimX: 900, aimY: 300 }));
+  env.advance(2000);
+  host.send(input({ seq: 2, move: 0, aimX: 900, aimY: 300 }));
+  env.advance(100);
+  assert.ok(hostP.c.position.x > 400, `Ann walked away (x=${hostP.c.position.x})`);
+  // Bob is downed by a lethal hit.
+  bobP.c.takeDamage(null, { baseDamage: 999, damageType: "true" }, { source_id: "test" });
+  env.advance(100);
+  assert.equal(bobP.c.downed, true, "Bob is downed");
+  assert.equal(bobP.c.stats.hp, 0);
+  // Ann stands beside Bob and holds Revive; Bob's connection drops mid-revive.
+  hostP.c.position.x = bobP.c.position.x - 30;
+  host.clear();
+  bob.clear();
+  host.send(input({ seq: 3, move: 0, aimX: 900, aimY: 300, revive: true }));
+  env.advance(300);
+  assert.equal(hostP.reviveTarget, bob.playerId, "Ann starts reviving Bob");
+  assert.equal(bobP.beingRevivedBy, host.playerId);
+  assert.ok(host.events().some((e) => e.type === "revive_started" && e.targetId === bob.playerId));
+  bob.close();
+  env.advance(150);
+  assert.equal(hostP.reviveTarget, "", "the revive stops when Bob disconnects");
+  assert.equal(bobP.beingRevivedBy, "");
+  assert.ok(host.events().some((e) => e.type === "revive_interrupted" && e.reason === "target_lost"), "Ann is told the revive target was lost");
+  assert.equal(bobP.c.downed, true, "Bob stays downed while offline");
+  // Ann walks on while Bob is offline.
+  host.send(input({ seq: 4, move: 1, aimX: 900, aimY: 300 }));
+  env.advance(2000);
+  host.send(input({ seq: 5, move: 0, aimX: 900, aimY: 300 }));
+  env.advance(100);
+  assert.ok(hostP.c.position.x > bobP.c.position.x + 250, `Ann moved on while Bob was offline (${bobP.c.position.x} -> ${hostP.c.position.x})`);
+
+  // Bob resumes inside the 45 s grace: same player and hero, still downed, moved beside Ann.
+  env.advance(2000);
+  host.clear();
+  bob.clear();
+  const resumed = env.connect("Bob", bob.resumeToken);
+  assert.equal(resumed.helloResult.resumed, true, "Bob resumes his old session inside the grace");
+  assert.equal(resumed.playerId, bob.playerId);
+  bob.inbox = resumed.inbox;
+  const start = resumed.last("mission.start");
+  assert.ok(start, "the resumed downed player gets mission.start for the running mission");
+  assert.equal(start.rejoined, true);
+  assert.equal(room.missionsStarted, 1, "the mission is not restarted");
+  env.advance(200);
+  const snap = resumed.of("snapshot").pop();
+  assert.ok(snap, "snapshots resume for the downed player");
+  const ann = snap.players.find((p) => p.id === host.playerId);
+  const back = snap.players.find((p) => p.id === bob.playerId);
+  assert.equal(back.connected, true);
+  assert.equal(back.heroId, "templar", "the same hero comes back");
+  assert.equal(back.downed, true, "the returning hero is still downed");
+  assert.equal(back.hp, 0, "a downed hero comes back with 0 HP");
+  assert.ok(ann.x > 500, `Ann is far from the spawn (x=${ann.x})`);
+  assert.ok(Math.abs(back.x - ann.x) <= 120, `the downed hero is moved beside Ann (Bob x=${back.x}, Ann x=${ann.x})`);
+  assert.equal(hostP.reviveTarget, "", "no stale revive carry-over on the reviver");
+  assert.equal(bobP.beingRevivedBy, "", "no stale revive carry-over on the downed hero");
+  const hostSnap = host.of("snapshot").pop();
+  assert.equal(hostSnap.players.find((p) => p.id === bob.playerId).downed, true, "Ann sees Bob back and downed");
+  assert.ok(host.events().some((e) => e.type === "player_rejoined" && e.playerId === bob.playerId));
+  // A downed hero cannot walk away.
+  const downX = bobP.c.position.x;
+  resumed.send(input({ seq: 1, move: -1, aimX: 0, aimY: 300 }));
+  env.advance(300);
+  assert.ok(Math.abs(bobP.c.position.x - downX) < 5, "a downed hero does not move with input");
+
+  // Bob stays offline past the 45 s grace: the downed hero is removed while the mission runs on.
+  resumed.close();
+  env.advance(46_000);
+  assert.equal(room.players.length, 1, "the downed hero was removed after the grace");
+  assert.equal(room.sim.players.has(bob.playerId), false);
+  assert.equal(env.rm.sessions.has(bob.playerId), false);
+  assert.equal(room.missionsStarted, 1);
+
+  // Bob comes back as a drop-in player: a fresh hero at full HP beside Ann.
+  host.clear();
+  const fresh = env.connect("Bob");
+  fresh.clear();
+  fresh.send({ type: "room.join", code, heroId: "templar" });
+  const freshStart = fresh.last("mission.start");
+  assert.ok(freshStart, "drop-in joins the running mission");
+  assert.equal(freshStart.rejoined, true);
+  assert.equal(room.missionsStarted, 1);
+  env.advance(250);
+  const freshSnap = fresh.of("snapshot").pop();
+  const freshBob = freshSnap.players.find((p) => p.id === fresh.playerId);
+  const freshAnn = freshSnap.players.find((p) => p.id === host.playerId);
+  assert.equal(freshBob.heroId, "templar");
+  assert.equal(freshBob.connected, true);
+  assert.equal(freshBob.downed, false, "a drop-in after the grace is not downed");
+  assert.equal(freshBob.alive, true);
+  assert.equal(freshBob.hp, freshBob.maxHp, "a drop-in after the grace starts at full HP");
+  assert.ok(Math.abs(freshBob.x - freshAnn.x) <= 120, `the fresh hero starts beside Ann (Bob x=${freshBob.x}, Ann x=${freshAnn.x})`);
+  // The fresh hero is playable at once.
+  fresh.send(input({ seq: 1, move: -1, aimX: 0, aimY: 300 }));
+  env.advance(250);
+  const moved = fresh.of("snapshot").pop().players.find((p) => p.id === fresh.playerId);
+  assert.ok(moved.x < freshBob.x - 20, `the fresh hero moves with input (${freshBob.x} -> ${moved.x})`);
+});
+
+test("boss arrival hold: a player who drops during the hold rejoins beside the party and confirms; the boss fight then starts", () => {
+  const env = setup();
+  const { host, guests, all, code } = startParty(env, ["Ann", "Bob"]);
+  const bob = guests[0];
+  const room = env.rm.rooms.get(code);
+  readyAll(all);
+  for (const c of all) c.clear();
+  host.send({ type: "lobby.start" });
+  env.advance(120);
+  const sim = room.sim;
+  const hostP = sim.players.get(host.playerId);
+  const bobP = sim.players.get(bob.playerId);
+  // Both heroes reach the boss trigger; the arrival cutscene starts and holds the fight.
+  for (const id of sim.playerOrder) sim.players.get(id).c.position.x = 13700;
+  env.advance(200);
+  const rusk = sim.enemies.find((st) => st.enemyId === "rusk");
+  assert.ok(rusk, "Rusk spawns at the boss trigger");
+  assert.ok(sim.bossIntroHold, "the arrival cutscene holds the fight");
+  // Ann is 450 px behind Bob when Bob's connection drops during the hold.
+  hostP.c.position.x = 13250;
+  bobP.c.position.x = 13700;
+  env.advance(100);
+  bob.close();
+  env.advance(200);
+  assert.equal(bobP.connected, false, "Bob is marked offline during the hold");
+  assert.ok(sim.bossIntroHold, "the hold keeps waiting after Bob drops");
+  assert.equal(room.missionsStarted, 1);
+
+  // Bob resumes inside the grace, still inside the same hold.
+  host.clear();
+  bob.clear();
+  const resumed = env.connect("Bob", bob.resumeToken);
+  assert.equal(resumed.helloResult.resumed, true);
+  assert.equal(resumed.playerId, bob.playerId);
+  bob.inbox = resumed.inbox;
+  const start = resumed.last("mission.start");
+  assert.ok(start, "the resumed player gets mission.start for the running mission");
+  assert.equal(start.rejoined, true);
+  assert.equal(room.missionsStarted, 1, "the hold is not restarted as a new mission");
+  assert.ok(sim.bossIntroHold, "the hold is still running after the resume");
+  env.advance(200);
+  const snap = resumed.of("snapshot").pop();
+  assert.ok(snap, "snapshots resume for the player who rejoined during the hold");
+  assert.equal(parseServerMessageV2(snap).ok, true, "snapshot with bossIntro still validates");
+  assert.equal(snap.mission.bossIntro.active, true, "the rejoined client sees the boss arrival cutscene");
+  assert.ok(snap.mission.bossIntro.secondsLeft > 0, "the hold still has time left");
+  const ann = snap.players.find((p) => p.id === host.playerId);
+  const bobSnap = snap.players.find((p) => p.id === bob.playerId);
+  assert.equal(bobSnap.connected, true);
+  assert.ok(ann.x < 13400, `Ann is 450 px behind the boss trigger (x=${ann.x})`);
+  assert.ok(Math.abs(bobSnap.x - ann.x) <= 120, `Bob rejoins beside Ann during the hold (Bob x=${bobSnap.x}, Ann x=${ann.x})`);
+  assert.ok(Math.abs(bobSnap.x - ann.x) >= 15, "Bob stands beside Ann, not on the same spot");
+  assert.ok(host.events().some((e) => e.type === "player_rejoined" && e.playerId === bob.playerId));
+
+  // Ann confirms; the hold still waits for Bob.
+  host.send({ type: "mission.boss_cutscene" });
+  env.advance(150);
+  assert.ok(sim.bossIntroHold, "one confirm keeps the hold for the rejoined player");
+  assert.equal(resumed.last("snapshot").mission.bossIntro.active, true);
+  // Bob confirms: the hold ends for both and the boss fight is live.
+  resumed.send({ type: "mission.boss_cutscene" });
+  env.advance(150);
+  assert.equal(sim.bossIntroHold, null, "both players confirmed: the hold ends");
+  for (const c of [host, resumed]) {
+    assert.equal(c.last("snapshot").mission.bossIntro.active, false);
+    assert.ok(c.events().some((e) => e.type === "boss_intro_finished" && e.reason === "confirmed"), `${c.name} sees the hold end`);
+  }
+  const before = sim.enemies.map((st) => ({ id: st.id, x: st.c.position.x, state: st.state }));
+  env.advance(800);
+  const acted = sim.enemies.some((st) => {
+    const b = before.find((entry) => entry.id === st.id);
+    return b && (Math.abs(st.c.position.x - b.x) > 0.5 || st.state !== b.state);
+  });
+  assert.equal(acted, true, "enemies act again after the hold");
+  assert.ok(sim.enemies.some((st) => st.enemyId === "rusk"), "the boss is still in the fight");
+});
