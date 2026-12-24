@@ -4,9 +4,9 @@
 | --- | --- |
 | Date | 2026-12-22 |
 | Build | 1.0.0 (phase marker 10, `dataVersion` 0.3.0-phase10) |
-| Hosted release (production) | https://realmbreakers-1c4qyq.freebuff.site/ |
+| Hosted release (production) | https://yes-your-grace-4k28nh.freebuff.site/ (renamed from `realmbreakers-1c4qyq.freebuff.site`) |
 | GitHub Pages | https://domino1155.github.io/yes-your-grace/ |
-| Hosted preview | https://realmbreakers-1c4qyq-preview.freebuff.site/ |
+| Hosted preview | https://yes-your-grace-4k28nh-preview.freebuff.site/ |
 | Online co-op (one link, game page + server) | https://yes-your-grace-coop.fly.dev/ |
 | Evidence folder | `docs/evidence/` (in the v1.0.0 release archive; browser results JSON, bot JSON, screenshots, party JSON) |
 | Status | delivered for approval; **not** declared finished; online co-op is hosted on Fly.io and was checked with two players in Chromium (§10); see §12 for what is not verified |
@@ -183,7 +183,7 @@ The production site and GitHub Pages are static hosting (HTML + wasm + pck). Onl
 | Microsoft Edge | **Not tested** — not installed here; same Chromium engine as tested |
 | Safari (macOS / iOS) | **Not tested** — not installed here; same Chromium engine as tested |
 
-Hosted production build checks (`https://realmbreakers-1c4qyq.freebuff.site/`, final deploy `p10prod-20261222-0832`, `published: true`):
+Hosted production build checks (`https://yes-your-grace-4k28nh.freebuff.site/`, final deploy `p10prod-20261222-0832`, `published: true`):
 - **Loading**: reload → ready in 2.86 s; `index.js` 103 ms (zstd), `index.wasm` 748 ms / 9.2 MB transfer (zstd 3.3:1 from 32.0 MB), `index.pck` 5.56 MB (from a 5,557,708-byte payload); secure context `true`; service worker registered. `GET /healthz` → `{"ok":true,"service":"realmbreakers-site","release":"1.0.0"}`.
 - **Version**: 1.0.0, phase 10.
 - **Menu**: real click on ENTER THE HALL → main menu, menu music playing, audio unlocked (1 gesture).
@@ -232,9 +232,9 @@ Full data: [phase-10-browser-results.json](evidence/phase-10-browser-results.jso
 ## 12. Deployment, hosting and known limits
 
 ### 12.1 What is deployed
-- **Fly.io single app (game page + co-op server, online play):** `https://yes-your-grace-coop.fly.dev/` — app `yes-your-grace-coop`, region `iad`, one Machine `4d891d2dea93e8` (`shared-cpu-1x`, 512 MB), volume `coop_data` (1 GB) mounted at `/data` for `PROFILE_STORE=/data/profiles.json`, `min_machines_running = 1`, `auto_stop_machines = "off"`, `force_https = true`, health check `GET /healthz` every 30 s. Image built remotely from the project root (`Dockerfile` multi-stage `node:24-slim`, `.dockerignore`, `fly.toml`). `[env]`: `POC_STATIC_DIR=/app/client/build/web` (server serves the game page at `/`), `DATA_DIR=/app/shared/data`, `ALLOWED_ORIGINS` = `https://yes-your-grace-coop.fly.dev,https://domino1155.github.io,https://realmbreakers-1c4qyq.freebuff.site,https://realmbreakers-1c4qyq-preview.freebuff.site`. Same-origin WebSocket `/ws` (protocol `realmbreakers.v2`). Deployed 2026-12-22; `fly deploy --ha=false --remote-only`, `fly scale count 1`. The Fly.io free plan needs a payment card.
+- **Fly.io single app (game page + co-op server, online play):** `https://yes-your-grace-coop.fly.dev/` — app `yes-your-grace-coop`, region `iad`, one Machine `4d891d2dea93e8` (`shared-cpu-1x`, 512 MB), volume `coop_data` (1 GB) mounted at `/data` for `PROFILE_STORE=/data/profiles.json`, `min_machines_running = 1`, `auto_stop_machines = "off"`, `force_https = true`, health check `GET /healthz` every 30 s. Image built remotely from the project root (`Dockerfile` multi-stage `node:24-slim`, `.dockerignore`, `fly.toml`). `[env]`: `POC_STATIC_DIR=/app/client/build/web` (server serves the game page at `/`), `DATA_DIR=/app/shared/data`, `ALLOWED_ORIGINS` = `https://yes-your-grace-coop.fly.dev,https://domino1155.github.io,https://yes-your-grace-4k28nh.freebuff.site,https://yes-your-grace-4k28nh-preview.freebuff.site,https://realmbreakers-1c4qyq.freebuff.site,https://realmbreakers-1c4qyq-preview.freebuff.site` (current `fly.toml` value; the last two are the old site name). Same-origin WebSocket `/ws` (protocol `realmbreakers.v2`). Deployed 2026-12-22; `fly deploy --ha=false --remote-only`, `fly scale count 1`. The Fly.io free plan needs a payment card.
 - **GitHub Pages (primary page):** `https://domino1155.github.io/yes-your-grace/` — built by `.github/workflows/deploy-pages.yml` from the hosted build; HTTPS enforced. Repository: `https://github.com/Domino1155/yes-your-grace`. Last deploy: workflow run `51011213055` (`workflow_dispatch`), completed `2026-12-22T08:30:51Z`, same 1.0.0 build. Release `v1.0.0` has the complete project archive (`yes-your-grace-1.0.0-complete.zip`, 63,356,211 bytes).
-- **Static site** (Worker hosting, HTTPS): `https://realmbreakers-1c4qyq.freebuff.site/` — environment `production`, `published: true`, deployed `2026-12-22T08:29:57Z` (request `p10prod-20261222-0832`; same 1.0.0 build as `p10prod-20261222-0521`); publish request `p10pub-20261222-0516`. Preview environment `https://realmbreakers-1c4qyq-preview.freebuff.site/`: `published: true`, deployed `2026-12-22T08:29:45Z` (request `p10prev-20261222-0832`).
+- **Static site** (Worker hosting, HTTPS; renamed from `realmbreakers-1c4qyq.freebuff.site` on 2026-12-23): `https://yes-your-grace-4k28nh.freebuff.site/` — environment `production`, `published: true`, deployed `2026-12-22T08:29:57Z` (request `p10prod-20261222-0832`; same 1.0.0 build as `p10prod-20261222-0521`); publish request `p10pub-20261222-0516`. Preview environment `https://yes-your-grace-4k28nh-preview.freebuff.site/`: `published: true`, deployed `2026-12-22T08:29:45Z` (request `p10prev-20261222-0832`).
 - Files: `index.html` (5.4 KB), `index.js` (283 KB), `index.wasm` split into 2 chunks (32.0 MB), `index.pck` (5.56 MB), load image, audio worklets. `deploy.json` + `site/public/` built by `node site/build_site.mjs`.
 - **Health/monitoring**: `GET /healthz` returns JSON with `ok`, `service`, `release`, `serverTime` (Worker hosting) and the Node server's health JSON on Fly.io; Worker errors are caught, logged with `console.error` and returned as JSON 500; Cloudflare Web Analytics beacon is active on the static site. Fly.io HTTP check polls `/healthz` every 30 s.
 - **HTTPS**: automatic on all three hosts. **WSS**: `wss://yes-your-grace-coop.fly.dev/ws` (the Fly.io page uses it automatically; the static copies can use it with `?ws=wss://yes-your-grace-coop.fly.dev/ws`).

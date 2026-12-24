@@ -5,7 +5,7 @@
 | Status | **Complete — awaiting approval** |
 | Build | 0.8.0 (phase marker 8), web export |
 | Date | 2026-12-22 |
-| Preview | https://realmbreakers-1c4qyq-preview.freebuff.site/ (request `p8prev-20261222-0330-a1`, preview only, production not changed) |
+| Preview | https://yes-your-grace-4k28nh-preview.freebuff.site/ (request `p8prev-20261222-0330-a1`, preview only, production not changed) |
 | Inventory | [ASSET_INVENTORY.md](ASSET_INVENTORY.md) |
 | Browser evidence | [evidence/phase-8-browser-results.json](evidence/phase-8-browser-results.json) |
 | Art direction | [ART_DIRECTION.md](ART_DIRECTION.md) |

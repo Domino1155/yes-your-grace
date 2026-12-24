@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Date | 2026-12-22 |
-| Build | Web export `0.7.0`, app phase label 7 (`index.pck` 3,784,136 bytes, `index.wasm` 32,012,415 bytes, 02:54 UTC). Preview site `https://realmbreakers-1c4qyq-preview.freebuff.site/` (preview environment only; production was not redeployed). |
+| Build | Web export `0.7.0`, app phase label 7 (`index.pck` 3,784,136 bytes, `index.wasm` 32,012,415 bytes, 02:54 UTC). Preview site `https://yes-your-grace-4k28nh-preview.freebuff.site/` (preview environment only; production was not redeployed). |
 | Scope | Health potions (max 3, persist between missions), six buff pickups, lootable containers with potion / buff / mana / future-reward / empty rolls, a potion inventory on the HUD, a save system (unlocked heroes, progression, potion inventory, completed missions, future unlocks) with browser-compatible solo storage and server-validated multiplayer persistence. |
 | Status | **Complete — awaiting approval. Phase 8 has not started.** |
 | Evidence | [`docs/evidence/`](evidence) `phase7_playthrough.json` (bot), `phase-7-browser-results.json`, screenshots `phase-7-hud.png`, `phase-7-buff-hud.png`, `phase-7-mission-success.png` (and `-zoom` crops) |
@@ -151,7 +151,7 @@ Phase 7 checks cover (new `tools/test_phase7.gd` §A–E and `tests/phase7.test.
 
 `docs/evidence/phase7_playthrough.json` (also written to `phase6_playthrough.json` by the same bot): **COMPLETE: YES**, 377.78 s simulated (6.30 min), 21.33 s wall, 18/17 waves, 76 bandits, 4/4 civilians, 14/14 containers, 5 pickups, **7 potions used across 27 deaths** (starting 3 + collected potions; no respawn refill), boss defeated, success overlay. With no free refill the bot took longer than in Phase 6 (377.8 s vs 351.4 s) but still completes; human time is not measured.
 
-### 7.2 Browser verification (preview build, `https://realmbreakers-1c4qyq-preview.freebuff.site/`)
+### 7.2 Browser verification (preview build, `https://yes-your-grace-4k28nh-preview.freebuff.site/`)
 
 Done in the preview browser (app phase 7, version 0.7.0) on the redeployed preview build. Real clicks through the test queue; values read from `window.__realmbreakers`; full values in `docs/evidence/phase-7-browser-results.json`.
 
@@ -199,7 +199,7 @@ Done in the preview browser (app phase 7, version 0.7.0) on the redeployed previ
 - **Bot timing:** no free respawn refill makes the headless bot slower (377.8 s vs 351.4 s simulated) with 27 deaths and 7 potions; it still completes Mission 1. Human pacing was not measured.
 - **Test isolation:** `tools/test_phase6.gd` and `tools/test_phase7.gd` use temporary profile files; the bot run uses the real desktop path (`user://profile.json`).
 - **Browser-only hooks:** the Web build keeps the Phase 6 `debug` op and adds `heroMana`, `setPotions`, `dropPickup` (mission) and `target: "profile"` (`setPotions`/`spendPotion`/`addFuture`/`unlockHero`/`reset`/`reload`/`key`). They exist for verification only and have no effect in normal play or in desktop builds.
-- **Preview deploy only:** production (`realmbreakers-1c4qyq.freebuff.site`) was not redeployed. The preview deploy used for the final screenshots is `p7prev-20261222-0305-b2`.
+- **Preview deploy only:** production (`yes-your-grace-4k28nh.freebuff.site`, then named `realmbreakers-1c4qyq.freebuff.site`) was not redeployed. The preview deploy used for the final screenshots is `p7prev-20261222-0305-b2`.
 
 ## 10. Approval Gate
 

@@ -5,7 +5,7 @@
 | Status | **Complete — awaiting approval** |
 | Build | 0.9.0 (phase marker 9), web export |
 | Date | 2026-12-22 |
-| Preview | https://realmbreakers-1c4qyq-preview.freebuff.site/ (request `p9prev-20261222-0455`, preview only, production not changed) |
+| Preview | https://yes-your-grace-4k28nh-preview.freebuff.site/ (request `p9prev-20261222-0455`, preview only, production not changed) |
 | Test suite | [tools/test_phase9.gd](../tools/test_phase9.gd) — 562 checks |
 | Browser evidence | [evidence/phase-9-browser-results.json](evidence/phase-9-browser-results.json) |
 | Inventory | [ASSET_INVENTORY.md](ASSET_INVENTORY.md) |
@@ -252,7 +252,7 @@ keyboard, mouse and controller input.
 
 No SCRIPT ERROR and no leaked-instance warning in the Phase 9 run.
 
-### 5.2 Browser pass (preview build, `https://realmbreakers-1c4qyq-preview.freebuff.site/?v=9`)
+### 5.2 Browser pass (preview build, `https://yes-your-grace-4k28nh-preview.freebuff.site/?v=9`)
 
 Real mouse and keyboard events in the Cloud browser; controller through the
 test queue. Full data: [phase-9-browser-results.json](evidence/phase-9-browser-results.json).

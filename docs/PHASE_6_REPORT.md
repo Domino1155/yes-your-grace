@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Date | 2026-12-22 |
-| Build | Web export, `0.6.0`, app phase label 6 (`index.pck` 3,745,156 bytes, `index.wasm` 32,012,415 bytes, 01:57 UTC). Preview site `https://realmbreakers-1c4qyq-preview.freebuff.site/` (preview environment only; production was not redeployed). |
+| Build | Web export, `0.6.0`, app phase label 6 (`index.pck` 3,745,156 bytes, `index.wasm` 32,012,415 bytes, 01:57 UTC). Preview site `https://yes-your-grace-4k28nh-preview.freebuff.site/` (preview environment only; production was not redeployed). |
 | Scope | Complete solo Mission 1 "Bandit Territory" (12 playable sections, intro story card, boss intro cinematic, Rusk boss fight, victory sequence, Mission Success screen), the reusable mission progression manager, and the multiplayer confirmation flow for Next Mission. |
 | Status | **Complete — awaiting approval. Phase 7 has not started.** |
 | Evidence | [`docs/evidence/`](evidence) `phase6_playthrough.json` (bot playthrough), `phase-6-browser-results.json`, screenshots `phase-6-*.png`; [`docs/art/rusk_sprite_sheet.png`](art/rusk_sprite_sheet.png), [`docs/art/mission1_overview.png`](art/mission1_overview.png) |
@@ -153,7 +153,7 @@ Note on `banditsDefeated` 77: 71 wave bandits + 6 adds from two Reinforcements (
 
 `tools/test_phase6.gd` covers: data (12 sections, 18 waves, 72 spawns, 4 civilians, 14 containers, `nextMissionId` null, completion title, music cues, Rusk 7 attacks / phases / intro / death / poise, party scaling and boss damage 1.0), MissionProgression (next lookup, coming soon, vote: partial confirm, status echo, duplicate confirm, all confirm loads once, load guard, future mission path, reset), boss AI lab (each attack, telegraph → active → recover, phase 2, rage buff, whirlwind, summons and max uses, flask splash 105 px, charge wall-impact stagger, poise/stagger/immunity, hurt reaction), and the full mission scene: story card, waves 1–2, barrel break, civilian rescue + reward, camp, ambush, chest hold and pickups, cave/bridge/approach, terrain gates, boss intro timeline (5.4 s), fight, reinforcements, enrage, stagger, death, Mission Success overlay (text and buttons), NEXT MISSION → coming soon, coming-soon buttons, replay reset, cinematic skip path, future-mission navigation, duplicate NEXT ignored, PvP/party HP scaling.
 
-### 8.2 Browser verification (preview build, `https://realmbreakers-1c4qyq-preview.freebuff.site/`)
+### 8.2 Browser verification (preview build, `https://yes-your-grace-4k28nh-preview.freebuff.site/`)
 
 Done in the preview browser on the deployed preview build (app phase 6, version 0.6.0). Real UI clicks and held `move_right`/`move_left`/`primary_attack` actions and mouse-aim motion events through `window.__realmbreakersTestQueue`; a 100 ms scripted input loop kited Rusk in real time. The test-queue `debug` op (new, Web build only: teleport / god / hurtBoss, added to `WebBridge` and `Mission.web_debug`) was used to jump to the boss corridor and to lower Rusk's HP; every point of boss damage still went through `Combatant.take_damage` and the normal damage pipeline. Full values: [`docs/evidence/phase-6-browser-results.json`](evidence/phase-6-browser-results.json).
 
@@ -195,7 +195,7 @@ Done in the preview browser on the deployed preview build (app phase 6, version 
 - **Data tuning:** `enemyHpScale: 2.0` is a full-layout encounter knob that multiplies the HP of regular wave bandits only. Remove it or lower it to change mission pacing without touching code. The Phase 4 slice keeps scale 1.0.
 - **Boss spawn timer:** Rusk starts with one Reinforcements wave at about 1.2 s into the fight, then a second one on cooldown (max 2 uses per fight).
 - **`phase` label:** the published browser state now reports `phase: 6`; `version` stays `0.6.0`.
-- **Preview deploy only:** production (`realmbreakers-1c4qyq.freebuff.site`) was not redeployed.
+- **Preview deploy only:** production (`yes-your-grace-4k28nh.freebuff.site`, then named `realmbreakers-1c4qyq.freebuff.site`) was not redeployed.
 
 ## 11. Approval Gate
 
