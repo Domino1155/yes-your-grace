@@ -11,6 +11,7 @@ var _numbers: Array = []
 var _rings: Array = []
 var _slashes: Array = []
 var _particles: Array = []
+var _was_live := false
 
 
 func _ready() -> void:
@@ -76,7 +77,19 @@ func _process(delta: float) -> void:
 			p["pos"] = (p["pos"] as Vector2) + (p["vel"] as Vector2) * delta
 			p["vel"] = (p["vel"] as Vector2) * (1.0 - 2.2 * delta)
 		_particles = _particles.filter(func(p: Dictionary) -> bool: return float(p["t"]) < float(p["ttl"]))
-	queue_redraw()
+	# Redraw only while something is visible (effects, projectiles or ground
+	# areas). An idle effects layer no longer redraws every frame.
+	var live := not (_numbers.is_empty() and _rings.is_empty() and _slashes.is_empty() and _particles.is_empty())
+	if not live and arena != null and is_instance_valid(arena):
+		var pj: Variant = arena.get("projectiles")
+		if pj is Array and not (pj as Array).is_empty():
+			live = true
+		var ar: Variant = arena.get("areas")
+		if ar is Array and not (ar as Array).is_empty():
+			live = true
+	if live or _was_live:
+		queue_redraw()
+	_was_live = live
 
 
 func _draw() -> void:

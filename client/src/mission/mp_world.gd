@@ -57,8 +57,7 @@ func _draw() -> void:
 	_draw_containers()
 	_draw_pickups()
 	_draw_civilians()
-	_draw_enemies()
-	_draw_players()
+	_draw_actor_overlays()
 	_draw_local_prompts()
 
 
@@ -219,15 +218,35 @@ func _draw_civilians() -> void:
 				UiKit.draw_text_centered(self, "PRESS INTERACT TO FREE", feet.x, top_y - 62.0 - bob, 8, Color("ffe066"), true, true, 0, Color(0.02, 0.04, 0.07, 0.9))
 
 
-func _draw_enemies() -> void:
+## Enemy and player overlays in three passes: arcs (attack telegraphs, buff
+## auras, team rings, shield pools), then rects (health bars, status pips,
+## downed cross, revive bars), then text (names and revive labels). The old
+## per-actor order mixed arc, rect and text commands, so every actor broke the
+## canvas batch about three times; the passes keep one command type together
+## (2026-12-24 frame-rate pass). Shapes, positions and colours are unchanged.
+func _draw_actor_overlays() -> void:
+	var local_id := str(arena.local_id)
+	var ground_y: float = float(arena.ground_y)
+	var enemy_views: Array = []
 	for id in arena.enemies:
-		var view: Dictionary = arena.enemies[id]
-		var pos: Vector2 = view.get("render_pos", Vector2(float(view.get("x", 0.0)), float(arena.ground_y)))
-		var alive := bool(view.get("alive", true))
-		if not alive or not _in_view(pos.x, 90.0):
+		var ev: Dictionary = arena.enemies[id]
+		if not bool(ev.get("alive", true)):
 			continue
-		var feet := Vector2(pos.x, pos.y)
-		var top_y := feet.y - float(view.get("visualHeight", ActorScale.HERO_VISUAL_HEIGHT)) - 10.0
+		var epos: Vector2 = ev.get("render_pos", Vector2(float(ev.get("x", 0.0)), ground_y))
+		if not _in_view(epos.x, 90.0):
+			continue
+		enemy_views.append(ev)
+	var player_views: Array = []
+	for id in arena.players:
+		var pv: Dictionary = arena.players[id]
+		var ppos: Vector2 = pv.get("render_pos", Vector2(float(pv.get("x", 0.0)), ground_y))
+		if not _in_view(ppos.x, 120.0):
+			continue
+		player_views.append({"view": pv, "local": str(id) == local_id, "feet": ppos})
+
+	# Pass 1: lines (attack telegraphs, buff auras, team rings, shield pools).
+	for view in enemy_views:
+		var feet: Vector2 = _actor_feet(view, ground_y)
 		# Attack telegraph: a growing ground ring in front of the enemy.
 		if bool(view.get("pendingAttack", false)):
 			var kind := str(view.get("pendingKind", "melee"))
@@ -248,13 +267,50 @@ func _draw_enemies() -> void:
 			if buff is Dictionary:
 				draw_arc(feet, 22.0, 0.0, TAU, 20, Color(1.0, 0.8, 0.35, 0.35), 2.0)
 				break
-		# HP bar + name.
-		var hp := float(view.get("hp", 0.0))
-		var max_hp := maxf(1.0, float(view.get("maxHp", 1.0)))
-		var ratio := clampf(hp / max_hp, 0.0, 1.0)
-		var col_fill := Color("e2574c") if ratio > 0.35 else Color("ff8a5c")
-		_draw_progress_bar(Vector2(feet.x, top_y), 56.0, ratio, col_fill)
+	for entry in player_views:
+		var view: Dictionary = entry["view"]
+		if not bool(view.get("connected", true)):
+			continue
+		var feet: Vector2 = entry["feet"]
+		# Shadow / team ring under the feet.
+		var ring_col := Color(0.45, 0.85, 0.55, 0.5) if bool(entry["local"]) else Color(0.55, 0.75, 1.0, 0.35)
+		draw_arc(Vector2(feet.x, feet.y + 2.0), 15.0, 0.0, TAU, 20, ring_col, 1.5)
+		# Shield pool.
+		if float(view.get("shield", 0.0)) > 0.01:
+			draw_arc(Vector2(feet.x, feet.y - 33.0), 24.0, 0.0, TAU, 28, Color(0.62, 0.86, 1.0, 0.55), 2.0)
+
+	# Pass 2: rects (health bars, status pips, downed cross, revive bars).
+	for view in enemy_views:
+		var feet: Vector2 = _actor_feet(view, ground_y)
+		var top_y := _enemy_top_y(view, feet)
+		var ratio := clampf(float(view.get("hp", 0.0)) / maxf(1.0, float(view.get("maxHp", 1.0))), 0.0, 1.0)
+		_draw_progress_bar(Vector2(feet.x, top_y), 56.0, ratio, Color("e2574c") if ratio > 0.35 else Color("ff8a5c"))
 		_draw_status_icons(Vector2(feet.x - 34.0, top_y), view)
+	for entry in player_views:
+		var view: Dictionary = entry["view"]
+		if not bool(view.get("connected", true)):
+			continue
+		var feet: Vector2 = entry["feet"]
+		var top_y := feet.y - ActorScale.HERO_VISUAL_HEIGHT - 10.0
+		var downed := bool(view.get("downed", false))
+		var ratio := clampf(float(view.get("hp", 0.0)) / maxf(1.0, float(view.get("maxHp", 1.0))), 0.0, 1.0)
+		var fill := Color("6fd36f") if not downed else Color("9a9a9a")
+		if bool(entry["local"]):
+			fill = Color("8be88b")
+		_draw_progress_bar(Vector2(feet.x, top_y), 58.0, ratio, fill)
+		_draw_status_icons(Vector2(feet.x - 35.0, top_y), view)
+		if downed:
+			var pulse := 0.65 + 0.35 * absf(sin(arena.clock * 6.0))
+			var c := Color(1.0, 0.35, 0.3, pulse)
+			var dc := Vector2(feet.x, top_y + 22.0)
+			draw_rect(Rect2(dc.x - 2.0, dc.y - 8.0, 4.0, 16.0), c)
+			draw_rect(Rect2(dc.x - 8.0, dc.y - 2.0, 16.0, 4.0), c)
+	_draw_revive_bars(local_id, ground_y)
+
+	# Pass 3: text (enemy names, player names, downed and revive labels).
+	for view in enemy_views:
+		var feet: Vector2 = _actor_feet(view, ground_y)
+		var top_y := _enemy_top_y(view, feet)
 		var label := "%s" % str(view.get("name", "BANDIT")).to_upper()
 		var tint := UiKit.COLOR_CREAM
 		if bool(view.get("frozen", false)):
@@ -264,39 +320,15 @@ func _draw_enemies() -> void:
 			tint = Color("ffe28a")
 			label += " [STUNNED]"
 		UiKit.draw_text_centered(self, label, feet.x, top_y - 12.0, 8, tint, true, true, 0, Color(0.02, 0.04, 0.07, 0.9))
-
-
-func _draw_players() -> void:
-	var local_id := str(arena.local_id)
-	for id in arena.players:
-		var view: Dictionary = arena.players[id]
-		var pos: Vector2 = view.get("render_pos", Vector2(float(view.get("x", 0.0)), float(arena.ground_y)))
-		if not _in_view(pos.x, 120.0):
-			continue
-		var feet := Vector2(pos.x, pos.y)
+	for entry in player_views:
+		var view: Dictionary = entry["view"]
+		var feet: Vector2 = entry["feet"]
 		if not bool(view.get("connected", true)):
 			# Disconnected player: dim marker above the spot.
 			UiKit.draw_text_centered(self, "%s - RECONNECTING..." % str(view.get("name", "PLAYER")).to_upper(), feet.x, feet.y - ActorScale.HERO_VISUAL_HEIGHT - 10.0, 8, UiKit.COLOR_MUTED, true, true, 0, Color(0.02, 0.04, 0.07, 0.9))
 			continue
+		var is_local := bool(entry["local"])
 		var top_y := feet.y - ActorScale.HERO_VISUAL_HEIGHT - 10.0
-		var downed := bool(view.get("downed", false))
-		var is_local := str(id) == local_id
-		# Shadow / team ring under the feet.
-		var ring_col := Color(0.45, 0.85, 0.55, 0.5) if is_local else Color(0.55, 0.75, 1.0, 0.35)
-		draw_arc(Vector2(feet.x, feet.y + 2.0), 15.0, 0.0, TAU, 20, ring_col, 1.5)
-		# Shield pool.
-		var shield := float(view.get("shield", 0.0))
-		if shield > 0.01:
-			draw_arc(Vector2(feet.x, feet.y - 33.0), 24.0, 0.0, TAU, 28, Color(0.62, 0.86, 1.0, 0.55), 2.0)
-		# HP bar + name plate.
-		var hp := float(view.get("hp", 0.0))
-		var max_hp := maxf(1.0, float(view.get("maxHp", 1.0)))
-		var ratio := clampf(hp / max_hp, 0.0, 1.0)
-		var fill := Color("6fd36f") if not downed else Color("9a9a9a")
-		if is_local:
-			fill = Color("8be88b")
-		_draw_progress_bar(Vector2(feet.x, top_y), 58.0, ratio, fill)
-		_draw_status_icons(Vector2(feet.x - 35.0, top_y), view)
 		var label := str(view.get("name", "PLAYER")).to_upper()
 		if is_local:
 			label += " (YOU)"
@@ -305,40 +337,70 @@ func _draw_players() -> void:
 		elif bool(view.get("stunned", false)):
 			label += " [STUNNED]"
 		UiKit.draw_text_centered(self, label, feet.x, top_y - 12.0, 8, UiKit.COLOR_GOLD_LIGHT if is_local else UiKit.COLOR_CREAM, true, true, 0, Color(0.02, 0.04, 0.07, 0.9))
-		# Downed indicator: pulsing red cross + "DOWNED" banner.
-		if downed:
+		# Downed indicator: "DOWNED" banner (the red cross is drawn in pass 2).
+		if bool(view.get("downed", false)):
 			var pulse := 0.65 + 0.35 * absf(sin(arena.clock * 6.0))
-			var c := Color(1.0, 0.35, 0.3, pulse)
-			var dc := Vector2(feet.x, top_y + 22.0)
-			draw_rect(Rect2(dc.x - 2.0, dc.y - 8.0, 4.0, 16.0), c)
-			draw_rect(Rect2(dc.x - 8.0, dc.y - 2.0, 16.0, 4.0), c)
 			UiKit.draw_text_centered(self, "DOWNED", feet.x, top_y + 40.0, 8, Color(1.0, 0.45, 0.4, pulse), true, true, 0, Color(0.02, 0.04, 0.07, 0.9))
-	# Revive progress bar (local helper) over the target.
+	_draw_revive_labels(local_id, ground_y)
+
+
+func _actor_feet(view: Dictionary, ground_y: float) -> Vector2:
+	return view.get("render_pos", Vector2(float(view.get("x", 0.0)), ground_y))
+
+
+func _enemy_top_y(view: Dictionary, feet: Vector2) -> float:
+	return feet.y - float(view.get("visualHeight", ActorScale.HERO_VISUAL_HEIGHT)) - 10.0
+
+
+## Revive progress bars in the world layer: over the teammate the local hero is
+## reviving, and over the local hero while a teammate revives them.
+func _draw_revive_bars(local_id: String, ground_y: float) -> void:
 	var you2: Dictionary = arena.you
 	var target_id := str(you2.get("reviveTarget", ""))
 	if target_id != "" and arena.players.has(target_id):
 		var tv: Dictionary = arena.players[target_id]
-		var tpos: Vector2 = tv.get("render_pos", Vector2(float(tv.get("x", 0.0)), float(arena.ground_y)))
+		var tpos: Vector2 = tv.get("render_pos", Vector2(float(tv.get("x", 0.0)), ground_y))
 		if not _in_view(tpos.x, 130.0):
 			target_id = ""
 	if target_id != "" and arena.players.has(target_id):
 		var tv: Dictionary = arena.players[target_id]
-		var tpos: Vector2 = tv.get("render_pos", Vector2(float(tv.get("x", 0.0)), float(arena.ground_y)))
+		var tpos: Vector2 = tv.get("render_pos", Vector2(float(tv.get("x", 0.0)), ground_y))
 		var hold := maxf(0.01, float(you2.get("reviveHoldSeconds", 10.0)))
 		var ratio2 := clampf(float(you2.get("reviveProgress", 0.0)) / hold, 0.0, 1.0)
 		var by := tpos.y - ActorScale.HERO_VISUAL_HEIGHT - 22.0
 		_draw_progress_bar(Vector2(tpos.x, by), 84.0, ratio2, Color("6fd36f"), Color("b9f7b9"))
-		UiKit.draw_text_centered(self, "REVIVING %s  %d%%" % [str(tv.get("name", "")).to_upper(), int(floor(ratio2 * 100.0 + 0.001))], tpos.x, by - 12.0, 8, Color("b9f7b9"), true, true, 0, Color(0.02, 0.04, 0.07, 0.9))
-	# Being revived (local downed player) progress bar over own body.
 	var helper_id := str(you2.get("beingRevivedBy", ""))
 	if helper_id != "" and arena.players.has(local_id):
 		var lv: Dictionary = arena.players[local_id]
-		var lpos: Vector2 = lv.get("render_pos", Vector2(float(lv.get("x", 0.0)), float(arena.ground_y)))
-		var hold2 := maxf(0.01, float(you2.get("reviveHoldSeconds", 10.0)))
+		var lpos: Vector2 = lv.get("render_pos", Vector2(float(lv.get("x", 0.0)), ground_y))
+		var by2 := lpos.y - ActorScale.HERO_VISUAL_HEIGHT - 22.0
+		var ratio3 := clampf(float(arena.being_revived_progress), 0.0, 1.0)
+		_draw_progress_bar(Vector2(lpos.x, by2), 84.0, ratio3, Color("6fd36f"), Color("b9f7b9"))
+
+
+## Labels of the revive bars (same conditions as _draw_revive_bars).
+func _draw_revive_labels(local_id: String, ground_y: float) -> void:
+	var you2: Dictionary = arena.you
+	var target_id := str(you2.get("reviveTarget", ""))
+	if target_id != "" and arena.players.has(target_id):
+		var tv: Dictionary = arena.players[target_id]
+		var tpos: Vector2 = tv.get("render_pos", Vector2(float(tv.get("x", 0.0)), ground_y))
+		if not _in_view(tpos.x, 130.0):
+			target_id = ""
+	if target_id != "" and arena.players.has(target_id):
+		var tv: Dictionary = arena.players[target_id]
+		var tpos: Vector2 = tv.get("render_pos", Vector2(float(tv.get("x", 0.0)), ground_y))
+		var hold := maxf(0.01, float(you2.get("reviveHoldSeconds", 10.0)))
+		var ratio2 := clampf(float(you2.get("reviveProgress", 0.0)) / hold, 0.0, 1.0)
+		var by := tpos.y - ActorScale.HERO_VISUAL_HEIGHT - 22.0
+		UiKit.draw_text_centered(self, "REVIVING %s  %d%%" % [str(tv.get("name", "")).to_upper(), int(floor(ratio2 * 100.0 + 0.001))], tpos.x, by - 12.0, 8, Color("b9f7b9"), true, true, 0, Color(0.02, 0.04, 0.07, 0.9))
+	var helper_id := str(you2.get("beingRevivedBy", ""))
+	if helper_id != "" and arena.players.has(local_id):
+		var lv: Dictionary = arena.players[local_id]
+		var lpos: Vector2 = lv.get("render_pos", Vector2(float(lv.get("x", 0.0)), ground_y))
 		var by2 := lpos.y - ActorScale.HERO_VISUAL_HEIGHT - 22.0
 		var helper_name := str((arena.players[helper_id] as Dictionary).get("name", "TEAMMATE")).to_upper() if arena.players.has(helper_id) else "TEAMMATE"
 		var ratio3 := clampf(float(arena.being_revived_progress), 0.0, 1.0)
-		_draw_progress_bar(Vector2(lpos.x, by2), 84.0, ratio3, Color("6fd36f"), Color("b9f7b9"))
 		UiKit.draw_text_centered(self, "%s IS REVIVING YOU  %d%%" % [helper_name, int(floor(ratio3 * 100.0 + 0.001))], lpos.x, by2 - 12.0, 8, Color("b9f7b9"), true, true, 0, Color(0.02, 0.04, 0.07, 0.9))
 
 

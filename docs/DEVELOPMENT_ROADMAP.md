@@ -454,6 +454,17 @@ Limits: a full Mission 1 play-through on the live link was not run (checked to t
 
 ---
 
+## Frame Rate Pass — Co-op First Camp (2026-12-24)
+
+Not a numbered phase and no game-rule change: the co-op HUD no longer redraws for timers and fields it does not draw, the hurt vignette is drawn on its own layer, bandit/player overlays are drawn in three batched passes and the effects layer only redraws when it has something to show. Full notes: README, "Frame Rate Pass — Co-op First Camp (2026-12-24)"; [Phase 10 Report §12.11](PHASE_10_REPORT.md).
+
+- **Before (first camp, 3 bandits in view, 2 players, local Web export in Cloud Chromium):** 59–65 draw calls on HUD-redraw frames (21 of 21 HUD ticks redrew during the fight), 36–39 without; 29.0 ms mean / 33.3 ms median frame time; 32–37 fps.
+- **After:** 27–35 draw calls (median 30–32), 23.3–24.6 ms mean / 16.7 ms median, 41–43 fps; HUD redraws 2–3 per 0.85 s.
+- **Files:** `client/src/mission/mp_mission.gd`, `client/src/mission/mp_world.gd`, `client/src/mission/mp_fx.gd`; refreshed export `client/build/web/index.pck` (18,964,340 bytes, SHA-256 `eeacaadc53003b004ad40ec6cd99141906937dcf5285d38d50e22bfd48233ac4`).
+- **Checks:** `tools/test_phase8.gd` 1210 / 0, `tools/test_feedback.gd` 201 / 0, `tools/test_mp_client.gd` 30 / 0; browser screenshots of the camp and a fight looked intact. Not checked: real GPU, other browsers, a 4-player party, hosted copies.
+
+---
+
 ## Hosted Copies Updated — Tutorial Build (2026-12-24)
 
 Not a numbered phase and no game-rule change: Fly.io, Freebuff and GitHub Pages now serve the web export rebuilt from `main` (`ef98a3b`); `index.pck` 18,948,248 bytes, SHA-256 `e2dca13b10f7eeadef709822f9de53eeb1e4db01b76a1000b534412500b58546`. Full notes: README, "Hosted Copies Updated — Tutorial Build (2026-12-24)".

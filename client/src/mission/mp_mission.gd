@@ -125,6 +125,10 @@ var hud: Control = null
 var _hud_viewport: SubViewport = null
 var _hud_canvas: Control = null
 var hud_cache: TextureRect = null
+## Hurt vignette on its own layer (see _update_hurt_vignette).
+var _hurt_layer: CanvasLayer = null
+var _hurt_vignette: Control = null
+var _hurt_shown := false
 var local_node: Node2D = null
 
 # Overlays / HUD state.
@@ -189,6 +193,21 @@ func _ready() -> void:
 	camera.name = "CameraRig"
 	add_child(camera)
 	camera.configure(Rect2(0.0, 0.0, width, VIEW_H), Settings.camera_zoom)
+
+	# Hurt vignette outside the cached HUD: it fades at frame rate without
+	# forcing a HUD redraw. Layer 5 is above the world and below the HUD (10).
+	_hurt_layer = CanvasLayer.new()
+	_hurt_layer.name = "HurtLayer"
+	_hurt_layer.layer = 5
+	add_child(_hurt_layer)
+	_hurt_vignette = Control.new()
+	_hurt_vignette.name = "HurtVignette"
+	_hurt_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hurt_vignette.position = Vector2.ZERO
+	_hurt_vignette.size = Vector2(VIEW_W, VIEW_H)
+	_hurt_vignette.visible = false
+	_hurt_vignette.draw.connect(_draw_hurt_vignette)
+	_hurt_layer.add_child(_hurt_vignette)
 
 	hud_layer = CanvasLayer.new()
 	hud_layer.name = "HudLayer"
@@ -693,6 +712,7 @@ func _begin(start_msg: Dictionary) -> void:
 	confirm_leave = false
 	_toasts.clear()
 	_hurt_flash = 0.0
+	_update_hurt_vignette()
 	_local_hurt = 0.0
 	_being_revived_by = ""
 	_being_revived_started = 0.0
@@ -1706,6 +1726,7 @@ func _physics_process(delta: float) -> void:
 	if not active:
 		return
 	_being_revived_tick(delta)
+	_update_hurt_vignette()
 	if result_overlay or confirm_leave:
 		_jump_latch = false
 		_dash_latch = false
@@ -1890,6 +1911,29 @@ func _being_revived_tick(delta: float) -> void:
 		_local_hurt = maxf(0.0, _local_hurt - delta)
 
 
+## Redrawn only while the hurt flash decays (every frame), outside the HUD cache.
+func _draw_hurt_vignette() -> void:
+	if _hurt_vignette == null or not is_instance_valid(_hurt_vignette):
+		return
+	var a := clampf(_hurt_flash / 0.3, 0.0, 1.0) * 0.35
+	_hurt_vignette.draw_rect(Rect2(0, 0, VIEW_W, 26), Color(1.0, 0.15, 0.12, a))
+	_hurt_vignette.draw_rect(Rect2(0, VIEW_H - 26, VIEW_W, 26), Color(1.0, 0.15, 0.12, a))
+	_hurt_vignette.draw_rect(Rect2(0, 0, 22, VIEW_H), Color(1.0, 0.15, 0.12, a))
+	_hurt_vignette.draw_rect(Rect2(VIEW_W - 22, 0, 22, VIEW_H), Color(1.0, 0.15, 0.12, a))
+
+
+func _update_hurt_vignette() -> void:
+	if _hurt_vignette == null or not is_instance_valid(_hurt_vignette):
+		return
+	var show := _hurt_flash > 0.0
+	if not show and not _hurt_shown:
+		return
+	_hurt_shown = show
+	_hurt_vignette.visible = show
+	if show:
+		_hurt_vignette.queue_redraw()
+
+
 # ---------------------------------------------------------------------------
 # Per-frame visual update
 # ---------------------------------------------------------------------------
@@ -2045,45 +2089,80 @@ func _refresh_hud(delta: float) -> void:
 		_request_hud_redraw()
 
 
-func _player_hud_sig(v: Dictionary, local: bool) -> String:
+## Own panel + buff strip (see _draw_own_frame, _draw_buff_strip): only what is drawn.
+func _own_hud_sig(v: Dictionary) -> String:
 	if v.is_empty():
 		return "-"
+	var hero_def: Dictionary = heroes_data.get(str(v.get("heroId", "")), {})
 	var parts: PackedStringArray = PackedStringArray()
-	parts.append("%s,%s,%d,%d,%d,%d,%d,%d,%d,%s,%s,%s,%s,%s,%s,%s" % [
+	parts.append("%s,%s,%d,%d,%d,%d,%d,%d,%d,%s,%s,%s,%s,%s,%s" % [
 		str(v.get("name", "")), str(v.get("heroId", "")),
 		int(ceil(float(v.get("hp", 0.0)))), int(roundf(float(v.get("maxHp", 1.0)))),
 		int(floor(float(v.get("mana", 0.0)))), int(roundf(float(v.get("maxMana", 1.0)))),
 		int(floor(float(v.get("stamina", 0.0)))), int(roundf(float(v.get("maxStamina", 1.0)))),
 		int(v.get("potions", 0)), str(v.get("connected", true)), str(v.get("downed", false)),
 		str(v.get("frozen", false)), str(v.get("stunned", false)), str(v.get("blocking", false)),
-		str(v.get("dashing", false)), str(v.get("heroId", "")),
+		"1" if float(v.get("shield", 0.0)) > 0.0 else "0",
 	])
-	parts.append("%d" % int(roundf(float(v.get("shield", 0.0)))))
-	if local:
-		parts.append(str(v.get("oneshot", "")))
+	# Ability chip: only the ability1 cooldown is drawn ("VOLLEY 7.9S" or READY).
 	var cds: Variant = v.get("cooldowns", {})
 	if cds is Dictionary:
 		var cd: Dictionary = cds
-		for k in cd:
-			parts.append("%s:%.1f" % [str(k), float(cd[k])])
+		for ab in hero_def.get("abilities", []):
+			if ab is Dictionary and str((ab as Dictionary).get("inputSlot", "")) == "ability1":
+				var ab_id := str((ab as Dictionary).get("id", ""))
+				var rem := float(cd.get(ab_id, 0.0))
+				parts.append("%s:%.1f:%s" % [ab_id, rem, "1" if rem > 0.05 else "0"])
+	# Buff strip: up to 3 buffs with whole seconds.
 	var buffs: Variant = v.get("buffs", [])
 	if buffs is Array:
+		var shown := 0
 		for b in buffs:
-			if b is Dictionary:
-				parts.append("%s:%.0f:%d" % [str((b as Dictionary).get("name", (b as Dictionary).get("id", ""))), float((b as Dictionary).get("remaining", 0.0)), int((b as Dictionary).get("stacks", 1))])
+			if not (b is Dictionary) or shown >= 3:
+				continue
+			var bd: Dictionary = b
+			parts.append("%s:%s:%d" % [str(bd.get("name", bd.get("id", ""))), str(bd.get("color", "")), int(ceil(float(bd.get("remaining", 0.0))))])
+			shown += 1
 	return ",".join(parts)
 
 
+## Teammate tab (see _draw_teammate_tab): name, state and health only.
+func _mate_hud_sig(v: Dictionary) -> String:
+	if v.is_empty():
+		return "-"
+	return "%s,%s,%s,%d,%d" % [str(v.get("name", "")), str(v.get("connected", true)), str(v.get("downed", false)), int(ceil(float(v.get("hp", 0.0)))), int(roundf(float(v.get("maxHp", 1.0))))]
+
+
+## Fade step of a toast in its last 0.6 s: 0 = fully visible, 10 = gone.
+func _toast_fade_step(toast: Dictionary) -> int:
+	var t := float(toast["t"])
+	var ttl := float(toast["ttl"])
+	if t < ttl - 0.6:
+		return 0
+	return int(floor(clampf((ttl - t) / 0.6, 0.0, 1.0) * 10.0))
+
+
+## The 4 toasts the HUD draws (see _draw_toasts): text, colour and fade step.
+func _toasts_hud_sig() -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for toast in _toasts.slice(maxi(0, _toasts.size() - 4)):
+		parts.append("%s~%s~%d" % [str(toast["text"]), str(toast["color"]), _toast_fade_step(toast)])
+	return "|".join(parts)
+
+
 ## Everything the online HUD canvas shows, rounded to what is visible.
+## Timers that are not drawn at their full rate must not change the signature:
+## toast timers, hurt flash, hidden mission fields and smooth revive counters
+## each forced HUD redraws at 20 Hz for seconds (2026-12-24 frame-rate pass).
 func _hud_signature() -> String:
 	var parts: PackedStringArray = PackedStringArray()
-	parts.append("act=%s|res=%s|leave=%s|armed=%s|hurt=%d|next=%s|fps=%d" % [
+	parts.append("act=%s|res=%s|leave=%s|armed=%s|next=%s|fps=%d" % [
 		str(active), str(result_overlay), str(confirm_leave), str(ability_armed),
-		int(roundf(_hurt_flash * 100.0)), str(next_pending),
+		str(next_pending),
 		int(round(Engine.get_frames_per_second())) if Settings.fps_counter else 0,
 	])
 	parts.append("net=%s,%d" % [str(Net.status), int(roundf(Net.latency_ms))])
-	parts.append("me=" + _player_hud_sig(players.get(local_id, {}), true))
+	parts.append("me=" + _own_hud_sig(players.get(local_id, {})))
 	var order: Array = []
 	for entry in start.get("players", []):
 		if entry is Dictionary and players.has(str((entry as Dictionary).get("id", ""))):
@@ -2095,10 +2174,24 @@ func _hud_signature() -> String:
 		var pid := str(pid_v)
 		if pid == local_id:
 			continue
-		parts.append("p=" + _player_hud_sig(players[pid], false))
-	# Only the fields of `you` that the HUD shows (ackSeq and similar counters change every snapshot).
-	parts.append("you=%s,%s,%.1f,%.2f,%.2f" % [str(you.get("reviveTarget", "")), str(you.get("beingRevivedBy", "")), float(you.get("reviveHoldSeconds", 10.0)), float(you.get("reviveProgress", 0.0)), float(you.get("interactProgress", 0.0))])
-	parts.append("ms=" + str(mission_state))
+		parts.append("p=" + _mate_hud_sig(players[pid]))
+	# Only what the HUD draws from `you`: the big revive bar (2% steps, see
+	# _draw_progress_bars) and whether an interact hold shows its hint.
+	var rt := str(you.get("reviveTarget", ""))
+	var rb := str(you.get("beingRevivedBy", ""))
+	var hold := maxf(0.01, float(you.get("reviveHoldSeconds", 10.0)))
+	var rv_q := int(floor(clampf(float(you.get("reviveProgress", 0.0)) / hold, 0.0, 1.0) * 50.0 + 0.001)) if rt != "" else 0
+	var br_q := int(floor(clampf(being_revived_progress, 0.0, 1.0) * 50.0 + 0.001)) if rb != "" else 0
+	parts.append("you=%s,%s,%.1f,%d,%d,%s" % [rt, rb, hold, br_q, rv_q, "1" if float(you.get("interactProgress", 0.0)) > 0.01 else "0"])
+	# Only the mission fields the HUD prints (bossIntro, soften and wipes are not drawn).
+	parts.append("ms=%s,%d,%d,%d,%d,%d,%d,%d,%d,%s" % [
+		str(mission_state.get("state", "")),
+		int(mission_state.get("wavesCleared", 0)), int(mission_state.get("wavesTotal", 0)),
+		int(mission_state.get("banditsAlive", 0)), int(mission_state.get("rescued", 0)),
+		int(mission_state.get("totalCivilians", 0)),
+		int(checkpoint_info.get("enemyHpPercent", 100)), int(checkpoint_info.get("bonusPotions", 0)),
+		0 if checkpoint_info.is_empty() else 1, str(checkpoint_info.get("sectionName", "")),
+	])
 	var boss_sig := "-"
 	for eid in enemies:
 		var ev: Dictionary = enemies[eid]
@@ -2106,7 +2199,7 @@ func _hud_signature() -> String:
 			boss_sig = "%s,%d,%d" % [str(ev.get("name", "")), int(ceil(float(ev.get("hp", 0.0)))), int(roundf(float(ev.get("maxHp", 1.0))))]
 			break
 	parts.append("boss=" + boss_sig)
-	parts.append("toasts=" + str(_toasts))
+	parts.append("toasts=" + _toasts_hud_sig())
 	parts.append("hint=" + _hint_text + "|m=" + str(start.get("missionName", "")))
 	parts.append("res=" + str(results) + "|ns=" + str(next_status))
 	return "|".join(parts)
@@ -2199,13 +2292,6 @@ func _draw_hud(ci: CanvasItem) -> void:
 	if not active and not result_overlay:
 		UiKit.draw_text_centered(ci, "LOADING MISSION...", 320, 170, 16, UiKit.COLOR_GOLD_LIGHT, true)
 		return
-	# Hurt vignette.
-	if _hurt_flash > 0.0:
-		var a := clampf(_hurt_flash / 0.3, 0.0, 1.0) * 0.35
-		ci.draw_rect(Rect2(0, 0, VIEW_W, 26), Color(1.0, 0.15, 0.12, a))
-		ci.draw_rect(Rect2(0, VIEW_H - 26, VIEW_W, 26), Color(1.0, 0.15, 0.12, a))
-		ci.draw_rect(Rect2(0, 0, 22, VIEW_H), Color(1.0, 0.15, 0.12, a))
-		ci.draw_rect(Rect2(VIEW_W - 22, 0, 22, VIEW_H), Color(1.0, 0.15, 0.12, a))
 	if active:
 		_draw_party_frames(ci)
 		_draw_mission_panel(ci)
@@ -2562,13 +2648,16 @@ func _draw_progress_bars(ci: CanvasItem) -> void:
 	if target_id != "" and players.has(target_id):
 		var tv: Dictionary = players[target_id]
 		var hold := maxf(0.01, float(you.get("reviveHoldSeconds", 10.0)))
-		var prog := clampf(float(you.get("reviveProgress", 0.0)) / hold, 0.0, 1.0)
-		_draw_big_bar(ci, 446.0, 300.0, 200.0, prog, Color("6fd36f"), "REVIVING %s   %d%%   (HOLD REVIVE)" % [str(tv.get("name", "TEAMMATE")).to_upper(), int(floor(prog * 100.0 + 0.001))], Color("b9f7b9"))
+		# 2% steps: the smooth bar is drawn in the world layer; the HUD copy only
+		# redraws when a step is reached (2026-12-24 frame-rate pass).
+		var prog := floorf(clampf(float(you.get("reviveProgress", 0.0)) / hold, 0.0, 1.0) * 50.0 + 0.001) / 50.0
+		_draw_big_bar(ci, 446.0, 300.0, 200.0, prog, Color("6fd36f"), "REVIVING %s   %d%%   (HOLD REVIVE)" % [str(tv.get("name", "TEAMMATE")).to_upper(), int(roundf(prog * 100.0))], Color("b9f7b9"))
 	# Local downed player being revived.
 	var helper := str(you.get("beingRevivedBy", ""))
 	if helper != "" and helper != target_id:
 		var helper_name := str((players[helper] as Dictionary).get("name", "TEAMMATE")).to_upper() if players.has(helper) else "TEAMMATE"
-		_draw_big_bar(ci, 446.0, 300.0, 200.0, being_revived_progress, Color("6fd36f"), "%s IS REVIVING YOU   %d%%" % [helper_name, int(floor(being_revived_progress * 100.0 + 0.001))], Color("b9f7b9"))
+		var br_prog := floorf(clampf(being_revived_progress, 0.0, 1.0) * 50.0 + 0.001) / 50.0
+		_draw_big_bar(ci, 446.0, 300.0, 200.0, br_prog, Color("6fd36f"), "%s IS REVIVING YOU   %d%%" % [helper_name, int(roundf(br_prog * 100.0))], Color("b9f7b9"))
 
 
 ## Full Mission 1: named boss bar, built from the snapshot enemy state so every
@@ -2620,9 +2709,8 @@ func _draw_toasts(ci: CanvasItem) -> void:
 	# Keep the wave and event toasts clear of the boss bar.
 	var y := 112.0 if _boss_bar_visible else 72.0
 	for toast in shown:
-		var t := float(toast["t"])
-		var ttl := float(toast["ttl"])
-		var alpha := 1.0 if t < ttl - 0.6 else clampf((ttl - t) / 0.6, 0.0, 1.0)
+		var fade := _toast_fade_step(toast)
+		var alpha := 1.0 if fade <= 0 else float(fade) / 10.0
 		var col: Color = toast["color"]
 		UiKit.draw_text_centered(ci, str(toast["text"]), 321.0, y + 1.0, 8, Color(0.02, 0.03, 0.06, 0.9 * alpha), true)
 		UiKit.draw_text_centered(ci, str(toast["text"]), 320.0, y, 8, Color(col.r, col.g, col.b, alpha), true)
