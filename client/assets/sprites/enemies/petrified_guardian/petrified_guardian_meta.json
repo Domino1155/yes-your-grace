@@ -1,0 +1,65 @@
+{
+  "enemy": "petrified_guardian",
+  "cell": 128,
+  "cellW": 128,
+  "cellH": 112,
+  "fps_default": 10,
+  "animations": [
+    {
+      "name": "idle",
+      "fps": 6,
+      "loop": true,
+      "frames": 4,
+      "strip_right": "strips/idle_right.png",
+      "strip_left": "strips/idle_left.png"
+    },
+    {
+      "name": "walk",
+      "fps": 8,
+      "loop": true,
+      "frames": 8,
+      "strip_right": "strips/walk_right.png",
+      "strip_left": "strips/walk_left.png"
+    },
+    {
+      "name": "alert",
+      "fps": 10,
+      "loop": false,
+      "frames": 4,
+      "strip_right": "strips/alert_right.png",
+      "strip_left": "strips/alert_left.png"
+    },
+    {
+      "name": "attack_cleave",
+      "fps": 10,
+      "loop": false,
+      "frames": 12,
+      "strip_right": "strips/attack_cleave_right.png",
+      "strip_left": "strips/attack_cleave_left.png"
+    },
+    {
+      "name": "attack_slam",
+      "fps": 8,
+      "loop": false,
+      "frames": 13,
+      "strip_right": "strips/attack_slam_right.png",
+      "strip_left": "strips/attack_slam_left.png"
+    },
+    {
+      "name": "hurt",
+      "fps": 12,
+      "loop": false,
+      "frames": 3,
+      "strip_right": "strips/hurt_right.png",
+      "strip_left": "strips/hurt_left.png"
+    },
+    {
+      "name": "die",
+      "fps": 10,
+      "loop": false,
+      "frames": 10,
+      "strip_right": "strips/die_right.png",
+      "strip_left": "strips/die_left.png"
+    }
+  ]
+}

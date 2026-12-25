@@ -371,6 +371,17 @@ The heroes use the relic. They see a vision of Lord Malrec standing before an en
 >
 > "He is its prisoner... or perhaps its guardian."
 
+#### Gameplay delivery for Mission 4
+
+- Mission 4 is playable (2026-12-25 content drop, see [PHASE_18_REPORT.md](PHASE_18_REPORT.md)).
+- Cutscene videos (2026-12-25): pre-mission intro `mission_4_intro` (53 s, BEGIN → cutscene screen), boss arrival `mission_4_boss_thyria` (31 s, overlay on the boss wave) and boss defeat `mission_4_boss_defeat` (42 s, overlay after Thyria dies, before MISSION SUCCESS). The 5.4 s in-engine `thyria_intro` timeline (name "THYRIA, THE GORGON QUEEN", title "MISTRESS OF THE TEMPLE OF MIRRORS", toast "THYRIA AWAITS", music `boss_thyria`) and the 3.8 s Eye of Truth clue ("Drakmor is not the master of this darkness... Seek the Skyreach Peaks." - Thyria) stay in data as fallbacks. See [PHASE_18_REPORT.md](PHASE_18_REPORT.md) §10.
+- Gorgon faction: Petrified Guardian (heavy melee), Gorgon Stalker (ranged), Petrified Sentinel (elite, stone ward for allies) and the boss Thyria, the Gorgon Queen (six attacks, phase 2 at 50 % HP with Serpent Army and Stone Prison).
+- Mirror-beam lanes: the lane hazard system with the kind `mirror_beam` (warning "MIRROR BEAM CHARGING  -  GET CLEAR!", flash hit, safe hint "MIRROR BEAM LANE  -  CROSS RIGHT AFTER THE FLASH"), 3 lanes in the Hall of Mirrors, the Mirror Court and the Sun Terrace.
+- 12 sections, 16 regular waves = 62 gorgon spawns + boss (encounter HP scale 2.0×), 4 captured travellers, 10 loot containers, temple_of_mirrors procedural theme, online co-op slice `m4_mirror_slice`.
+- Mission 3 `nextMissionId` now points to Mission 4; Mission 4 ends in MORE MISSIONS COMING SOON and the completion summary points to Mission 5 (Skyreach Peaks).
+
+---
+
 #### Connection to Mission 5
 
 The Eye of Truth reveals the location of another relic. It lies beyond the mountains, in the ancient Skyreach Peaks. The heroes must travel through the territory of the Harpies to reach it.

@@ -1296,8 +1296,8 @@ func _update_hazards(dt: float) -> void:
 ## toward the nearer lane edge.
 func _fire_arrow_volley(hz: Dictionary) -> void:
 	hazard_events.append({"type": "hazard_volley", "hazardId": hz["id"], "at": snappedf(wave_clock, 0.01)})
-	var grave_fire := str(hz.get("kind", "arrow_volley")) == "grave_fire"
-	Audio.play_sfx("magic_hit" if grave_fire else "arrow_hit")
+	var magic_lane := str(hz.get("kind", "arrow_volley")) in ["grave_fire", "mirror_beam"]
+	Audio.play_sfx("magic_hit" if magic_lane else "arrow_hit")
 	if camera != null and _hazard_near_hero(hz):
 		camera.add_shake(0.18)
 	if hero == null or hero.downed or not hero.is_targetable() or not hero.on_ground:
@@ -3245,10 +3245,16 @@ func _interact_label() -> String:
 func hud_hint2() -> String:
 	var lane: Dictionary = _hero_in_hazard()
 	if not lane.is_empty():
-		if str(lane.get("kind", "arrow_volley")) == "grave_fire":
+		var lane_kind := str(lane.get("kind", "arrow_volley"))
+		if lane_kind == "grave_fire" or lane_kind == "mirror_beam":
+			var lane_name := str(lane.get("name", "Grave Fire")).to_upper()
+			if lane_kind == "mirror_beam":
+				if str(lane["phase"]) == HAZARD_WARNING:
+					return "%s CHARGING  -  GET CLEAR!" % lane_name
+				return "%s LANE  -  CROSS RIGHT AFTER THE FLASH" % lane_name
 			if str(lane["phase"]) == HAZARD_WARNING:
-				return "GRAVE FIRE RISING  -  GET CLEAR!"
-			return "GRAVE FIRE LANE  -  CROSS RIGHT AFTER THE BURN"
+				return "%s RISING  -  GET CLEAR!" % lane_name
+			return "%s LANE  -  CROSS RIGHT AFTER THE BURN" % lane_name
 		if str(lane["phase"]) == HAZARD_WARNING:
 			return "VOLLEY INCOMING  -  GET CLEAR!"
 		return "ARROW VOLLEY LANE  -  CROSS RIGHT AFTER THE VOLLEY"

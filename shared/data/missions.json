@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "0.5.0",
+  "dataVersion": "0.6.0",
   "startMissionId": "mission_1_bandit_territory",
   "progressionNotes": [
     "Missions run in order. After a win, the progression manager reads nextMissionId from the completed mission.",
-    "Mission 2 (Blackthorn Fortress) leads to Mission 3 (The Forgotten Graveyard). Mission 3's nextMissionId is null, so the client shows More Missions Coming Soon with Replay Mission and Return to Main Menu.",
+    "Mission 2 (Blackthorn Fortress) leads to Mission 3 (The Forgotten Graveyard). Mission 3 leads to Mission 4 (The Temple of Mirrors). Mission 4's nextMissionId is null, so the client shows More Missions Coming Soon with Replay Mission and Return to Main Menu.",
     "A next mission loads only after every connected player confirms. Only configured missions can load."
   ],
   "missions": [
@@ -1319,7 +1319,7 @@
         "target": 17,
         "max": 20
       },
-      "nextMissionId": null,
+      "nextMissionId": "mission_4_temple_of_mirrors",
       "enemyPlural": "UNDEAD",
       "advanceGoal": "PUSH DEEPER INTO THE BURIAL CITY",
       "clearGoal": "CLEAR THE UNDEAD IN THIS AREA",
@@ -1849,6 +1849,595 @@
         "title": "Mission Success",
         "summary": "Vespera has fallen. Her breaking staff releases the souls she held, and her last words name the five relics and the failing Eternal Seal. She sends the heroes to the Temple of Mirrors.",
         "bossDefeated": "Vespera, the Necromancer Queen"
+      }
+    },
+    {
+      "id": "mission_4_temple_of_mirrors",
+      "order": 4,
+      "chapter": "Mission 4",
+      "name": "The Temple of Mirrors",
+      "encounterId": "m4_mirror_slice",
+      "description": "Follow Vespera's dying words to the Temple of Mirrors, an ancient temple carved into the mountain and filled with marble pillars, golden ornaments, mirrors and petrified warriors. Fight the gorgons and the stone guardians, free the captured travellers, cross the mirror-beam lanes, and defeat Thyria, the Gorgon Queen, who guards the relic called the Eye of Truth. The Eye shows the way to the Skyreach Peaks.",
+      "briefing": "Vespera's last words name the Temple of Mirrors and its gorgon queen. Petrified warriors and gorgon stalkers hold the halls, and beams of light sweep the mirror lanes. Break through the temple, free the captured travellers and take the Eye of Truth from Thyria.",
+      "environmentTheme": "temple_of_mirrors",
+      "music": {
+        "exploration": "mission_4_explore",
+        "combat": "mission_4_combat",
+        "boss": "boss_thyria",
+        "victory": "mission_4_victory",
+        "ambience": "hall"
+      },
+      "cutscene": {
+        "id": "mission_4_intro",
+        "video": "res://assets/video/mission_4_intro.ogv",
+        "durationSeconds": 53,
+        "skippable": true
+      },
+      "estimatedMinutes": {
+        "min": 16,
+        "target": 18,
+        "max": 21
+      },
+      "nextMissionId": null,
+      "enemyPlural": "GORGONS",
+      "advanceGoal": "PUSH DEEPER INTO THE TEMPLE OF MIRRORS",
+      "clearGoal": "CLEAR THE GORGONS IN THIS AREA",
+      "storyCard": {
+        "headline": "INTO THE TEMPLE OF MIRRORS",
+        "roadAhead": [
+          "MARBLE STEPS AND HALL OF MIRRORS  -  TIME YOUR RUNS THROUGH THE MIRROR BEAMS.",
+          "PETRIFIED GALLERY, GORGON ROOST AND PILLAR VAULT  -  FREE THE CAPTURED TRAVELLERS AND TAKE THE CACHE.",
+          "MIRROR COURT, ORACLE CHAMBER AND SUN TERRACE  -  STONE SENTINELS, GORGON STALKERS AND A SECOND MIRROR-BEAM LANE.",
+          "THYRIA'S THRONE  -  DEFEAT THE GORGON QUEEN AND RESCUE ALL 4 TRAVELLERS."
+        ],
+        "footer": "12 SECTIONS  -  ABOUT 18 MINUTES  -  UP TO 3 PLAYERS ON THE WEB LOBBY  -  WATCH THE MIRROR BEAMS"
+      },
+      "briefingCard": {
+        "summary": [
+          "FULL MISSION: 12 SECTIONS, ABOUT 18 MINUTES. WIN: DEFEAT THYRIA AND RESCUE ALL 4 TRAVELLERS.",
+          "TIME YOUR RUN THROUGH THE MIRROR-BEAM LANES, FREE THE CAPTURED TRAVELLERS IN THE TEMPLE HALLS,",
+          "BREAK SUPPLY CRATES AND PRESS {interact} TO OPEN CHESTS AND RESCUE TRAVELLERS."
+        ],
+        "enterLine": "CHOOSE BEGIN MISSION TO ENTER THE TEMPLE OF MIRRORS."
+      },
+      "sections": [
+        {
+          "id": "temple_gate",
+          "name": "The Temple Gate",
+          "kind": "intro",
+          "targetSeconds": 20,
+          "arenaLock": false,
+          "introText": "A marble stair climbs to a temple carved into the mountain. Statues line the road: warriors, travellers and beasts, all turned to stone. Some of them breathe. This is the Temple of Mirrors, where Thyria, the Gorgon Queen, keeps the Eye of Truth.",
+          "waves": [],
+          "loot": []
+        },
+        {
+          "id": "marble_steps",
+          "name": "The Marble Steps",
+          "kind": "combat",
+          "targetSeconds": 95,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "marble_steps_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "marble_steps.steps_west"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 1,
+                  "spawnPoint": "marble_steps.steps_west"
+                }
+              ]
+            },
+            {
+              "id": "marble_steps_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 1.8,
+              "spawns": [
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "marble_steps.steps_east"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 2,
+                  "spawnPoint": "marble_steps.steps_east"
+                }
+              ]
+            }
+          ],
+          "loot": []
+        },
+        {
+          "id": "hall_of_mirrors",
+          "name": "The Hall of Mirrors",
+          "kind": "traversal",
+          "targetSeconds": 60,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "hall_of_mirrors_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "hall_of_mirrors.far_hall"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 1,
+                  "spawnPoint": "hall_of_mirrors.far_hall"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "hall_of_mirrors_crate",
+              "containerId": "wooden_crate",
+              "spawnPoint": "hall_of_mirrors.far_hall"
+            }
+          ]
+        },
+        {
+          "id": "petrified_gallery",
+          "name": "The Petrified Gallery",
+          "kind": "combat",
+          "targetSeconds": 110,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "petrified_gallery_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "petrified_gallery.statue_row"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 2,
+                  "spawnPoint": "petrified_gallery.statue_row"
+                }
+              ]
+            },
+            {
+              "id": "petrified_gallery_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "petrified_gallery.statue_terrace"
+                },
+                {
+                  "enemyId": "petrified_sentinel",
+                  "count": 1,
+                  "spawnPoint": "petrified_gallery.statue_terrace"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 1,
+                  "spawnPoint": "petrified_gallery.statue_terrace"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "petrified_gallery_barrel",
+              "containerId": "barrel",
+              "spawnPoint": "petrified_gallery.statue_row"
+            },
+            {
+              "placementId": "petrified_gallery_supply",
+              "containerId": "supply_box",
+              "spawnPoint": "petrified_gallery.statue_terrace"
+            }
+          ]
+        },
+        {
+          "id": "gorgon_roost",
+          "name": "The Gorgon Roost",
+          "kind": "rescue",
+          "targetSeconds": 80,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "gorgon_roost_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "gorgon_roost.nest_west"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 1,
+                  "spawnPoint": "gorgon_roost.nest_west"
+                }
+              ]
+            },
+            {
+              "id": "gorgon_roost_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "gorgon_roost.nest_east"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 1,
+                  "spawnPoint": "gorgon_roost.nest_east"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "gorgon_roost_crate",
+              "containerId": "wooden_crate",
+              "spawnPoint": "gorgon_roost.nest_west"
+            }
+          ]
+        },
+        {
+          "id": "pillar_vault",
+          "name": "The Pillar Vault",
+          "kind": "elite_combat",
+          "targetSeconds": 100,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "pillar_vault_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 2,
+                  "spawnPoint": "pillar_vault.watch_deck"
+                },
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "pillar_vault.watch_deck"
+                }
+              ]
+            },
+            {
+              "id": "pillar_vault_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.2,
+              "spawns": [
+                {
+                  "enemyId": "petrified_sentinel",
+                  "count": 1,
+                  "spawnPoint": "pillar_vault.burial_vault"
+                },
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "pillar_vault.burial_vault"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 2,
+                  "spawnPoint": "pillar_vault.burial_vault"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "pillar_vault_chest",
+              "containerId": "treasure_chest",
+              "spawnPoint": "pillar_vault.burial_vault"
+            }
+          ]
+        },
+        {
+          "id": "mirror_court",
+          "name": "The Mirror Court",
+          "kind": "elite_combat",
+          "targetSeconds": 110,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "mirror_court_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "mirror_court.court_west"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 2,
+                  "spawnPoint": "mirror_court.court_west"
+                }
+              ]
+            },
+            {
+              "id": "mirror_court_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "petrified_sentinel",
+                  "count": 1,
+                  "spawnPoint": "mirror_court.court_east"
+                },
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "mirror_court.court_east"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 2,
+                  "spawnPoint": "mirror_court.court_east"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "mirror_court_barrel",
+              "containerId": "barrel",
+              "spawnPoint": "mirror_court.court_west"
+            },
+            {
+              "placementId": "mirror_court_supply",
+              "containerId": "supply_box",
+              "spawnPoint": "mirror_court.court_east"
+            }
+          ]
+        },
+        {
+          "id": "oracle_chamber",
+          "name": "The Oracle Chamber",
+          "kind": "rescue",
+          "targetSeconds": 80,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "oracle_chamber_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "oracle_chamber.altar"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 2,
+                  "spawnPoint": "oracle_chamber.altar"
+                }
+              ]
+            },
+            {
+              "id": "oracle_chamber_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.0,
+              "spawns": [
+                {
+                  "enemyId": "petrified_sentinel",
+                  "count": 1,
+                  "spawnPoint": "oracle_chamber.apse"
+                },
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "oracle_chamber.apse"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 2,
+                  "spawnPoint": "oracle_chamber.apse"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "oracle_chamber_crate",
+              "containerId": "wooden_crate",
+              "spawnPoint": "oracle_chamber.altar"
+            }
+          ]
+        },
+        {
+          "id": "sun_terrace",
+          "name": "The Sun Terrace",
+          "kind": "traversal",
+          "targetSeconds": 45,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "sun_terrace_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 1,
+                  "spawnPoint": "sun_terrace.arch"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 1,
+                  "spawnPoint": "sun_terrace.arch"
+                }
+              ]
+            }
+          ],
+          "loot": []
+        },
+        {
+          "id": "queens_antechamber",
+          "name": "The Queen's Antechamber",
+          "kind": "elite_combat",
+          "targetSeconds": 100,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "queens_antechamber_1",
+              "trigger": "enter",
+              "delaySeconds": 0.6,
+              "spawns": [
+                {
+                  "enemyId": "petrified_sentinel",
+                  "count": 1,
+                  "spawnPoint": "queens_antechamber.guard_west"
+                },
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "queens_antechamber.guard_west"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 2,
+                  "spawnPoint": "queens_antechamber.guard_west"
+                }
+              ]
+            },
+            {
+              "id": "queens_antechamber_2",
+              "trigger": "previous_wave_cleared",
+              "delaySeconds": 2.2,
+              "spawns": [
+                {
+                  "enemyId": "petrified_sentinel",
+                  "count": 1,
+                  "spawnPoint": "queens_antechamber.guard_east"
+                },
+                {
+                  "enemyId": "petrified_guardian",
+                  "count": 2,
+                  "spawnPoint": "queens_antechamber.guard_east"
+                },
+                {
+                  "enemyId": "gorgon_stalker",
+                  "count": 2,
+                  "spawnPoint": "queens_antechamber.guard_east"
+                }
+              ]
+            }
+          ],
+          "loot": [
+            {
+              "placementId": "queens_antechamber_chest",
+              "containerId": "treasure_chest",
+              "spawnPoint": "queens_antechamber.guard_west"
+            },
+            {
+              "placementId": "queens_antechamber_barrel",
+              "containerId": "barrel",
+              "spawnPoint": "queens_antechamber.guard_east"
+            }
+          ]
+        },
+        {
+          "id": "inner_sanctum",
+          "name": "The Inner Sanctum",
+          "kind": "intro",
+          "targetSeconds": 20,
+          "arenaLock": false,
+          "introText": "The doors of the inner sanctum open onto a hall of mirrors. Statues of heroes and kings stand in silent rows. A woman's voice echoes through the chamber: another group of mortals, come for what they cannot understand.",
+          "waves": [],
+          "loot": []
+        },
+        {
+          "id": "thyria_throne",
+          "name": "Thyria, the Gorgon Queen",
+          "kind": "boss",
+          "targetSeconds": 210,
+          "arenaLock": true,
+          "waves": [
+            {
+              "id": "boss_spawn",
+              "trigger": "boss_intro",
+              "delaySeconds": 0.0,
+              "spawns": [
+                {
+                  "enemyId": "thyria",
+                  "count": 1,
+                  "spawnPoint": "thyria_throne.throne_centre"
+                }
+              ]
+            }
+          ],
+          "loot": []
+        }
+      ],
+      "civilians": [
+        {
+          "id": "civ_traveller_1",
+          "name": "Captured Traveller",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "gorgon_roost",
+          "spawnPoint": "gorgon_roost.nest_west",
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_traveller_2",
+          "name": "Captured Caravan Guard",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "mirror_court",
+          "spawnPoint": "mirror_court.court_west",
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_traveller_3",
+          "name": "Captured Performer",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "oracle_chamber",
+          "spawnPoint": "oracle_chamber.altar",
+          "rewardTableId": "standard_civilian"
+        },
+        {
+          "id": "civ_traveller_4",
+          "name": "Captured Mariner",
+          "civilianTypeId": "captured_villager",
+          "sectionId": "oracle_chamber",
+          "spawnPoint": "oracle_chamber.apse",
+          "rewardTableId": "standard_civilian"
+        }
+      ],
+      "boss": {
+        "enemyId": "thyria",
+        "sectionId": "thyria_throne",
+        "introCinematicId": "thyria_intro",
+        "arenaCameraLock": true,
+        "stopEnemySpawnsOnDeath": true
+      },
+      "completion": {
+        "title": "Mission Success",
+        "summary": "Thyria is beaten. She sees the heroes' insignia and shows them the Eye of Truth: Lord Malrec kneels before a black throne, a colossal dragon behind him, and a far larger shape moves beneath the earth. The Eye points beyond the mountains, to the Skyreach Peaks.",
+        "bossDefeated": "Thyria, the Gorgon Queen"
       }
     }
   ]

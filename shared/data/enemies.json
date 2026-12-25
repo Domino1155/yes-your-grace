@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": "0.5.0",
+  "dataVersion": "0.6.0",
   "factions": [
     {
       "id": "bandits",
@@ -32,6 +32,17 @@
         "skeleton_warrior",
         "bone_archer",
         "vespera"
+      ]
+    },
+    {
+      "id": "gorgons",
+      "name": "Gorgons",
+      "description": "The gorgon brood and the stone guardians that keep the Temple of Mirrors.",
+      "enemyIds": [
+        "petrified_guardian",
+        "gorgon_stalker",
+        "petrified_sentinel",
+        "thyria"
       ]
     }
   ],
@@ -1229,6 +1240,445 @@
           "stopEnemySpawns": true,
           "clueTitle": "AN ANCIENT TABLET",
           "clueLine": "\"The five relics... the Seal is failing... Seek the Temple of Mirrors.\" - Vespera"
+        },
+        "arena": {
+          "lockCamera": true,
+          "halfWidth": 520
+        }
+      },
+      "behaviors": []
+    },
+    {
+      "id": "petrified_guardian",
+      "name": "Petrified Guardian",
+      "factionId": "gorgons",
+      "tier": "regular",
+      "role": "Stone temple guardian (heavy melee)",
+      "description": "A warrior turned to living marble by the gorgons. Slow and hard to hurt: it closes in with a stone fist and a temple quake.",
+      "sprite": {
+        "cellWidth": 128,
+        "cellHeight": 112,
+        "bodyWidth": 50,
+        "bodyHeight": 70,
+        "visualHeight": 84
+      },
+      "stats": {
+        "hp": 75,
+        "damage": 18,
+        "moveSpeed": 78,
+        "defense": 0.2,
+        "attackIntervalSeconds": 1.6,
+        "flinchResistance": 0.3
+      },
+      "ai": {
+        "profile": "heavy_melee",
+        "detectRange": 300,
+        "disengageRange": 560,
+        "preferredRange": 84,
+        "helpRadius": 380,
+        "provokedDisengageRange": 900,
+        "repositionCooldownSeconds": 1.1
+      },
+      "attacks": [
+        {
+          "id": "guardian_stone_fist",
+          "name": "Stone Fist",
+          "kind": "melee_arc",
+          "minPhase": 1,
+          "range": 96,
+          "arcDegrees": 100,
+          "baseDamage": 1,
+          "damageScale": 1.0,
+          "cooldownSeconds": 2.0,
+          "telegraphSeconds": 0.5,
+          "activeSeconds": 0.2,
+          "recoverySeconds": 0.5,
+          "knockback": 130,
+          "animation": "attack_cleave",
+          "vfx": "enemy_slash"
+        },
+        {
+          "id": "guardian_temple_quake",
+          "name": "Temple Quake",
+          "kind": "aoe_self",
+          "minPhase": 1,
+          "triggerRange": 116,
+          "radius": 138,
+          "baseDamage": 3,
+          "damageScale": 1.0,
+          "cooldownSeconds": 7.0,
+          "telegraphSeconds": 0.8,
+          "activeSeconds": 0.2,
+          "recoverySeconds": 0.65,
+          "knockback": 170,
+          "animation": "attack_slam",
+          "vfx": "ground_slam"
+        }
+      ],
+      "behaviors": []
+    },
+    {
+      "id": "gorgon_stalker",
+      "name": "Gorgon Stalker",
+      "factionId": "gorgons",
+      "tier": "regular",
+      "role": "Gorgon ranged skirmisher",
+      "description": "A jade-scaled gorgon huntress who keeps her distance and spits a venom bolt that burns on impact.",
+      "sprite": {
+        "cellWidth": 96,
+        "cellHeight": 96,
+        "bodyWidth": 26,
+        "bodyHeight": 52,
+        "visualHeight": 64
+      },
+      "stats": {
+        "hp": 42,
+        "damage": 14,
+        "moveSpeed": 110,
+        "defense": 0.05,
+        "attackIntervalSeconds": 2.2,
+        "flinchResistance": 0.0
+      },
+      "ai": {
+        "profile": "ranged_kiter",
+        "detectRange": 350,
+        "disengageRange": 580,
+        "preferredRange": 240,
+        "retreatRange": 150,
+        "retreatSpeedPercent": 10,
+        "helpRadius": 380,
+        "provokedDisengageRange": 900,
+        "repositionCooldownSeconds": 0.8
+      },
+      "attacks": [
+        {
+          "id": "stalker_venom_bolt",
+          "name": "Venom Bolt",
+          "kind": "projectile",
+          "minPhase": 1,
+          "range": 340.0,
+          "projectileSpeed": 500,
+          "projectileRadius": 6,
+          "originHeight": 44,
+          "baseDamage": 2,
+          "damageScale": 1.0,
+          "cooldownSeconds": 2.4,
+          "telegraphSeconds": 0.5,
+          "activeSeconds": 0.08,
+          "recoverySeconds": 0.35,
+          "knockback": 50,
+          "animation": "attack_bow",
+          "vfx": "enemy_arrow"
+        }
+      ],
+      "behaviors": []
+    },
+    {
+      "id": "petrified_sentinel",
+      "name": "Petrified Sentinel",
+      "factionId": "gorgons",
+      "tier": "elite",
+      "role": "Elite stone sentinel (melee, shard throw and stone ward)",
+      "description": "A carved temple sentinel that wakes when intruders pass. It cleaves with a marble blade, throws stone shards and hardens nearby gorgons with a Stone Ward.",
+      "sprite": {
+        "cellWidth": 96,
+        "cellHeight": 96,
+        "bodyWidth": 34,
+        "bodyHeight": 58,
+        "visualHeight": 76
+      },
+      "stats": {
+        "hp": 120,
+        "damage": 20,
+        "moveSpeed": 92,
+        "defense": 0.25,
+        "attackIntervalSeconds": 1.4,
+        "flinchResistance": 0.45
+      },
+      "ai": {
+        "profile": "commander",
+        "detectRange": 320,
+        "disengageRange": 560,
+        "preferredRange": 140,
+        "rangedMinRange": 120,
+        "rangedMaxRange": 300,
+        "helpRadius": 420,
+        "provokedDisengageRange": 900,
+        "repositionCooldownSeconds": 1.0
+      },
+      "attacks": [
+        {
+          "id": "sentinel_marble_cleave",
+          "name": "Marble Cleave",
+          "kind": "melee_arc",
+          "minPhase": 1,
+          "range": 112,
+          "arcDegrees": 100,
+          "baseDamage": 2,
+          "damageScale": 1.0,
+          "cooldownSeconds": 2.4,
+          "telegraphSeconds": 0.5,
+          "activeSeconds": 0.18,
+          "recoverySeconds": 0.5,
+          "knockback": 170,
+          "animation": "attack_slash",
+          "vfx": "enemy_cleave"
+        },
+        {
+          "id": "sentinel_shard_throw",
+          "name": "Stone Shard",
+          "kind": "projectile",
+          "minPhase": 1,
+          "range": 300.0,
+          "projectileSpeed": 460,
+          "projectileRadius": 7,
+          "originHeight": 46,
+          "baseDamage": 1,
+          "damageScale": 0.85,
+          "cooldownSeconds": 4.8,
+          "telegraphSeconds": 0.4,
+          "activeSeconds": 0.08,
+          "recoverySeconds": 0.3,
+          "knockback": 60,
+          "animation": "attack_throw",
+          "vfx": "enemy_knife"
+        }
+      ],
+      "behaviors": [
+        {
+          "id": "sentinel_stone_ward",
+          "name": "Stone Ward",
+          "kind": "ally_buff",
+          "radius": 260,
+          "minNearbyAllies": 1,
+          "cooldownSeconds": 15.0,
+          "telegraphSeconds": 0.7,
+          "durationSeconds": 6.0,
+          "buffModifiers": {
+            "damagePercent": 12,
+            "attackSpeedPercent": 12
+          },
+          "animation": "behavior_rally",
+          "vfx": "bandit_rally"
+        }
+      ]
+    },
+    {
+      "id": "thyria",
+      "name": "Thyria, the Gorgon Queen",
+      "factionId": "gorgons",
+      "tier": "boss",
+      "role": "Gorgon queen and Mission 4 boss",
+      "description": "A pale marble-skinned gorgon queen with golden eyes, a crown of living serpents and a long emerald serpent tail in ancient gold armour. She guards the Eye of Truth in the Temple of Mirrors: she casts Petrifying Gaze, lashes out with Serpent Strike, lays a Stone Curse, calls Mirror Illusions and raises a Serpent Army, and traps heroes in a Stone Prison. At half health she becomes enraged and attacks faster.",
+      "sprite": {
+        "cellWidth": 224,
+        "cellHeight": 192,
+        "bodyWidth": 88,
+        "bodyHeight": 120,
+        "visualHeight": 130,
+        "feetX": 112,
+        "feetY": 184
+      },
+      "stats": {
+        "hp": 2600,
+        "damage": 27,
+        "moveSpeed": 86,
+        "defense": 0.18,
+        "attackIntervalSeconds": 1.0,
+        "flinchResistance": 1.0
+      },
+      "poise": {
+        "maxPoise": 160,
+        "recoveryPerSecond": 9,
+        "poiseDamageScale": 1.0,
+        "breakSeconds": 2.2,
+        "breakImmunitySeconds": 9.0,
+        "hurtReactionDamage": 30
+      },
+      "ai": {
+        "profile": "boss",
+        "detectRange": 480,
+        "disengageRange": 900,
+        "preferredRange": 150,
+        "helpRadius": 0,
+        "provokedDisengageRange": 900,
+        "repositionCooldownSeconds": 0.8
+      },
+      "attacks": [
+        {
+          "id": "thyria_mirror_illusion",
+          "name": "Mirror Illusion",
+          "kind": "summon_allies",
+          "minPhase": 1,
+          "summons": [
+            {
+              "enemyId": "gorgon_stalker",
+              "count": 2
+            }
+          ],
+          "maxUses": 2,
+          "maxActiveAllies": 4,
+          "dealsDamage": false,
+          "baseDamage": 0,
+          "damageScale": 0.0,
+          "cooldownSeconds": 26.0,
+          "telegraphSeconds": 0.8,
+          "activeSeconds": 0.3,
+          "recoverySeconds": 0.5,
+          "knockback": 0,
+          "animation": "attack_summon",
+          "vfx": "boss_reinforcements"
+        },
+        {
+          "id": "thyria_petrifying_gaze",
+          "name": "Petrifying Gaze",
+          "kind": "melee_arc",
+          "minPhase": 1,
+          "range": 320,
+          "arcDegrees": 26,
+          "baseDamage": 6,
+          "damageScale": 1.0,
+          "cooldownSeconds": 7.5,
+          "telegraphSeconds": 0.75,
+          "activeSeconds": 0.2,
+          "recoverySeconds": 0.5,
+          "knockback": 80,
+          "animation": "attack_cleave",
+          "vfx": "boss_cleave"
+        },
+        {
+          "id": "thyria_serpent_strike",
+          "name": "Serpent Strike",
+          "kind": "melee_arc",
+          "minPhase": 1,
+          "range": 170,
+          "arcDegrees": 70,
+          "baseDamage": 4,
+          "damageScale": 1.0,
+          "cooldownSeconds": 5.5,
+          "telegraphSeconds": 0.55,
+          "activeSeconds": 0.2,
+          "recoverySeconds": 0.5,
+          "knockback": 160,
+          "animation": "attack_throw",
+          "vfx": "enemy_slash"
+        },
+        {
+          "id": "thyria_stone_curse",
+          "name": "Stone Curse",
+          "kind": "aoe_self",
+          "minPhase": 1,
+          "triggerRange": 190,
+          "radius": 200,
+          "baseDamage": 4,
+          "damageScale": 1.0,
+          "cooldownSeconds": 9.0,
+          "telegraphSeconds": 0.9,
+          "activeSeconds": 0.25,
+          "recoverySeconds": 0.7,
+          "knockback": 140,
+          "animation": "attack_slam",
+          "vfx": "boss_ground_slam"
+        },
+        {
+          "id": "thyria_serpent_army",
+          "name": "Serpent Army",
+          "kind": "summon_allies",
+          "minPhase": 2,
+          "summons": [
+            {
+              "enemyId": "petrified_guardian",
+              "count": 1
+            },
+            {
+              "enemyId": "gorgon_stalker",
+              "count": 1
+            }
+          ],
+          "maxUses": 1,
+          "maxActiveAllies": 5,
+          "dealsDamage": false,
+          "baseDamage": 0,
+          "damageScale": 0.0,
+          "cooldownSeconds": 30.0,
+          "telegraphSeconds": 0.9,
+          "activeSeconds": 0.35,
+          "recoverySeconds": 0.6,
+          "knockback": 0,
+          "animation": "attack_summon",
+          "vfx": "boss_reinforcements"
+        },
+        {
+          "id": "thyria_stone_prison",
+          "name": "Stone Prison",
+          "kind": "aoe_self",
+          "minPhase": 2,
+          "triggerRange": 170,
+          "radius": 180,
+          "baseDamage": 6,
+          "damageScale": 1.0,
+          "cooldownSeconds": 13.0,
+          "telegraphSeconds": 0.8,
+          "activeSeconds": 0.25,
+          "recoverySeconds": 0.75,
+          "knockback": 0,
+          "animation": "attack_whirl",
+          "vfx": "boss_whirlwind"
+        }
+      ],
+      "phases": [
+        {
+          "id": "phase_1",
+          "name": "The Gorgon Queen",
+          "hpAtOrBelowPercent": 100,
+          "attackGapSeconds": 0.95,
+          "moveSpeedPercent": 0,
+          "attackWeights": {
+            "thyria_mirror_illusion": 1,
+            "thyria_petrifying_gaze": 3,
+            "thyria_serpent_strike": 3,
+            "thyria_stone_curse": 3
+          }
+        },
+        {
+          "id": "phase_2",
+          "name": "Gorgon Queen",
+          "hpAtOrBelowPercent": 50,
+          "attackGapSeconds": 0.6,
+          "moveSpeedPercent": 18,
+          "attackWeights": {
+            "thyria_mirror_illusion": 1,
+            "thyria_petrifying_gaze": 3,
+            "thyria_serpent_strike": 2,
+            "thyria_stone_curse": 3,
+            "thyria_serpent_army": 2,
+            "thyria_stone_prison": 3
+          },
+          "enterVfx": "boss_enrage",
+          "enterSfx": "boss_enrage",
+          "enterToast": "THYRIA: GORGON QUEEN"
+        }
+      ],
+      "boss": {
+        "intro": {
+          "cinematicId": "thyria_intro",
+          "durationSeconds": 5.4,
+          "invulnerable": true,
+          "bossBarDelaySeconds": 3.6,
+          "musicCue": "boss_thyria",
+          "emergeSeconds": 1.7,
+          "tauntSeconds": 1.7,
+          "name": "THYRIA, THE GORGON QUEEN",
+          "title": "MISTRESS OF THE TEMPLE OF MIRRORS",
+          "cameraFocusSeconds": 1.5,
+          "awaitToast": "THYRIA AWAITS"
+        },
+        "death": {
+          "durationSeconds": 3.8,
+          "invulnerable": true,
+          "stopEnemySpawns": true,
+          "clueTitle": "THE EYE OF TRUTH",
+          "clueLine": "\"Drakmor is not the master of this darkness... Seek the Skyreach Peaks.\" - Thyria"
         },
         "arena": {
           "lockCamera": true,

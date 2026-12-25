@@ -11,9 +11,11 @@ import { parseClientMessageV2, parseServerMessageV2 } from "../server/dist/share
 // Mission 1 loads Mission 2 (online encounter m2_blackthorn_slice) once every
 // connected player confirmed. Mission 2 defines nextMissionId =
 // mission_3_forgotten_graveyard, so a finished Mission 2 loads Mission 3 (online
-// encounter m3_graveyard_slice) the same way. Mission 3 is the last mission
-// (nextMissionId null): after a finished Mission 3 the server reports comingSoon
-// (MORE MISSIONS COMING SOON) and never loads anything. The vote is data-driven.
+// encounter m3_graveyard_slice) the same way. Mission 3 defines nextMissionId =
+// mission_4_temple_of_mirrors, so a finished Mission 3 loads Mission 4 (online
+// encounter m4_mirror_slice). Mission 4 is the last mission (nextMissionId null):
+// after a finished Mission 4 the server reports comingSoon (MORE MISSIONS COMING
+// SOON) and never loads anything. The vote is data-driven.
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const data = loadGameData(path.join(repoRoot, "shared", "data"));
@@ -236,7 +238,7 @@ test("a finished last mission (no nextMissionId in data) opens the Next Mission 
   }
 });
 
-test("shipped data: Mission 1 vote loads Mission 2, Mission 2 vote loads Mission 3 (m3_graveyard_slice), and Mission 3 ends in coming soon", () => {
+test("shipped data: Mission 1 vote loads Mission 2, Mission 2 vote loads Mission 3 (m3_graveyard_slice), Mission 3 vote loads Mission 4 (m4_mirror_slice), and Mission 4 ends in coming soon", () => {
   const env = setup();
   const { host, guests, all } = startParty(env, ["Ann", "Bob"]);
   const bob = guests[0];
@@ -312,13 +314,48 @@ test("shipped data: Mission 1 vote loads Mission 2, Mission 2 vote loads Mission
   assert.equal(room2.sim.waves.length, 4, "the slice runs 4 undead waves");
   assert.equal(room2.sim.civilians.civilians.length, 4, "the slice keeps the 4 scholar rescues");
 
-  // Finish Mission 3: the server has no further mission and reports coming soon.
+  // Finish Mission 3: its nextMissionId in missions.json is Mission 4.
   const room3 = winMission(env, all);
   assert.equal(room3.missionId, "mission_3_forgotten_graveyard");
   for (const c of all) {
     const st = c.last("mission.next_status");
     assert.equal(st.missionId, "mission_3_forgotten_graveyard");
-    assert.equal(st.nextMissionId, null, "Mission 3 has no next mission");
+    assert.equal(st.nextMissionId, "mission_4_temple_of_mirrors", "Mission 3 next mission comes from missions.json");
+    assert.equal(st.nextMissionName, "The Temple of Mirrors");
+    assert.equal(st.comingSoon, false, "coming soon is reported after the party confirms");
+  }
+  for (const c of all) c.clear();
+  host.send({ type: "mission.next_confirm" });
+  for (const c of all) assert.equal(c.of("mission.start").length, 0, "no load after 1 of 2 confirms (Mission 3)");
+  bob.send({ type: "mission.next_confirm" });
+  for (const c of all) {
+    const st = c.last("mission.next_status");
+    assert.equal(st.allConfirmed, true);
+    assert.equal(st.loadRequested, true);
+    assert.equal(st.loadCount, 1);
+    assert.equal(st.comingSoon, false);
+    const start = c.last("mission.start");
+    assert.ok(start, `${c.name} receives mission.start for Mission 4`);
+    assert.equal(start.missionId, "mission_4_temple_of_mirrors");
+    assert.equal(start.encounterId, "m4_mirror_slice", "Mission 4 online encounter from mission.encounterId");
+    assert.equal(start.missionName, "The Temple of Mirrors", "mission.start names Mission 4");
+    assert.equal(parseServerMessageV2(start).ok, true);
+    assertEveryNextStatusIsValid(c);
+  }
+  assert.equal(room3.missionId, "mission_4_temple_of_mirrors");
+  assert.equal(room3.encounterId, "m4_mirror_slice");
+  assert.equal(room3.state, "active");
+  assert.equal(room3.sim.missionId, "mission_4_temple_of_mirrors");
+  assert.equal(room3.sim.waves.length, 4, "the slice runs 4 gorgon waves");
+  assert.equal(room3.sim.civilians.civilians.length, 4, "the slice keeps the 4 traveller rescues");
+
+  // Finish Mission 4: the server has no further mission and reports coming soon.
+  const room4 = winMission(env, all);
+  assert.equal(room4.missionId, "mission_4_temple_of_mirrors");
+  for (const c of all) {
+    const st = c.last("mission.next_status");
+    assert.equal(st.missionId, "mission_4_temple_of_mirrors");
+    assert.equal(st.nextMissionId, null, "Mission 4 has no next mission");
     assert.equal(st.nextMissionName, "");
     assert.equal(st.comingSoon, false, "coming soon is reported after the party confirms");
   }
@@ -328,13 +365,13 @@ test("shipped data: Mission 1 vote loads Mission 2, Mission 2 vote loads Mission
   for (const c of all) {
     const st = c.last("mission.next_status");
     assert.equal(st.allConfirmed, true);
-    assert.equal(st.comingSoon, true, "Mission 3 is the last mission -> MORE MISSIONS COMING SOON");
+    assert.equal(st.comingSoon, true, "Mission 4 is the last mission -> MORE MISSIONS COMING SOON");
     assert.equal(st.loadRequested, false);
     assert.equal(st.loadCount, 0);
-    assert.equal(c.of("mission.start").length, 0, "no mission loads after Mission 3");
+    assert.equal(c.of("mission.start").length, 0, "no mission loads after Mission 4");
     assertEveryNextStatusIsValid(c);
   }
-  assert.equal(room3.state, "results");
+  assert.equal(room4.state, "results");
 });
 
 test("confirm is rejected while the mission is running or after a failed result", () => {

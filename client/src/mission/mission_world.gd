@@ -521,6 +521,9 @@ func _draw_tiled(tex: Texture2D, tile: int, factor: float, cam_x: float, left: f
 
 
 func _draw_full() -> void:
+	if _is_temple():
+		_draw_full_temple()
+		return
 	if _is_graveyard():
 		_draw_full_graveyard()
 		return
@@ -1046,27 +1049,41 @@ func _draw_hazards(left: float, right: float) -> void:
 		var left_t := float(hz["left"])
 		var warn := float(hz["warning"])
 		var mid := (x0 + x1) * 0.5
-		var fire := str(hz.get("kind", "arrow_volley")) == "grave_fire"
+		var kind := str(hz.get("kind", "arrow_volley"))
+		var fire := kind == "grave_fire"
+		var beam := kind == "mirror_beam"
 		var lane_name := str(hz.get("name", "Arrow Volley")).to_upper()
-		var hot_a := Color(0.32, 1.0, 0.5) if fire else Color(1.0, 0.62, 0.22)
-		var hot_b := Color(0.22, 0.85, 0.4) if fire else Color(1.0, 0.42, 0.2)
-		var spark := Color(0.68, 1.0, 0.64) if fire else Color(1.0, 0.75, 0.4)
-		var text_col := Color(0.66, 1.0, 0.66) if fire else Color(1.0, 0.72, 0.36)
-		var safe_col := Color(0.45, 1.0, 0.62) if fire else Color(1.0, 0.78, 0.38)
-		var flash_col := Color(0.8, 1.0, 0.74) if fire else Color(1.0, 0.9, 0.62)
+		var hot_a := Color(0.32, 1.0, 0.5) if fire else (Color(1.0, 0.86, 0.42) if beam else Color(1.0, 0.62, 0.22))
+		var hot_b := Color(0.22, 0.85, 0.4) if fire else (Color(0.98, 0.72, 0.26) if beam else Color(1.0, 0.42, 0.2))
+		var spark := Color(0.68, 1.0, 0.64) if fire else (Color(1.0, 0.95, 0.72) if beam else Color(1.0, 0.75, 0.4))
+		var text_col := Color(0.66, 1.0, 0.66) if fire else (Color(1.0, 0.9, 0.6) if beam else Color(1.0, 0.72, 0.36))
+		var safe_col := Color(0.45, 1.0, 0.62) if fire else (Color(0.96, 0.86, 0.56) if beam else Color(1.0, 0.78, 0.38))
+		var flash_col := Color(0.8, 1.0, 0.74) if fire else (Color(1.0, 0.98, 0.86) if beam else Color(1.0, 0.9, 0.62))
+		var beam_y := gy - 64.0
 		if phase == "warning":
 			var pulse := 0.5 + 0.5 * sin(time * 16.0)
 			var prog := clampf(1.0 - left_t / maxf(0.05, warn), 0.0, 1.0)
-			draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(hot_a.r, hot_a.g, hot_a.b, 0.22 + 0.22 * pulse))
-			draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(hot_b.r, hot_b.g, hot_b.b, 0.3 + 0.35 * prog))
-			var ax := x0 + 18.0
-			while ax < x1 - 8.0:
-				var drop := fposmod(time * 150.0 + ax * 0.7, 110.0)
-				if fire:
-					draw_line(Vector2(ax, gy - 10.0 - drop), Vector2(ax + 1.0, gy - 18.0 - drop), Color(spark.r, spark.g, spark.b, 0.35), 1.0)
-				else:
-					draw_line(Vector2(ax, 150.0 + drop), Vector2(ax, 158.0 + drop), Color(spark.r, spark.g, spark.b, 0.35), 1.0)
-				ax += 46.0
+			if beam:
+				# Mirror beam: the lane charges up along the reflective floor and a thin light line grows.
+				draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(hot_a.r, hot_a.g, hot_a.b, 0.22 + 0.22 * pulse))
+				draw_rect(Rect2(x0, beam_y - 1.0, (x1 - x0) * clampf(prog, 0.05, 1.0), 2.0), Color(spark.r, spark.g, spark.b, 0.35 + 0.45 * pulse))
+				draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(hot_b.r, hot_b.g, hot_b.b, 0.3 + 0.35 * prog))
+				var bx := x0 + 18.0
+				while bx < x1 - 8.0:
+					var rise := fposmod(time * 130.0 + bx * 0.7, 70.0)
+					draw_line(Vector2(bx, gy - 8.0), Vector2(bx + rise * 0.4, gy - 8.0 - rise), Color(spark.r, spark.g, spark.b, 0.32), 1.0)
+					bx += 46.0
+			else:
+				draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(hot_a.r, hot_a.g, hot_a.b, 0.22 + 0.22 * pulse))
+				draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(hot_b.r, hot_b.g, hot_b.b, 0.3 + 0.35 * prog))
+				var ax := x0 + 18.0
+				while ax < x1 - 8.0:
+					var drop := fposmod(time * 150.0 + ax * 0.7, 110.0)
+					if fire:
+						draw_line(Vector2(ax, gy - 10.0 - drop), Vector2(ax + 1.0, gy - 18.0 - drop), Color(spark.r, spark.g, spark.b, 0.35), 1.0)
+					else:
+						draw_line(Vector2(ax, 150.0 + drop), Vector2(ax, 158.0 + drop), Color(spark.r, spark.g, spark.b, 0.35), 1.0)
+					ax += 46.0
 			for ex in [x0, x1]:
 				draw_line(Vector2(ex, gy - 20.0), Vector2(ex, gy), Color(hot_b.r, hot_b.g, hot_b.b, 0.75 + 0.25 * pulse), 2.0)
 			UiKit.draw_text_centered(self, "%s  %.1f" % [lane_name, left_t], mid, 212.0, 8, text_col, true, true, 0, Color(0.02, 0.03, 0.06, 0.9), Vector2(1, 1))
@@ -1074,27 +1091,42 @@ func _draw_hazards(left: float, right: float) -> void:
 			draw_rect(Rect2(x0, gy - 2.0, x1 - x0, 6.0), Color(flash_col.r, flash_col.g, flash_col.b, 0.85))
 			for ex in [x0, x1]:
 				draw_line(Vector2(ex, gy - 20.0), Vector2(ex, gy), Color(flash_col.r, flash_col.g, flash_col.b, 1.0), 2.0)
-			var ax2 := x0 + 6.0
-			var k := 0
-			while ax2 < x1 - 4.0:
-				var drop2 := fposmod(time * 900.0 + float(k) * 53.0, 190.0)
-				if fire:
-					# Rising flame tongues from the ground vents.
-					var fy := gy - 8.0 - drop2 * 0.7
-					draw_line(Vector2(ax2, fy), Vector2(ax2 + 1.0, fy - 26.0), Color(flash_col.r, flash_col.g, flash_col.b, 0.9), 3.0)
-					draw_line(Vector2(ax2 + 1.0, fy - 6.0), Vector2(ax2 - 2.0, fy - 16.0), Color(0.36, 1.0, 0.52, 0.85), 2.0)
-				else:
-					var ay := 90.0 + drop2
-					draw_line(Vector2(ax2, ay), Vector2(ax2 + 5.0, ay - 22.0), Color(flash_col.r, flash_col.g, flash_col.b, 0.95), 2.0)
-					draw_line(Vector2(ax2, ay + 2.0), Vector2(ax2 - 3.0, ay + 8.0), Color(1.0, 0.8, 0.5, 0.8), 1.0)
-				ax2 += 14.0
-				k += 1
-			UiKit.draw_text_centered(self, "BURN!" if fire else "VOLLEY!", mid, 212.0, 8, Color(0.86, 1.0, 0.8) if fire else Color(1.0, 0.95, 0.75), true, true, 0, Color(0.02, 0.03, 0.06, 0.9), Vector2(1, 1))
+			if beam:
+				# Mirror beam: a bright golden-white beam flashes across the lane at body height.
+				draw_rect(Rect2(x0, beam_y - 16.0, x1 - x0, 32.0), Color(1.0, 0.86, 0.45, 0.18))
+				draw_rect(Rect2(x0, beam_y - 5.0, x1 - x0, 10.0), Color(flash_col.r, flash_col.g, flash_col.b, 0.92))
+				draw_rect(Rect2(x0, beam_y - 1.0, x1 - x0, 2.0), Color("ffffff"))
+				var bx2 := x0 + 8.0
+				var bk := 0
+				while bx2 < x1 - 4.0:
+					var jitter := fposmod(time * 700.0 + float(bk) * 37.0, 18.0) - 9.0
+					draw_line(Vector2(bx2, beam_y + jitter), Vector2(bx2 + 3.0, beam_y - jitter), Color(spark.r, spark.g, spark.b, 0.9), 2.0)
+					bx2 += 22.0
+					bk += 1
+				for ex in [x0, x1]:
+					draw_circle(Vector2(ex, beam_y), 12.0, Color(1.0, 0.92, 0.6, 0.5))
+			else:
+				var ax2 := x0 + 6.0
+				var k := 0
+				while ax2 < x1 - 4.0:
+					var drop2 := fposmod(time * 900.0 + float(k) * 53.0, 190.0)
+					if fire:
+						# Rising flame tongues from the ground vents.
+						var fy := gy - 8.0 - drop2 * 0.7
+						draw_line(Vector2(ax2, fy), Vector2(ax2 + 1.0, fy - 26.0), Color(flash_col.r, flash_col.g, flash_col.b, 0.9), 3.0)
+						draw_line(Vector2(ax2 + 1.0, fy - 6.0), Vector2(ax2 - 2.0, fy - 16.0), Color(0.36, 1.0, 0.52, 0.85), 2.0)
+					else:
+						var ay := 90.0 + drop2
+						draw_line(Vector2(ax2, ay), Vector2(ax2 + 5.0, ay - 22.0), Color(flash_col.r, flash_col.g, flash_col.b, 0.95), 2.0)
+						draw_line(Vector2(ax2, ay + 2.0), Vector2(ax2 - 3.0, ay + 8.0), Color(1.0, 0.8, 0.5, 0.8), 1.0)
+					ax2 += 14.0
+					k += 1
+			UiKit.draw_text_centered(self, "FLASH!" if beam else ("BURN!" if fire else "VOLLEY!"), mid, 212.0, 8, Color(0.86, 1.0, 0.8) if fire else (Color(1.0, 0.97, 0.8) if beam else Color(1.0, 0.95, 0.75)), true, true, 0, Color(0.02, 0.03, 0.06, 0.9), Vector2(1, 1))
 		else:
 			draw_rect(Rect2(x0, gy - 1.0, x1 - x0, 4.0), Color(safe_col.r, safe_col.g, safe_col.b, 0.14))
 			for ex in [x0, x1]:
 				draw_line(Vector2(ex, gy - 20.0), Vector2(ex, gy), Color(safe_col.r, safe_col.g, safe_col.b, 0.5), 2.0)
-			var lane_label := "GRAVE FIRE LANE" if fire else "ARROW LANE"
+			var lane_label := "MIRROR BEAM LANE" if beam else ("GRAVE FIRE LANE" if fire else "ARROW LANE")
 			UiKit.draw_text_centered(self, lane_label, mid, 212.0, 8, Color(safe_col.r, safe_col.g, safe_col.b, 0.65), true, true, 0, Color(0.02, 0.03, 0.06, 0.7), Vector2(1, 1))
 
 
@@ -1532,6 +1564,512 @@ func _draw_graveyard_zone(sid: String, zx0: float, zx1: float, gy: float, a: flo
 			_g_brazier(13560.0, gy, 1.0)
 
 
+# ---------------------------------------------------------------------------
+# Mission 4: The Temple of Mirrors backdrop (procedural, data-driven by zone)
+# ---------------------------------------------------------------------------
+
+const T_SKY := Color("141b2e")
+const T_MARBLE := Color("d8d2c2")
+const T_MARBLE_LIT := Color("f4eedc")
+const T_MARBLE_MID := Color("b9b2a0")
+const T_MARBLE_DARK := Color("8a8474")
+const T_MARBLE_SH := Color("5f5c54")
+const T_GOLD := Color("d9a441")
+const T_GOLD_LIT := Color("f6d67a")
+const T_WALL := Color("3b3a44")
+const T_WALL_DARK := Color("24242c")
+const T_EMERALD := Color("245c4a")
+const T_EMERALD_LIT := Color("3f8a6c")
+
+
+func _is_temple() -> bool:
+	if arena == null:
+		return false
+	if str(arena.mission.get("environmentTheme", "")) == "temple_of_mirrors":
+		return true
+	return str(arena.encounter.get("theme", "")) == "temple_of_mirrors"
+
+
+func _draw_full_temple() -> void:
+	var gy := float(arena.ground_y)
+	var cam_x := 320.0
+	var zoom := 1.0
+	if arena.camera != null:
+		cam_x = arena.camera.get_screen_center_position().x
+		zoom = arena.camera.zoom_level
+	var half_w := 320.0 / maxf(0.5, zoom) + 12.0
+	var left := cam_x - half_w
+	var right := cam_x + half_w
+	var span := right - left
+	# Late afternoon sky over the mountain temple.
+	draw_rect(Rect2(left, -40.0, span, 420.0), T_SKY)
+	draw_rect(Rect2(left, 120.0, span, 110.0), Color("242a44"))
+	draw_rect(Rect2(left, 200.0, span, 100.0), Color("3d3140"))
+	draw_rect(Rect2(left, 262.0, span, 60.0), Color("5a3f38"))
+	var world_w := maxf(1.0, float(arena.mission_width))
+	for i in range(60):
+		var sx := float(_h(i, 2101) % int(world_w))
+		if sx < left - 4.0 or sx > right + 4.0:
+			continue
+		var sy := float(_h(i, 2111) % 150)
+		var tw := 0.3 + 0.25 * sin(time * 1.2 + float(i) * 2.1)
+		draw_rect(Rect2(sx, sy, 1.0, 1.0), Color("f2ead2", tw * (1.0 - sy / 240.0)))
+	# Low sun behind the temple mountain.
+	var sun_x := 300.0 + cam_x * 0.05
+	if sun_x > left - 70.0 and sun_x < right + 70.0:
+		draw_circle(Vector2(sun_x, 128.0), 64.0, Color(1.0, 0.72, 0.36, 0.07))
+		draw_circle(Vector2(sun_x, 128.0), 38.0, Color(1.0, 0.82, 0.5, 0.22))
+		draw_circle(Vector2(sun_x, 128.0), 26.0, Color("f7d98a"))
+	_draw_temple_ridges(cam_x, left, right)
+	# Section landmarks.
+	for zone in arena.encounter.get("sections", []):
+		if not (zone is Dictionary):
+			continue
+		var zx0 := float(zone.get("x0", 0.0))
+		var zx1 := float(zone.get("x1", 0.0))
+		if zx1 < left - 40.0 or zx0 > right + 40.0:
+			continue
+		_draw_temple_zone(str(zone.get("id", "")), zx0, zx1, gy, maxf(zx0, left - 24.0), minf(zx1, right + 24.0))
+	# Polished marble floor with gold inlay.
+	draw_rect(Rect2(left, gy, span, 64.0), T_MARBLE_MID)
+	draw_rect(Rect2(left, gy, span, 2.0), T_MARBLE_LIT)
+	draw_rect(Rect2(left, gy + 2.0, span, 3.0), Color("7d7768"))
+	var jx := floorf(left / 48.0) * 48.0
+	while jx < right + 48.0:
+		draw_rect(Rect2(jx, gy + 6.0, 1.0, 30.0), Color("a39c8a"))
+		if _h(int(jx), 2131) % 3 == 0:
+			draw_rect(Rect2(jx + 6.0, gy + 14.0, 24.0, 1.0), Color("cfc7b2"))
+		jx += 48.0
+	TerrainView.draw_all(self, arena.terrain, gy, time, Rect2(left, 0.0, span, 360.0))
+	_draw_hazards(left, right)
+	_draw_full_world_objects(left, right)
+	_draw_phase4_overlays()
+
+
+func _draw_temple_ridges(cam_x: float, left: float, right: float) -> void:
+	# Far mountains.
+	var shift := (0.22 - 1.0) * cam_x
+	var x := floorf((left + shift) / 32.0) * 32.0 - shift
+	while x < right + 32.0:
+		var i := int(floorf(x / 32.0))
+		var h := 60.0 + float(_h(i, 2203) % 70)
+		draw_colored_polygon(PackedVector2Array([Vector2(x, 320.0), Vector2(x + 16.0, 262.0 - h), Vector2(x + 32.0, 320.0)]), Color("1b2238"))
+		x += 32.0
+	# Temple silhouette on the mountain: pediment and a row of columns (0.12 parallax).
+	shift = (0.12 - 1.0) * cam_x
+	var tx := 3600.0 + shift
+	if tx > left - 320.0 and tx < right + 320.0:
+		draw_rect(Rect2(tx, 150.0, 520.0, 170.0), Color("20263c"))
+		draw_colored_polygon(PackedVector2Array([Vector2(tx - 30.0, 150.0), Vector2(tx + 260.0, 92.0), Vector2(tx + 550.0, 150.0)]), Color("20263c"))
+		draw_rect(Rect2(tx - 30.0, 148.0, 580.0, 6.0), Color("2c3550"))
+		for c in range(9):
+			draw_rect(Rect2(tx + 24.0 + float(c) * 58.0, 158.0, 22.0, 162.0), Color("283049"))
+			draw_rect(Rect2(tx + 24.0 + float(c) * 58.0, 158.0, 4.0, 162.0), Color("37425f"))
+	# Mid layer: cypress trees and stone lanterns on the temple road (0.4 parallax).
+	shift = (0.4 - 1.0) * cam_x
+	x = floorf((left + shift) / 96.0) * 96.0 - shift
+	while x < right + 96.0:
+		var j := int(floorf(x / 96.0))
+		if _h(j, 2223) % 3 == 0:
+			_t_cypress(x + 30.0, 306.0, 70.0 + float(_h(j, 2227) % 26))
+		elif _h(j, 2231) % 3 == 1:
+			_t_lantern(x + 30.0, 306.0)
+		x += 96.0
+	draw_rect(Rect2(left, 284.0, right - left, 40.0), Color(0.95, 0.82, 0.55, 0.05))
+
+
+func _t_cypress(x: float, base_y: float, height: float, col: Color = Color("16241f")) -> void:
+	draw_rect(Rect2(x - 2.0, base_y - height * 0.2, 4.0, height * 0.2 + 2.0), Color("2a2118"))
+	draw_colored_polygon(PackedVector2Array([Vector2(x - height * 0.16, base_y - height * 0.16), Vector2(x - height * 0.1, base_y - height * 0.64), Vector2(x, base_y - height), Vector2(x + height * 0.1, base_y - height * 0.64), Vector2(x + height * 0.16, base_y - height * 0.16)]), col)
+	draw_rect(Rect2(x - height * 0.04, base_y - height * 0.78, 2.0, height * 0.5), Color("20352d"))
+
+
+func _t_lantern(x: float, base_y: float) -> void:
+	var pulse := 0.5 + 0.5 * sin(time * 2.6 + x * 0.13)
+	draw_rect(Rect2(x - 4.0, base_y - 34.0, 8.0, 34.0), T_MARBLE_DARK)
+	draw_rect(Rect2(x - 10.0, base_y - 38.0, 20.0, 5.0), T_MARBLE)
+	draw_rect(Rect2(x - 7.0, base_y - 48.0, 14.0, 10.0), Color("2a2118"))
+	draw_rect(Rect2(x - 5.0, base_y - 46.0, 10.0, 6.0), Color(1.0, 0.84, 0.5, 0.75 + 0.25 * pulse))
+	draw_circle(Vector2(x, base_y - 44.0), 12.0, Color(1.0, 0.78, 0.4, 0.08 + 0.05 * pulse))
+
+
+func _t_flame(x: float, y: float, s: float = 1.0) -> void:
+	var flick := 0.5 + 0.5 * sin(time * 8.5 + x * 0.41)
+	draw_circle(Vector2(x, y - 8.0 * s), 20.0 * s + 4.0 * flick, Color(1.0, 0.7, 0.32, 0.08))
+	draw_colored_polygon(PackedVector2Array([Vector2(x - 4.5 * s, y), Vector2(x - 6.0 * s, y - 9.0 * s - flick * 2.0), Vector2(x, y - 18.0 * s - flick * 3.5), Vector2(x + 6.0 * s, y - 9.0 * s - flick * 2.0), Vector2(x + 4.5 * s, y)]), Color("f0a43c"))
+	draw_colored_polygon(PackedVector2Array([Vector2(x - 2.5 * s, y), Vector2(x - 3.2 * s, y - 7.0 * s - flick * 1.5), Vector2(x, y - 13.0 * s - flick * 2.5), Vector2(x + 3.2 * s, y - 7.0 * s - flick * 1.5), Vector2(x + 2.5 * s, y)]), Color("ffd977"))
+	draw_rect(Rect2(x - 1.0 * s, y - 6.0 * s, 2.0 * s, 5.0 * s), Color("fff3c9"))
+
+
+func _t_brazier(x: float, gy: float, s: float = 1.0) -> void:
+	draw_rect(Rect2(x - 3.0 * s, gy - 22.0 * s, 6.0 * s, 22.0 * s), Color("6a6456"))
+	draw_rect(Rect2(x - 8.0 * s, gy - 2.0 * s, 16.0 * s, 2.0 * s), T_MARBLE_DARK)
+	draw_colored_polygon(PackedVector2Array([Vector2(x - 10.0 * s, gy - 26.0 * s), Vector2(x + 10.0 * s, gy - 26.0 * s), Vector2(x + 6.0 * s, gy - 18.0 * s), Vector2(x - 6.0 * s, gy - 18.0 * s)]), T_GOLD)
+	draw_rect(Rect2(x - 11.0 * s, gy - 28.0 * s, 22.0 * s, 3.0 * s), T_GOLD_LIT)
+	_t_flame(x, gy - 27.0 * s, 0.8 * s)
+
+
+func _t_column(x: float, gy: float, top: float, broken: bool = false, w: float = 26.0) -> void:
+	var h := gy - top
+	draw_rect(Rect2(x - w * 0.5, top, w, h), T_MARBLE)
+	draw_rect(Rect2(x - w * 0.5, top, 3.0, h), T_MARBLE_LIT)
+	draw_rect(Rect2(x + w * 0.5 - 3.0, top, 3.0, h), T_MARBLE_DARK)
+	for fx in [-w * 0.22, 0.0, w * 0.22]:
+		draw_rect(Rect2(x + fx, top + 10.0, 1.0, h - 20.0), Color(0.55, 0.53, 0.47, 0.55))
+	draw_rect(Rect2(x - w * 0.5 - 5.0, gy - 10.0, w + 10.0, 10.0), T_MARBLE_DARK)
+	draw_rect(Rect2(x - w * 0.5 - 5.0, gy - 10.0, w + 10.0, 2.0), T_MARBLE_LIT)
+	if broken:
+		draw_colored_polygon(PackedVector2Array([Vector2(x - w * 0.5, top), Vector2(x - w * 0.2, top - 9.0), Vector2(x + 2.0, top + 5.0), Vector2(x + w * 0.5, top - 3.0), Vector2(x + w * 0.5, top + 9.0), Vector2(x - w * 0.5, top + 9.0)]), T_MARBLE_LIT)
+		draw_rect(Rect2(x - w * 0.5, top + 9.0, w, 2.0), T_MARBLE_MID)
+	else:
+		draw_rect(Rect2(x - w * 0.5 - 6.0, top - 10.0, w + 12.0, 10.0), T_MARBLE_LIT)
+		draw_rect(Rect2(x - w * 0.5 - 6.0, top - 10.0, w + 12.0, 2.0), T_MARBLE)
+		draw_rect(Rect2(x - w * 0.5 - 3.0, top, w + 6.0, 3.0), T_GOLD)
+
+
+func _t_pediment(cx: float, gy: float, half_w: float = 170.0, height: float = 150.0) -> void:
+	var top := gy - height
+	draw_rect(Rect2(cx - half_w - 14.0, top + 26.0, half_w * 2.0 + 28.0, 8.0), T_MARBLE)
+	draw_rect(Rect2(cx - half_w - 14.0, top + 26.0, half_w * 2.0 + 28.0, 3.0), T_MARBLE_LIT)
+	draw_colored_polygon(PackedVector2Array([Vector2(cx - half_w - 20.0, top + 26.0), Vector2(cx, top - 14.0), Vector2(cx + half_w + 20.0, top + 26.0)]), Color("2b2a33"))
+	draw_colored_polygon(PackedVector2Array([Vector2(cx - half_w - 4.0, top + 22.0), Vector2(cx, top - 4.0), Vector2(cx + half_w + 4.0, top + 22.0)]), T_MARBLE_LIT)
+	draw_colored_polygon(PackedVector2Array([Vector2(cx, top + 2.0), Vector2(cx + half_w - 14.0, top + 20.0), Vector2(cx - half_w + 14.0, top + 20.0)]), T_MARBLE_MID)
+	draw_circle(Vector2(cx, top + 12.0), 5.0, T_GOLD)
+	var n := 5
+	for c in range(n):
+		var px := cx - half_w + 30.0 + float(c) * ((half_w * 2.0 - 60.0) / float(n - 1))
+		_t_column(px, gy, top + 34.0, false, 30.0)
+	draw_rect(Rect2(cx - half_w, gy - 6.0, half_w * 2.0, 6.0), T_MARBLE_DARK)
+	draw_rect(Rect2(cx - half_w, gy - 6.0, half_w * 2.0, 2.0), T_MARBLE_LIT)
+
+
+func _t_statue(cx: float, gy: float, height: float = 140.0, flip: bool = false, col: Color = T_MARBLE) -> void:
+	var dir := -1.0 if flip else 1.0
+	var dark := Color(col.r * 0.62, col.g * 0.62, col.b * 0.64)
+	# Pedestal.
+	draw_rect(Rect2(cx - 26.0, gy - 20.0, 52.0, 20.0), T_MARBLE_DARK)
+	draw_rect(Rect2(cx - 30.0, gy - 24.0, 60.0, 5.0), T_MARBLE)
+	draw_rect(Rect2(cx - 30.0, gy - 24.0, 60.0, 2.0), T_MARBLE_LIT)
+	draw_rect(Rect2(cx - 18.0, gy - 12.0, 36.0, 1.0), T_GOLD)
+	var base := gy - 24.0
+	# Body.
+	draw_colored_polygon(PackedVector2Array([Vector2(cx - 14.0, base), Vector2(cx - 11.0, base - height * 0.5), Vector2(cx + 11.0, base - height * 0.5), Vector2(cx + 14.0, base)]), col)
+	draw_colored_polygon(PackedVector2Array([Vector2(cx - 11.0, base - height * 0.5), Vector2(cx - 13.0, base - height * 0.66), Vector2(cx + 13.0, base - height * 0.66), Vector2(cx + 11.0, base - height * 0.5)]), dark)
+	# Head.
+	draw_circle(Vector2(cx, base - height * 0.74), 8.0, col)
+	draw_rect(Rect2(cx - 8.0, base - height * 0.78, 16.0, 3.0), dark)
+	# Spear or sword arm.
+	draw_line(Vector2(cx + dir * 8.0, base - height * 0.58), Vector2(cx + dir * 18.0, base - height * 0.4), col, 4.0)
+	draw_line(Vector2(cx + dir * 18.0, base - height * 0.4), Vector2(cx + dir * 20.0, base - height * 0.94), dark, 2.0)
+	draw_colored_polygon(PackedVector2Array([Vector2(cx + dir * 20.0, base - height * 0.94), Vector2(cx + dir * 16.0, base - height * 0.86), Vector2(cx + dir * 24.0, base - height * 0.86)]), col)
+	# Chisel lines.
+	draw_rect(Rect2(cx - 2.0, base - height * 0.36, 1.0, height * 0.3), dark)
+	draw_rect(Rect2(cx - 6.0, base - height * 0.1, 12.0, 2.0), dark)
+
+
+func _t_mirror(cx: float, gy: float, w: float = 44.0, h: float = 104.0, base_y: float = -1.0) -> void:
+	var by := gy if base_y < 0.0 else base_y
+	var glint := 0.35 + 0.35 * sin(time * 2.2 + cx * 0.07)
+	var x0 := cx - w * 0.5
+	var y0 := by - h
+	draw_rect(Rect2(x0 - 3.0, y0 - 3.0, w + 6.0, h + 6.0), T_GOLD)
+	draw_rect(Rect2(x0 - 3.0, y0 - 3.0, w + 6.0, 2.0), T_GOLD_LIT)
+	draw_rect(Rect2(x0, y0, w, h), Color("2b4a5c"))
+	draw_rect(Rect2(x0 + 2.0, y0 + 2.0, w * 0.34, h - 4.0), Color(0.62, 0.82, 0.92, 0.22))
+	draw_rect(Rect2(x0 + w * 0.62, y0 + 6.0, w * 0.22, h * 0.36), Color(0.75, 0.9, 0.96, 0.16))
+	# Moving glint.
+	var gx := x0 + 4.0 + fposmod(time * 26.0 + cx, w - 8.0)
+	draw_line(Vector2(gx, y0 + 6.0), Vector2(gx - 10.0, y0 + 30.0), Color(0.9, 0.98, 1.0, 0.30 + 0.25 * glint), 1.5)
+	draw_circle(Vector2(cx, y0 + h * 0.5), w * 0.9, Color(0.7, 0.9, 1.0, 0.04 + 0.03 * glint))
+	# Foot.
+	draw_rect(Rect2(cx - w * 0.28, by - 4.0, w * 0.56, 4.0), T_MARBLE_DARK)
+
+
+func _t_wall(x0: float, x1: float, gy: float, top: float, col: Color = T_WALL) -> void:
+	draw_rect(Rect2(x0, top, x1 - x0, gy - top), col)
+	draw_rect(Rect2(x0, top, x1 - x0, 3.0), Color("4d4a5a"))
+	var ry := top + 26.0
+	var row := 0
+	while ry < gy - 4.0:
+		draw_rect(Rect2(x0, ry, x1 - x0, 1.0), Color(col.r * 0.75, col.g * 0.75, col.b * 0.78))
+		var bx := floorf(x0 / 54.0) * 54.0 + (27.0 if row % 2 == 1 else 0.0)
+		while bx < x1:
+			if bx > x0:
+				draw_rect(Rect2(bx, ry + 1.0, 1.0, 24.0), Color(col.r * 0.75, col.g * 0.75, col.b * 0.78))
+			bx += 54.0
+		ry += 25.0
+		row += 1
+
+
+func _t_serpent(x: float, gy: float, s: float = 1.0) -> void:
+	var col := T_EMERALD
+	var lit := T_EMERALD_LIT
+	var pts := PackedVector2Array()
+	for k in range(9):
+		var t := float(k) / 8.0
+		pts.append(Vector2(x + sin(t * PI * 2.4) * 14.0 * s, gy - 8.0 * s - t * 70.0 * s))
+	draw_polyline(pts, col, 7.0 * s)
+	draw_polyline(pts, lit, 2.0 * s)
+	var hx: float = pts[8].x
+	var hy: float = pts[8].y
+	draw_circle(Vector2(hx, hy - 6.0 * s), 7.0 * s, col)
+	draw_rect(Rect2(hx - 3.0 * s, hy - 9.0 * s, 2.0 * s, 2.0 * s), Color("ffd45a"))
+	draw_rect(Rect2(hx + 1.0 * s, hy - 9.0 * s, 2.0 * s, 2.0 * s), Color("ffd45a"))
+
+
+func _t_urn(x: float, gy: float, s: float = 1.0, col: Color = T_GOLD) -> void:
+	draw_rect(Rect2(x - 8.0 * s, gy - 22.0 * s, 16.0 * s, 22.0 * s), col)
+	draw_rect(Rect2(x - 10.0 * s, gy - 26.0 * s, 20.0 * s, 4.0 * s), T_GOLD_LIT)
+	draw_rect(Rect2(x - 6.0 * s, gy - 30.0 * s, 12.0 * s, 4.0 * s), col)
+	draw_rect(Rect2(x - 8.0 * s, gy - 12.0 * s, 16.0 * s, 2.0 * s), Color("8a6a2c"))
+
+
+func _t_arch(cx: float, gy: float, half_w: float = 60.0, h: float = 130.0, col: Color = Color("1a1822")) -> void:
+	draw_rect(Rect2(cx - half_w, gy - h, half_w * 2.0, h), col)
+	draw_arc(Vector2(cx, gy - h), half_w, PI, TAU, 16, col, 16.0)
+	draw_arc(Vector2(cx, gy - h), half_w + 10.0, PI, TAU, 16, T_MARBLE, 8.0)
+	draw_rect(Rect2(cx - half_w - 14.0, gy - h, 10.0, h), T_MARBLE)
+	draw_rect(Rect2(cx + half_w + 4.0, gy - h, 10.0, h), T_MARBLE)
+	draw_rect(Rect2(cx - 6.0, gy - h - half_w - 26.0, 12.0, 12.0), T_GOLD)
+
+
+func _draw_temple_zone(sid: String, zx0: float, zx1: float, gy: float, a: float, b: float) -> void:
+	match sid:
+		"temple_gate":
+			_t_pediment(420.0, gy, 190.0, 160.0)
+			_t_statue(64.0, gy, 132.0)
+			_t_statue(676.0, gy, 132.0, true)
+			_t_brazier(150.0, gy, 1.0)
+			_t_brazier(600.0, gy, 1.0)
+			_t_cypress(230.0, gy, 150.0)
+			_t_cypress(560.0, gy, 140.0)
+			draw_rect(Rect2(330.0, gy - 66.0, 180.0, 66.0), Color("15141c"))
+			draw_rect(Rect2(330.0, gy - 66.0, 180.0, 4.0), T_MARBLE_LIT)
+		"marble_steps":
+			# Wide marble steps rising behind the road.
+			for s in range(4):
+				draw_rect(Rect2(zx0, gy - 30.0 - float(s) * 16.0, zx1 - zx0, 6.0), T_MARBLE if s % 2 == 0 else T_MARBLE_MID)
+				draw_rect(Rect2(zx0, gy - 26.0 - float(s) * 16.0, zx1 - zx0, 2.0), T_MARBLE_DARK)
+			var px := floorf((zx0 + 60.0) / 190.0) * 190.0 + 60.0
+			var i := 0
+			while px < zx1 - 30.0:
+				if px >= a - 20.0 and px <= b + 20.0:
+					if i % 3 == 1:
+						_t_column(px, gy, 120.0 + float(_h(i, 2503) % 22))
+					elif i % 3 == 2:
+						_t_statue(px, gy, 126.0 + float(_h(i, 2507) % 14), i % 2 == 0)
+					else:
+						_t_lantern(px, gy - 66.0)
+				px += 190.0
+				i += 1
+			_t_brazier(760.0, gy, 1.0)
+			_t_brazier(2240.0, gy, 1.0)
+		"hall_of_mirrors":
+			_t_wall(a, b, gy, 86.0, Color("2c2b33"))
+			draw_rect(Rect2(a, 86.0, b - a, 4.0), T_GOLD)
+			var mx := floorf((zx0 + 80.0) / 130.0) * 130.0 + 80.0
+			var mi := 0
+			while mx < zx1 - 40.0:
+				if mx >= a - 10.0 and mx <= b + 10.0:
+					if mi % 3 == 2:
+						_t_column(mx, gy, 96.0, false, 22.0)
+					else:
+						_t_mirror(mx, gy, 48.0, 108.0 + float(_h(mi, 2603) % 24))
+				mx += 130.0
+				mi += 1
+			_t_brazier(2340.0, gy, 0.9)
+			draw_rect(Rect2(a, gy - 44.0, b - a, 26.0), Color(0.7, 0.9, 1.0, 0.04))
+		"petrified_gallery":
+			_t_wall(a, b, gy, 104.0, Color("32313c"))
+			draw_rect(Rect2(a, 104.0, b - a, 4.0), T_MARBLE)
+			var sx := floorf((zx0 + 50.0) / 124.0) * 124.0 + 50.0
+			var si := 0
+			while sx < zx1 - 40.0:
+				if sx >= a - 20.0 and sx <= b + 20.0:
+					if si % 5 == 2:
+						_t_column(sx, gy, 132.0, true, 24.0)
+					else:
+						_t_statue(sx, gy, 118.0 + float(_h(si, 2703) % 26), si % 2 == 1)
+				sx += 124.0
+				si += 1
+			_t_mirror(3700.0, gy, 40.0, 92.0)
+			_t_mirror(4560.0, gy, 40.0, 92.0)
+			_t_brazier(3540.0, gy, 0.95)
+			_t_brazier(4940.0, gy, 0.95)
+		"gorgon_roost":
+			_t_wall(a, b, gy, 78.0, Color("26302f"))
+			draw_rect(Rect2(a, 78.0, b - a, 4.0), T_EMERALD_LIT)
+			var gx := floorf((zx0 + 70.0) / 170.0) * 170.0 + 70.0
+			var gi := 0
+			while gx < zx1 - 40.0:
+				if gx >= a - 10.0 and gx <= b + 10.0:
+					if gi % 3 == 0:
+						_t_serpent(gx, gy, 1.7)
+					elif gi % 3 == 1:
+						_t_mirror(gx, gy, 46.0, 100.0)
+					else:
+						_t_column(gx, gy, 104.0, false, 24.0)
+				gx += 170.0
+				gi += 1
+			_t_brazier(5060.0, gy, 0.95)
+			_t_brazier(6260.0, gy, 0.95)
+			draw_rect(Rect2(a, gy - 40.0, b - a, 22.0), Color(0.24, 0.6, 0.45, 0.06))
+		"pillar_vault":
+			draw_rect(Rect2(a, 0.0, b - a, 122.0), Color("14131b"))
+			draw_rect(Rect2(a, 122.0, b - a, 8.0), T_WALL)
+			draw_rect(Rect2(a, 130.0, b - a, gy - 130.0), Color("23222b"))
+			draw_rect(Rect2(a, 130.0, b - a, 3.0), T_GOLD)
+			var vx := floorf(zx0 / 160.0) * 160.0 + 80.0
+			while vx < zx1 - 30.0:
+				if vx >= a - 40.0 and vx <= b + 40.0:
+					draw_rect(Rect2(vx - 24.0, 130.0, 48.0, gy - 130.0), Color("16151d"))
+					draw_arc(Vector2(vx, 158.0), 24.0, PI, TAU, 14, T_MARBLE, 3.0)
+					draw_rect(Rect2(vx - 28.0, 146.0, 4.0, gy - 146.0), T_MARBLE_DARK)
+					draw_rect(Rect2(vx + 24.0, 146.0, 4.0, gy - 146.0), T_MARBLE_DARK)
+				vx += 160.0
+			var ux := floorf((zx0 + 40.0) / 200.0) * 200.0 + 40.0
+			while ux < zx1 - 30.0:
+				if ux >= a - 10.0 and ux <= b + 10.0:
+					_t_urn(ux, gy - 4.0, 0.9)
+				ux += 200.0
+			_t_brazier(6340.0, gy, 0.9)
+			_t_brazier(7640.0, gy, 0.9)
+		"mirror_court":
+			_t_wall(a, b, gy, 70.0, Color("2a2d3a"))
+			draw_rect(Rect2(a, 70.0, b - a, 4.0), T_GOLD)
+			for k in range(6):
+				var mx2 := 7790.0 + float(k) * 230.0
+				if mx2 >= a - 30.0 and mx2 <= b + 30.0:
+					if k % 2 == 1:
+						_t_statue(mx2, gy, 126.0, k % 4 == 1)
+					else:
+						_t_mirror(mx2, gy, 58.0, 128.0)
+			_t_brazier(7760.0, gy, 0.95)
+			_t_brazier(9040.0, gy, 0.95)
+			draw_rect(Rect2(a, gy - 48.0, b - a, 28.0), Color(0.72, 0.9, 1.0, 0.05))
+		"oracle_chamber":
+			_t_wall(a, b, gy, 88.0, Color("2e2a35"))
+			draw_rect(Rect2(a, 88.0, b - a, 4.0), T_GOLD)
+			var ox := floorf((zx0 + 60.0) / 190.0) * 190.0 + 60.0
+			var oi := 0
+			while ox < zx1 - 40.0:
+				if ox >= a - 20.0 and ox <= b + 20.0:
+					if oi % 2 == 0:
+						_t_column(ox, gy, 112.0 + float(_h(oi, 2803) % 16))
+					else:
+						_t_urn(ox, gy, 1.0)
+				ox += 190.0
+				oi += 1
+			# Oracle tripod and altar.
+			draw_rect(Rect2(9820.0, gy - 14.0, 120.0, 14.0), T_MARBLE_MID)
+			draw_rect(Rect2(9830.0, gy - 24.0, 100.0, 10.0), T_MARBLE)
+			draw_rect(Rect2(9830.0, gy - 24.0, 100.0, 2.0), T_MARBLE_LIT)
+			for lx in [9800.0, 9960.0]:
+				draw_rect(Rect2(lx - 2.0, gy - 46.0, 4.0, 32.0), T_GOLD)
+				_t_flame(lx, gy - 46.0, 0.7)
+			_t_mirror(9300.0, gy, 46.0, 104.0)
+			_t_mirror(10140.0, gy, 46.0, 104.0)
+			_t_brazier(9140.0, gy, 0.95)
+			_t_brazier(10260.0, gy, 0.95)
+		"sun_terrace":
+			_t_wall(a, b, gy, 150.0, Color("3a3642"))
+			draw_rect(Rect2(a, 150.0, b - a, 4.0), T_GOLD)
+			# Open sky through the terrace arches and falling sun rays.
+			var ax := 10340.0
+			while ax < 11000.0:
+				if ax + 120.0 >= a - 20.0 and ax <= b + 20.0:
+					draw_rect(Rect2(ax, 170.0, 120.0, gy - 170.0), Color(0.95, 0.72, 0.42, 0.10))
+					draw_arc(Vector2(ax + 60.0, 170.0), 60.0, PI, TAU, 12, T_MARBLE, 6.0)
+					draw_rect(Rect2(ax - 6.0, 170.0, 12.0, gy - 170.0), T_MARBLE)
+					draw_rect(Rect2(ax + 114.0, 170.0, 12.0, gy - 170.0), T_MARBLE)
+				ax += 132.0
+			for rx in [10480.0, 10560.0, 10640.0, 10720.0]:
+				if rx >= a - 10.0 and rx <= b + 10.0:
+					draw_line(Vector2(rx, 170.0), Vector2(rx - 70.0, gy - 4.0), Color(1.0, 0.86, 0.55, 0.13), 3.0)
+			# Balustrade.
+			draw_rect(Rect2(a, gy - 40.0, b - a, 5.0), T_MARBLE)
+			draw_rect(Rect2(a, gy - 40.0, b - a, 2.0), T_MARBLE_LIT)
+			var bx2 := floorf(a / 26.0) * 26.0
+			while bx2 < b:
+				draw_rect(Rect2(bx2, gy - 36.0, 6.0, 36.0), T_MARBLE_MID)
+				bx2 += 26.0
+			_t_statue(10300.0, gy, 128.0)
+			_t_statue(11020.0, gy, 128.0, true)
+		"queens_antechamber":
+			_t_wall(a, b, gy, 64.0, Color("2c2533"))
+			draw_rect(Rect2(a, 64.0, b - a, 4.0), T_GOLD)
+			var qx := floorf((zx0 + 60.0) / 140.0) * 140.0 + 60.0
+			var qi := 0
+			while qx < zx1 - 40.0:
+				if qx >= a - 10.0 and qx <= b + 10.0:
+					if qi % 2 == 0:
+						_t_column(qx, gy, 92.0 + float(_h(qi, 2903) % 14), false, 28.0)
+					else:
+						_t_serpent(qx, gy, 1.4)
+				qx += 140.0
+				qi += 1
+			_t_statue(11020.0, gy, 134.0)
+			_t_statue(12260.0, gy, 134.0, true)
+			_t_mirror(11280.0, gy, 46.0, 104.0)
+			_t_mirror(12000.0, gy, 46.0, 104.0)
+			_t_brazier(11050.0, gy, 0.95)
+			_t_brazier(12240.0, gy, 0.95)
+		"inner_sanctum":
+			draw_rect(Rect2(a, 40.0, b - a, gy - 40.0), Color("16141d"))
+			_t_wall(a, b, gy, 110.0, Color("262230"))
+			draw_rect(Rect2(a, 110.0, b - a, 4.0), T_GOLD)
+			_t_arch(12550.0, gy, 70.0, 150.0)
+			_t_statue(12380.0, gy, 142.0)
+			_t_statue(12720.0, gy, 142.0, true)
+			_t_mirror(12420.0, gy, 40.0, 96.0)
+			_t_brazier(12400.0, gy, 1.0)
+			_t_brazier(12700.0, gy, 1.0)
+		"thyria_throne":
+			draw_rect(Rect2(a, 0.0, b - a, gy), Color("17151f"))
+			draw_rect(Rect2(a, 78.0, b - a, gy - 78.0), Color("201d2a"))
+			draw_rect(Rect2(a, 78.0, b - a, 4.0), T_GOLD)
+			var cy := 96.0
+			var row := 0
+			while cy < gy:
+				draw_rect(Rect2(a, cy, b - a, 1.0), Color("2c2838"))
+				var bx := floorf(a / 46.0) * 46.0 + (23.0 if row % 2 == 1 else 0.0)
+				while bx < b:
+					if bx > a:
+						draw_rect(Rect2(bx, cy + 1.0, 1.0, 20.0), Color("2c2838"))
+					bx += 46.0
+				cy += 21.0
+				row += 1
+			for px2 in [12900.0, 13180.0, 13740.0, 14100.0]:
+				if px2 >= a - 30.0 and px2 <= b + 30.0:
+					draw_rect(Rect2(px2 - 28.0, 0.0, 56.0, gy), Color("1b1924"))
+					draw_rect(Rect2(px2 - 34.0, 82.0, 68.0, 10.0), T_MARBLE)
+					draw_rect(Rect2(px2 - 34.0, 82.0, 68.0, 3.0), T_GOLD)
+					draw_rect(Rect2(px2 - 5.0, 108.0, 10.0, gy - 108.0), Color("2a2634"))
+					draw_rect(Rect2(px2 - 5.0, 108.0, 3.0, gy - 108.0), T_MARBLE_DARK)
+			var tx2 := float((arena.encounter.get("boss", {}) as Dictionary).get("throneX", 13460.0))
+			if tx2 >= a - 200.0 and tx2 <= b + 200.0:
+				# Giant mirror wall behind the throne.
+				draw_rect(Rect2(tx2 - 150.0, 96.0, 300.0, gy - 96.0), Color("1b1924"))
+				draw_circle(Vector2(tx2, gy - 150.0), 96.0, Color(1.0, 0.86, 0.5, 0.06))
+				draw_rect(Rect2(tx2 - 92.0, 110.0, 184.0, 150.0), T_GOLD)
+				draw_rect(Rect2(tx2 - 86.0, 116.0, 172.0, 138.0), Color("2b4a5c"))
+				draw_rect(Rect2(tx2 - 80.0, 122.0, 52.0, 126.0), Color(0.62, 0.82, 0.92, 0.2))
+				draw_rect(Rect2(tx2 + 40.0, 130.0, 34.0, 52.0), Color(0.75, 0.9, 0.96, 0.14))
+				var gl := 0.4 + 0.3 * sin(time * 1.8)
+				draw_line(Vector2(tx2 - 26.0, 200.0), Vector2(tx2 + 30.0, 134.0), Color(0.92, 0.98, 1.0, 0.18 + 0.18 * gl), 3.0)
+				draw_colored_polygon(PackedVector2Array([Vector2(tx2 - 30.0, 150.0), Vector2(tx2 + 30.0, 110.0), Vector2(tx2 + 54.0, 110.0), Vector2(tx2 - 6.0, 150.0)]), Color(0.9, 0.97, 1.0, 0.10 + 0.08 * gl))
+				for hx in [tx2 - 112.0, tx2 + 112.0]:
+					draw_rect(Rect2(hx - 3.0, gy - 74.0, 6.0, 74.0), T_GOLD)
+					_t_flame(hx, gy - 74.0, 0.9)
+				draw_rect(Rect2(tx2 - 120.0, gy - 8.0, 240.0, 8.0), T_MARBLE_MID)
+				draw_rect(Rect2(tx2 - 100.0, gy - 14.0, 200.0, 6.0), T_MARBLE)
+				draw_rect(Rect2(tx2 - 80.0, gy - 20.0, 160.0, 6.0), T_MARBLE_DARK)
+				_t_statue(tx2 - 176.0, gy, 138.0)
+				_t_statue(tx2 + 176.0, gy, 138.0, true)
+			_t_brazier(12860.0, gy, 1.0)
+			_t_brazier(14120.0, gy, 1.0)
+
+
 func _draw_full_world_objects(left: float, right: float) -> void:
 	if arena == null:
 		return
@@ -1539,7 +2077,7 @@ func _draw_full_world_objects(left: float, right: float) -> void:
 	# Closed gate while the boss arena is locked.
 	if bool(arena.get("arena_locked")):
 		var gx := float(_m1_scene.get("gateX", 13692.0))
-		if _is_fortress() or _is_graveyard():
+		if _is_fortress() or _is_graveyard() or _is_temple():
 			gx = float((arena.encounter.get("boss", {}) as Dictionary).get("arenaX0", 13680.0))
 		if gx > left - 30.0 and gx < right + 30.0:
 			draw_rect(Rect2(gx - 10.0, 96.0, 20.0, gy - 96.0), Color(0.03, 0.04, 0.06, 0.55))

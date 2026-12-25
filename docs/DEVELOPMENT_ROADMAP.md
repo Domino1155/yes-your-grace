@@ -4,7 +4,7 @@
 | --- | --- |
 | Document version | 1.6 (cross-browser and sound check) |
 | Date | 2026-12-23 |
-| Current phase | **Phase 10 — released for approval (1.0.0)**; Mission 2 content drop delivered for review (2026-12-23, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)); Mission 1 replay rewards delivered for review (2026-12-23, see [PHASE_12_REPORT.md](PHASE_12_REPORT.md)); player feedback and error reports delivered for review (2026-12-23, see [PHASE_13_REPORT.md](PHASE_13_REPORT.md)); cross-browser and sound check done (2026-12-23, see [PHASE_14_REPORT.md](PHASE_14_REPORT.md)); Mission 3 content drop delivered for review (2026-12-24, see [PHASE_17_REPORT.md](PHASE_17_REPORT.md)) |
+| Current phase | **Phase 10 — released for approval (1.0.0)**; Mission 2 content drop delivered for review (2026-12-23, see [PHASE_11_REPORT.md](PHASE_11_REPORT.md)); Mission 1 replay rewards delivered for review (2026-12-23, see [PHASE_12_REPORT.md](PHASE_12_REPORT.md)); player feedback and error reports delivered for review (2026-12-23, see [PHASE_13_REPORT.md](PHASE_13_REPORT.md)); cross-browser and sound check done (2026-12-23, see [PHASE_14_REPORT.md](PHASE_14_REPORT.md)); Mission 3 content drop delivered for review (2026-12-24, see [PHASE_17_REPORT.md](PHASE_17_REPORT.md)); Mission 4 content drop delivered for review (2026-12-25, see [PHASE_18_REPORT.md](PHASE_18_REPORT.md)) |
 | Next phase | Not started (waits for review) |
 | Related documents | [Narrative Bible](NARRATIVE_BIBLE.md), [Game Design Document](GAME_DESIGN.md), [Network Protocol](NETWORK_PROTOCOL.md), [Technical Architecture](TECHNICAL_ARCHITECTURE.md), [Art Direction](ART_DIRECTION.md), [Phase 0 Report](PHASE_0_REPORT.md), [Phase 1 Report](PHASE_1_REPORT.md), [Phase 2 Report](PHASE_2_REPORT.md), [Phase 3 Report](PHASE_3_REPORT.md), [Phase 4 Report](PHASE_4_REPORT.md), [Phase 5 Report](PHASE_5_REPORT.md), [Phase 6 Report](PHASE_6_REPORT.md), [Phase 7 Report](PHASE_7_REPORT.md) |
 
@@ -27,6 +27,7 @@ This document is the controlled phase plan for the master roadmap. Work does not
 | 10 | Balancing, testing, optimisation and deployment | **Delivered for approval** (1.0.0) | [Phase 10 Report](PHASE_10_REPORT.md) |
 | M2 | Mission 2 — Blackthorn Fortress (content drop) | **Complete — pending approval** | [Mission 2 Report](PHASE_11_REPORT.md) |
 | M3 | Mission 3 — The Forgotten Graveyard (content drop) | **Complete — pending approval** | [Mission 3 Report](PHASE_17_REPORT.md) |
+| M4 | Mission 4 — The Temple of Mirrors (content drop) | **Complete — pending approval** | [Mission 4 Report](PHASE_18_REPORT.md) |
 | R1 | Mission 1 replay rewards — medals, rank, best times, weekly list (content drop) | **Complete — pending approval** | [Replay Rewards Report](PHASE_12_REPORT.md) |
 | FB | Player feedback button and automatic error reports (content drop) | **Complete — pending approval** | [Feedback and Error Reports Report](PHASE_13_REPORT.md) |
 | XB | Cross-browser smoke check (Chromium, Firefox, Edge) and sound check (QA check) | **Complete — pending approval** | [Cross-Browser and Sound Report](PHASE_14_REPORT.md) |
@@ -588,6 +589,10 @@ Not a numbered phase and no game-rule change: the older headless test suites wer
 Limits: the video overlays were not viewed in a browser in this pass (real playback is unchanged; only the headless branch was added); the other headless suites were not re-run.
 
 ---
+
+## Mission 4 — The Temple of Mirrors (content drop, 2026-12-25)
+
+Not a numbered phase: Mission 4 on the Mission 3 pipeline (requested as "create mission 4"). Data (faction `gorgons`: Petrified Guardian, Gorgon Stalker, Petrified Sentinel, boss Thyria with six attacks and two phases; 12 sections, 16 waves = 62 spawns + boss at 2.0× HP; 3 mirror-beam lanes with the new kind `mirror_beam`; 4 captured travellers; slice `m4_mirror_slice`), sprite palette variants, procedural temple_of_mirrors theme, tests and browser check. Cutscene videos added 2026-12-25 (`mission_4_intro` 53 s, `mission_4_boss_thyria` 31 s, `mission_4_boss_defeat` 42 s, 11 generated panels; captions aligned with the Narrative Bible and 3 panels replaced in the 2026-12-25 review pass); the in-engine `thyria_intro` 5.4 s and the 3.8 s Eye of Truth clue stay as fallbacks. Mission 3 `nextMissionId` → Mission 4; Mission 4 ends in MORE MISSIONS COMING SOON and hooks the Skyreach Peaks (Mission 5). Full report: [PHASE_18_REPORT.md](PHASE_18_REPORT.md).
 
 ## Mission 3 — The Forgotten Graveyard (content drop, 2026-12-24)
 

@@ -266,12 +266,12 @@ func _music_logged(dbg: Dictionary, cue: String) -> bool:
 func _section_data() -> void:
 	section_name = "data"
 	var missions: Array = missions_data.get("missions", [])
-	_eq(missions.size(), 3, "missions.json: 3 configured missions (Mission 1 + Mission 2 + Mission 3)")
+	_eq(missions.size(), 4, "missions.json: 4 configured missions (Mission 1..4)")
 	var m2: Dictionary = _mission_def(M2_ID)
 	var m3: Dictionary = _mission_def(M3_ID)
 	_check(not m3.is_empty(), "missions.json: mission_3_forgotten_graveyard exists")
 	_eq(str(m2.get("nextMissionId", "")), M3_ID, "Mission 2 nextMissionId -> Mission 3")
-	_check(m3.get("nextMissionId") == null, "Mission 3 is the last mission (nextMissionId null)")
+	_eq(str(m3.get("nextMissionId", "")), "mission_4_temple_of_mirrors", "Mission 3 nextMissionId -> mission_4_temple_of_mirrors")
 	_eq(int(m3.get("order", 0)), 3, "Mission 3 order 3")
 	_eq(str(m3.get("chapter", "")), "Mission 3", "Mission 3 chapter")
 	_eq(str(m3.get("name", "")), "The Forgotten Graveyard", "Mission 3 name")
@@ -490,19 +490,21 @@ func _section_data() -> void:
 	_eq((slice.get("loot", []) as Array).size(), 3, "slice has 3 loot containers")
 	_check(not slice.has("hazards"), "slice has no hazard lanes")
 
-	# Progression chain (3 missions, Mission 3 ends in coming soon).
+	# Progression chain (4 missions: Mission 3 leads to Mission 4, Mission 4 is the last one).
 	var mp := MissionProgression.new()
-	_eq(mp.order.size(), 3, "progression manager loads 3 missions")
+	_eq(mp.order.size(), 4, "progression manager loads 4 missions")
 	_eq(mp.next_after(M2_ID), M3_ID, "next_after(Mission 2) -> Mission 3")
-	_eq(mp.next_after(M3_ID), "", "next_after(Mission 3) -> none (coming soon)")
+	_eq(mp.next_after(M3_ID), "mission_4_temple_of_mirrors", "next_after(Mission 3) -> Mission 4")
+	_eq(mp.next_after("mission_4_temple_of_mirrors"), "", "next_after(Mission 4) -> none (coming soon)")
 	_check(mp.has_next_mission(M2_ID), "has_next_mission true for Mission 2")
-	_check(not mp.has_next_mission(M3_ID), "has_next_mission false for Mission 3")
+	_check(mp.has_next_mission(M3_ID), "has_next_mission true for Mission 3")
+	_check(not mp.has_next_mission("mission_4_temple_of_mirrors"), "has_next_mission false for Mission 4")
 	_eq(str(mp.next_mission_after(M2_ID).get("name", "")), "The Forgotten Graveyard", "next mission name after Mission 2 from data")
-	mp.begin_confirm(M3_ID, [{"id": "p1", "name": "ANNA"}, {"id": "p2", "name": "BRAM"}])
+	mp.begin_confirm("mission_4_temple_of_mirrors", [{"id": "p1", "name": "ANNA"}, {"id": "p2", "name": "BRAM"}])
 	mp.confirm("p1", "ANNA")
 	var c2: Dictionary = mp.confirm("p2", "BRAM")
-	_check(bool(c2.get("allConfirmed", false)) and bool(c2.get("comingSoon", false)) and not bool(c2.get("loadNext", false)), "Mission 3 vote: all confirmed -> comingSoon, no load")
-	_eq(mp.load_count, 0, "Mission 3 vote never loads a mission")
+	_check(bool(c2.get("allConfirmed", false)) and bool(c2.get("comingSoon", false)) and not bool(c2.get("loadNext", false)), "Mission 4 vote: all confirmed -> comingSoon, no load")
+	_eq(mp.load_count, 0, "Mission 4 vote never loads a mission")
 	await _wait_frames(1)
 
 
@@ -1303,7 +1305,7 @@ func _section_mission_scene() -> void:
 	_eq(bool(mission_node.hud_boss_state().get("visible", true)), false, "success: boss bar hidden behind the overlay")
 	_eq(bool(mission_node.hero_node.active), false, "success: hero input disabled on the success screen")
 
-	# --- Next Mission on Mission 3 -> MORE MISSIONS COMING SOON (no further mission in data) ---
+	# --- Next Mission on Mission 3 -> Mission 4 payload (The Temple of Mirrors) ---
 	var nav: Array = []
 	mission_node.navigate.connect(func(screen_name: String, payload: Dictionary) -> void:
 		nav.append({"screen": screen_name, "payload": payload})
@@ -1311,22 +1313,17 @@ func _section_mission_scene() -> void:
 	mission_node._on_next_mission_pressed()
 	await _wait_frames(3)
 	dbg = mission_node.get_debug_state()
-	_eq(str(dbg.get("overlay", "")), "coming_soon", "next: Mission 3 has no next mission -> MORE MISSIONS COMING SOON state")
-	_eq(nav.size(), 0, "next: no navigate signal for coming soon")
-	var ob2: Dictionary = dbg.get("overlayButtons", {})
-	_check(ob2.has("soon_replay") and ob2.has("soon_menu"), "coming soon: Replay Mission + Return to Main Menu buttons shown")
-	_check(not ob2.has("next") and not ob2.has("replay") and not ob2.has("menu"), "coming soon: success buttons hidden")
+	_eq(str(dbg.get("overlay", "")), "success", "next: the success overlay stays up until the app switches screens")
+	_eq(nav.size(), 1, "next: Next Mission emits navigate once")
+	if nav.size() == 1:
+		_eq(str((nav[0] as Dictionary).get("screen", "")), "mission", "next: navigate target screen 'mission'")
+		var npl: Dictionary = (nav[0] as Dictionary).get("payload", {}) if (nav[0] as Dictionary).get("payload", {}) is Dictionary else {}
+		_eq(str(npl.get("missionId", "")), "mission_4_temple_of_mirrors", "next: payload carries mission_4_temple_of_mirrors")
+		_eq(str(npl.get("heroId", "")), "archer", "next: payload keeps the hero")
 	var pe: Array = _events_of(dbg.get("progressionEvents", []), "next_pressed")
-	_eq(pe.size(), 1, "coming soon: next_pressed logged once")
-	_check(str((pe[0] as Dictionary).get("nextMissionId", "x")) == "", "coming soon: next mission id is empty after Mission 3")
-	_eq(_events_of(dbg.get("progressionEvents", []), "coming_soon").size(), 1, "coming soon: coming_soon event logged")
-	_eq(str((dbg.get("progression", {}) as Dictionary).get("comingSoonTitle", "")), "MORE MISSIONS COMING SOON", "coming soon: title text")
-	_eq(str((dbg.get("progression", {}) as Dictionary).get("comingSoonLine", "")), MissionProgression.COMING_SOON_LINE, "coming soon: line text from progression manager")
-	_eq(mission_node.progression.load_count, 0, "coming soon: no mission load requested")
-	mission_node._on_next_mission_pressed()
-	await _wait_frames(2)
-	_eq(str(mission_node.get_debug_state().get("overlay", "")), "coming_soon", "coming soon: pressing Next again keeps the screen")
-	_eq(_events_of(mission_node.get_debug_state().get("progressionEvents", []), "coming_soon").size(), 1, "coming soon: no duplicate coming_soon event")
+	_eq(pe.size(), 1, "next: next_pressed logged once")
+	_eq(str((pe[0] as Dictionary).get("nextMissionId", "")) if pe.size() > 0 else "", "mission_4_temple_of_mirrors", "next: next_pressed carries Mission 4 id")
+	_eq(_events_of(dbg.get("progressionEvents", []), "coming_soon").size(), 0, "next: no coming_soon event after Mission 3")
 
 	# --- Replay Mission: full reset (hazards included) ---
 	mission_node._on_replay_pressed()

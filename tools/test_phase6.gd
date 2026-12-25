@@ -332,7 +332,7 @@ func _all_weights() -> Dictionary:
 func _section_data() -> void:
 	section_name = "data"
 	var missions: Array = missions_data.get("missions", [])
-	_eq(missions.size(), 3, "missions.json: Mission 1 + Mission 2 + Mission 3 configured (no fake missions)")
+	_eq(missions.size(), 4, "missions.json: Mission 1..4 configured (no fake missions)")
 	var mission: Dictionary = missions[0] if missions.size() > 0 else {}
 	_eq(str(mission.get("id", "")), "mission_1_bandit_territory", "mission id")
 	_eq(str(mission.get("nextMissionId", "")), "mission_2_blackthorn_fortress", "Mission 1 next mission is Mission 2 (nextMissionId)")
@@ -484,13 +484,15 @@ func _section_progression() -> void:
 	_check(MissionProgression.COMING_SOON_LINE.length() > 5, "coming-soon line text")
 	var mp := MissionProgression.new()
 	_check(mp.has_mission("mission_1_bandit_territory"), "manager loads missions from missions.json")
-	_eq(mp.order.size(), 3, "three configured missions")
+	_eq(mp.order.size(), 4, "four configured missions")
 	_eq(mp.next_after("mission_1_bandit_territory"), "mission_2_blackthorn_fortress", "Mission 1 next mission is Mission 2")
 	_check(mp.has_next_mission("mission_1_bandit_territory"), "has_next_mission true for Mission 1")
 	_eq(mp.next_after("mission_2_blackthorn_fortress"), "mission_3_forgotten_graveyard", "Mission 2 next mission is Mission 3")
 	_check(mp.has_next_mission("mission_2_blackthorn_fortress"), "has_next_mission true for Mission 2")
-	_eq(mp.next_after("mission_3_forgotten_graveyard"), "", "Mission 3 has no next mission")
-	_check(not mp.has_next_mission("mission_3_forgotten_graveyard"), "has_next_mission false for Mission 3")
+	_eq(mp.next_after("mission_3_forgotten_graveyard"), "mission_4_temple_of_mirrors", "Mission 3 next mission is Mission 4")
+	_check(mp.has_next_mission("mission_3_forgotten_graveyard"), "has_next_mission true for Mission 3")
+	_eq(mp.next_after("mission_4_temple_of_mirrors"), "", "Mission 4 has no next mission")
+	_check(not mp.has_next_mission("mission_4_temple_of_mirrors"), "has_next_mission false for Mission 4")
 	_eq(mp.next_after("mission_unknown"), "", "unknown mission has no next mission")
 	# completion records
 	MissionProgression.reset_completions()
@@ -546,10 +548,10 @@ func _section_progression() -> void:
 	_check(not bool(r1c.get("loadNext", false)), "earlier confirmer pressing again after the load does not load again")
 	_eq(mp.load_count, 1, "no duplicate next-mission load")
 
-	# --- Real Mission 3 data (last mission): no next mission -> coming soon, never loads ---
+	# --- Real Mission 4 data (last mission): no next mission -> coming soon, never loads ---
 	var mp2 := MissionProgression.new()
-	mp2.begin_confirm("mission_3_forgotten_graveyard", [{"id": "p1", "name": "ANNA"}, {"id": "p2", "name": "BRAM"}])
-	_eq(mp2.next_mission_id, "", "Mission 3 vote: no next mission configured")
+	mp2.begin_confirm("mission_4_temple_of_mirrors", [{"id": "p1", "name": "ANNA"}, {"id": "p2", "name": "BRAM"}])
+	_eq(mp2.next_mission_id, "", "Mission 4 vote: no next mission configured")
 	var a1: Dictionary = mp2.confirm("p1", "ANNA")
 	_check(not bool(a1.get("allConfirmed", false)) and not bool(a1.get("comingSoon", false)), "1 of 2: not all confirmed yet, not coming soon yet")
 	_eq(mp2.confirmed_names(), ["ANNA"], "names list shows who confirmed")

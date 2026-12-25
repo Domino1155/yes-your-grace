@@ -469,6 +469,22 @@ Pacing rules:
 
 ---
 
+### 8.8 Mission 4 — The Temple of Mirrors (playable, 2026-12-25)
+
+- **Chapter:** Mission 4 — The Temple of Mirrors. **Boss:** Thyria, the Gorgon Queen. **Enemy faction:** Gorgons (Petrified Guardian, Gorgon Stalker, Petrified Sentinel, Thyria). **Theme:** `temple_of_mirrors` (procedural marble, gold and emerald temple). **Preceding mission:** Mission 3 (`nextMissionId`). **Next:** none in data (MORE MISSIONS COMING SOON); the completion summary points to the Skyreach Peaks.
+- **Story:** Vespera's tablet names the Temple of Mirrors and its gorgon queen. Petrified warriors and gorgon stalkers hold the halls, mirror beams sweep the mirror lanes, travellers are held in the temple, and Thyria falls on her throne to reveal the Eye of Truth.
+- **Target length:** 12 section targets sum to 17.2 minutes (1030 s); estimated 16 / 18 / 21 minutes.
+- **New enemies (2 regular + 1 elite):**
+  - **Petrified Guardian** (`petrified_guardian`, heavy melee, 37.5 HP at base, 18 damage): Stone Fist (melee arc, range 96) and Temple Quake (self area, radius 138).
+  - **Gorgon Stalker** (`gorgon_stalker`, ranged kiter, 21 HP at base, 14 damage): Venom Bolt (projectile, range 340).
+  - **Petrified Sentinel** (`petrified_sentinel`, elite commander, 60 HP at base, 20 damage): Marble Cleave (melee arc, range 112), Shard Throw (projectile, range 300) and Stone Ward (ally buff).
+- **New mechanic — mirror-beam lanes (hazard):** the lane system with the kind `mirror_beam` (gold/white charging line, beam flash at body height, "FLASH!", safe hint "MIRROR BEAM LANE  -  CROSS RIGHT AFTER THE FLASH", warning hint "MIRROR BEAM CHARGING  -  GET CLEAR!"). Three lanes: Hall of Mirrors (x 2540–3100, 4.8 / 1.1 / 0.45 s, 13 damage), Mirror Court (x 7940–8300, 3.9 / 1.0 / 0.4 s, 15 damage), Sun Terrace (x 10440–10800, 3.7 / 0.9 / 0.4 s, 16 damage).
+- **Level structure:** 01 The Temple Gate, 02 The Marble Steps, 03 The Hall of Mirrors, 04 The Petrified Gallery, 05 The Gorgon Roost, 06 The Pillar Vault, 07 The Mirror Court, 08 The Oracle Chamber, 09 The Sun Terrace, 10 The Queen's Antechamber, 11 The Inner Sanctum, 12 Thyria's Throne.
+- **Encounters:** 16 regular waves = 62 spawns (31 petrified guardians + 25 gorgon stalkers + 6 petrified sentinels) + 1 boss wave; encounter HP scale 2.0×; 4 captured travellers at x 5520 / 8560 / 9640 / 10090; 10 loot containers.
+- **Boss — Thyria, the Gorgon Queen:** 2600 HP, defense 0.18, poise 160. Attacks: Mirror Illusion (summons 2 gorgon stalkers, max 2 uses, max 4 active allies), Petrifying Gaze (melee arc, range 320, 26°), Serpent Strike (melee arc, range 170, 70°), Stone Curse (self area, trigger 190, radius 200), Serpent Army (phase 2 only: 1 petrified guardian + 1 gorgon stalker, once, max 5 active allies) and Stone Prison (phase 2 only: self area, trigger 170, radius 180). Phase 2 at ≤ 50 % HP: toast "THYRIA: GORGON QUEEN", attack gap 0.95 → 0.6 s, +18 % move speed. In-engine intro `thyria_intro` (5.4 s) and 3.8 s death clue "THE EYE OF TRUTH". No cutscene videos yet.
+- **Online co-op:** `m4_mirror_slice`, a compact 2600 px temple encounter: 4 waves = 10 gorgon spawns (5 guardians + 4 stalkers + 1 sentinel), 4 travellers, 3 loot containers, no hazards, no boss.
+- **Full details and limits:** [PHASE_18_REPORT.md](PHASE_18_REPORT.md).
+
 ## 9. Civilians, Loot, Potions and Buffs
 
 ### 9.1 Captured civilians

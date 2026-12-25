@@ -12,12 +12,12 @@ const summary = dataSummary(data);
 test("canonical data loads and matches the baseline counts", () => {
   assert.equal(summary.heroes, 5);
   assert.equal(summary.abilities, 10);
-  assert.equal(summary.enemyArchetypes, 11);
+  assert.equal(summary.enemyArchetypes, 15);
   assert.equal(summary.buffs, 6);
   assert.equal(summary.lootContainers, 4);
   assert.equal(summary.lootTables, 4);
   assert.equal(summary.civilianTypes, 1);
-  assert.equal(summary.missions, 3);
+  assert.equal(summary.missions, 4);
   // dataSummary reports Mission 1 (the start mission) totals.
   assert.equal(summary.missionEnemySpawns, 72);
   assert.equal(summary.missionCivilians, 4);
@@ -125,8 +125,40 @@ test("Mission 3 cutscenes: intro, Vespera arrival and Vespera defeat videos are 
   }
 });
 
-test("Mission 1, Mission 2 and Mission 3 are configured in order and follow the Narrative Bible", () => {
-  assert.equal(data.missions.missions.length, 3);
+test("Mission 4 cutscenes: intro, Thyria arrival and Thyria defeat videos are configured and shipped", () => {
+  const rawMissions = JSON.parse(readFileSync(path.join(repoRoot, "shared", "data", "missions.json"), "utf8"));
+  const intro = rawMissions.missions[3].cutscene;
+  assert.ok(intro, "Mission 4 missions.json cutscene exists");
+  assert.equal(intro.id, "mission_4_intro");
+  assert.equal(intro.video, "res://assets/video/mission_4_intro.ogv");
+  assert.equal(intro.skippable, true);
+  assert.ok(intro.durationSeconds > 0, "the Mission 4 intro cutscene has a length");
+  assert.notEqual(intro.video, rawMissions.missions[2].cutscene.video, "Mission 4 has its own intro video");
+  const enc = data.encounters.encounters.find((e) => e.id === "m4_temple_of_mirrors");
+  const arrival = enc?.boss?.cutscene;
+  assert.ok(arrival, "Mission 4 boss.cutscene exists");
+  assert.equal(arrival.id, "mission_4_boss_thyria");
+  assert.equal(arrival.video, "res://assets/video/mission_4_boss_thyria.ogv");
+  assert.equal(arrival.skippable, true);
+  assert.ok(arrival.durationSeconds > 0, "the Thyria arrival cutscene has a length");
+  assert.ok(arrival.holdSeconds >= arrival.durationSeconds, "the online hold outlasts the Thyria arrival video");
+  const defeat = enc?.boss?.defeatCutscene;
+  assert.ok(defeat, "Mission 4 boss.defeatCutscene exists");
+  assert.equal(defeat.id, "mission_4_boss_defeat");
+  assert.equal(defeat.video, "res://assets/video/mission_4_boss_defeat.ogv");
+  assert.equal(defeat.skippable, true);
+  assert.ok(defeat.durationSeconds > 0, "the Thyria defeat cutscene has a length");
+  const files = [intro, arrival, defeat].map((c) => path.basename(c.video));
+  assert.equal(new Set(files).size, 3, "the three Mission 4 cutscenes use separate video files");
+  for (const name of files) {
+    const video = readFileSync(path.join(repoRoot, "client", "assets", "video", name));
+    assert.equal(video.subarray(0, 4).toString("ascii"), "OggS", `${name} is an Ogg Theora file`);
+    assert.ok(video.length > 500 * 1024, `${name} is not a stub`);
+  }
+});
+
+test("Mission 1 to Mission 4 are configured in order and follow the Narrative Bible", () => {
+  assert.equal(data.missions.missions.length, 4);
   const mission = data.missions.missions[0];
   assert.ok(mission);
   assert.equal(mission.id, "mission_1_bandit_territory");
@@ -353,14 +385,14 @@ test("full Mission 2 encounter: 16 mercenary waves, boss, prisoner rescues and 3
   assert.equal(data.encounters.encounters[0].id, "m1_forest_road_slice", "encounter order is kept (slice first)");
 });
 
-test("Mission 3: The Forgotten Graveyard follows the Narrative Bible and ends the chain", () => {
+test("Mission 3: The Forgotten Graveyard follows the Narrative Bible and leads to Mission 4", () => {
   const m3 = data.missions.missions[2];
   assert.ok(m3, "third mission exists");
   assert.equal(m3.id, "mission_3_forgotten_graveyard");
   assert.equal(m3.order, 3);
   assert.equal(m3.chapter, "Mission 3");
   assert.equal(m3.name, "The Forgotten Graveyard");
-  assert.equal(m3.nextMissionId, null, "Mission 3 is the last mission in this build");
+  assert.equal(m3.nextMissionId, "mission_4_temple_of_mirrors", "Mission 3 points to Mission 4");
   assert.equal(m3.encounterId, "m3_graveyard_slice", "online co-op uses the compact Mission 3 slice");
   assert.equal(m3.environmentTheme, "forgotten_graveyard");
   assert.equal(m3.music.exploration, "mission_3_explore");
@@ -514,6 +546,176 @@ test("full Mission 3 encounter: 16 undead waves, Vespera boss, 4 scholar rescues
   assert.equal(slice.hazards, undefined, "the slice has no hazard lanes");
   const sliceKinds = new Set(slice.waves.flatMap((w) => w.spawns.map((s) => s.enemyId)));
   assert.deepEqual([...sliceKinds].sort(), ["bone_archer", "skeleton_warrior"]);
+});
+
+test("Mission 4: The Temple of Mirrors follows the Narrative Bible and ends the chain", () => {
+  const m4 = data.missions.missions[3];
+  assert.ok(m4, "fourth mission exists");
+  assert.equal(m4.id, "mission_4_temple_of_mirrors");
+  assert.equal(m4.order, 4);
+  assert.equal(m4.chapter, "Mission 4");
+  assert.equal(m4.name, "The Temple of Mirrors");
+  assert.equal(m4.nextMissionId, null, "Mission 4 is the last mission in this build");
+  assert.equal(m4.encounterId, "m4_mirror_slice", "online co-op uses the compact Mission 4 slice");
+  assert.equal(m4.environmentTheme, "temple_of_mirrors");
+  assert.equal(m4.music.exploration, "mission_4_explore");
+  assert.equal(m4.music.combat, "mission_4_combat");
+  assert.equal(m4.music.boss, "boss_thyria");
+  assert.equal(m4.music.victory, "mission_4_victory");
+  assert.deepEqual(
+    m4.sections.map((s) => s.id),
+    [
+      "temple_gate", "marble_steps", "hall_of_mirrors", "petrified_gallery", "gorgon_roost", "pillar_vault",
+      "mirror_court", "oracle_chamber", "sun_terrace", "queens_antechamber", "inner_sanctum", "thyria_throne",
+    ],
+  );
+  assert.equal(m4.sections.length, 12);
+  assert.equal(m4.sections.reduce((sum, s) => sum + s.targetSeconds, 0), 1030);
+  assert.equal(m4.boss.enemyId, "thyria");
+  assert.equal(m4.boss.sectionId, "thyria_throne");
+  assert.equal(m4.boss.introCinematicId, "thyria_intro");
+  assert.equal(m4.cutscene, undefined, "server schema keeps gameplay fields only");
+  assert.equal(m4.civilians.length, 4);
+  assert.match(m4.completion.summary, /Skyreach Peaks/, "Mission 4 completion hooks the Skyreach Peaks (Mission 5)");
+  const rawMissions = JSON.parse(readFileSync(path.join(repoRoot, "shared", "data", "missions.json"), "utf8"));
+  const rawM4 = rawMissions.missions.find((m) => m.id === "mission_4_temple_of_mirrors");
+  assert.equal(rawM4.completion.bossDefeated, "Thyria, the Gorgon Queen");
+  assert.equal(rawM4.cutscene.video, "res://assets/video/mission_4_intro.ogv", "Mission 4 has a pre-mission cutscene video (mission_4_intro)");
+  assert.equal(rawM4.boss.stopEnemySpawnsOnDeath, true);
+  assert.match(rawM4.briefing, /Petrified/);
+  assert.doesNotMatch(rawM4.briefing, /Petrifed/);
+});
+
+test("gorgon faction: Petrified Guardian, Gorgon Stalker, Petrified Sentinel and Thyria, the Gorgon Queen", () => {
+  const gorgons = data.enemies.factions.find((f) => f.id === "gorgons");
+  assert.ok(gorgons, "gorgons faction exists");
+  assert.deepEqual([...gorgons.enemyIds].sort(), ["gorgon_stalker", "petrified_guardian", "petrified_sentinel", "thyria"]);
+  const byId = new Map(data.enemies.enemies.map((e) => [e.id, e]));
+  const gd = byId.get("petrified_guardian");
+  assert.ok(gd);
+  assert.equal(gd.tier, "regular");
+  assert.equal(gd.factionId, "gorgons");
+  assert.equal(gd.stats.hp, 75);
+  assert.equal(gd.ai.profile, "heavy_melee");
+  assert.deepEqual(gd.attacks.map((a) => a.kind).sort(), ["aoe_self", "melee_arc"]);
+  const st = byId.get("gorgon_stalker");
+  assert.ok(st);
+  assert.equal(st.tier, "regular");
+  assert.equal(st.stats.hp, 42);
+  assert.equal(st.ai.profile, "ranged_kiter");
+  assert.equal(st.attacks[0].kind, "projectile");
+  assert.equal(st.attacks[0].animation, "attack_bow");
+  const se = byId.get("petrified_sentinel");
+  assert.ok(se);
+  assert.equal(se.tier, "elite");
+  assert.equal(se.stats.hp, 120);
+  assert.deepEqual(se.attacks.map((a) => a.kind).sort(), ["melee_arc", "projectile"]);
+  const th = byId.get("thyria");
+  assert.ok(th);
+  assert.equal(th.tier, "boss");
+  assert.equal(th.name, "Thyria, the Gorgon Queen");
+  assert.equal(th.factionId, "gorgons");
+  assert.equal(th.stats.hp, 2600);
+  assert.equal(th.attacks.length, 6, "Thyria has the six abilities from the Narrative Bible");
+  const kits = Object.fromEntries(th.attacks.map((a) => [a.id, a]));
+  assert.equal(kits.thyria_mirror_illusion.kind, "summon_allies");
+  assert.equal(kits.thyria_mirror_illusion.summons[0].enemyId, "gorgon_stalker");
+  assert.equal(kits.thyria_petrifying_gaze.kind, "melee_arc");
+  assert.equal(kits.thyria_serpent_strike.kind, "melee_arc");
+  assert.equal(kits.thyria_stone_curse.kind, "aoe_self");
+  assert.equal(kits.thyria_serpent_army.kind, "summon_allies");
+  assert.equal(kits.thyria_serpent_army.minPhase, 2);
+  assert.equal(kits.thyria_serpent_army.summons.length, 2);
+  assert.equal(kits.thyria_stone_prison.kind, "aoe_self");
+  assert.equal(kits.thyria_stone_prison.minPhase, 2);
+  assert.equal(th.phases.length, 2);
+  assert.equal(th.phases[1].hpAtOrBelowPercent, 50, "phase 2 at 50% HP");
+  assert.equal(th.boss.intro.cinematicId, "thyria_intro");
+  assert.equal(th.boss.intro.musicCue, "boss_thyria");
+  // Presentation-only fields (toast, name plate, clue) are stripped by the server schema: check the raw JSON.
+  const rawThy = JSON.parse(readFileSync(path.join(repoRoot, "shared", "data", "enemies.json"), "utf8")).enemies.find((e) => e.id === "thyria");
+  assert.equal(rawThy.phases[1].enterToast, "THYRIA: GORGON QUEEN");
+  assert.equal(rawThy.boss.intro.name, "THYRIA, THE GORGON QUEEN");
+  assert.equal(rawThy.boss.intro.title, "MISTRESS OF THE TEMPLE OF MIRRORS");
+  assert.equal(rawThy.boss.intro.awaitToast, "THYRIA AWAITS");
+  assert.equal(rawThy.boss.death.clueTitle, "THE EYE OF TRUTH");
+  assert.match(rawThy.boss.death.clueLine, /Skyreach Peaks/, "death clue points to Mission 5");
+});
+
+test("full Mission 4 encounter: 16 gorgon waves, Thyria boss, 4 traveller rescues and 3 mirror-beam lanes", () => {
+  const enc = data.encounters.encounters.find((e) => e.id === "m4_temple_of_mirrors");
+  assert.ok(enc, "full Mission 4 layout exists");
+  assert.equal(enc.missionId, "mission_4_temple_of_mirrors");
+  assert.equal(enc.layout, "full");
+  assert.equal(enc.default, true);
+  assert.equal(enc.width, 14200);
+  assert.equal(enc.enemyHpScale, 2);
+  assert.equal(enc.sections.length, 12);
+  assert.equal(enc.waves.length, 17);
+  const regular = enc.waves.filter((w) => w.trigger !== "boss_intro");
+  assert.equal(regular.length, 16);
+  assert.equal(regular.reduce((n, w) => n + w.spawns.length, 0), 62);
+  const kinds = new Set(regular.flatMap((w) => w.spawns.map((s) => s.enemyId)));
+  assert.deepEqual([...kinds].sort(), ["gorgon_stalker", "petrified_guardian", "petrified_sentinel"], "regular waves use only the gorgon types");
+  const counts = {};
+  for (const w of regular) for (const sp of w.spawns) counts[sp.enemyId] = (counts[sp.enemyId] || 0) + 1;
+  assert.deepEqual(counts, { petrified_guardian: 31, gorgon_stalker: 25, petrified_sentinel: 6 });
+  const bossWave = enc.waves.find((w) => w.id === "boss_spawn");
+  assert.equal(bossWave?.trigger, "boss_intro");
+  assert.equal(bossWave?.triggerX, 12860);
+  assert.equal(bossWave?.spawns[0]?.enemyId, "thyria");
+  assert.equal(enc.boss.enemyId, "thyria");
+  assert.equal(enc.boss.arenaX0, 12800);
+  assert.equal(enc.boss.arenaX1, 14200);
+  assert.equal(enc.boss.spawnX, 13460);
+  assert.equal(enc.boss.cutscene.id, "mission_4_boss_thyria", "Thyria arrival video cutscene is configured");
+  assert.equal(enc.boss.defeatCutscene.id, "mission_4_boss_defeat", "Thyria defeat video cutscene is configured");
+  assert.equal(enc.civilians.length, 4);
+  assert.equal(enc.loot.length, 10);
+  // Mirror beam lanes.
+  assert.equal(enc.hazards.length, 3);
+  const lanes = enc.hazards.map((h) => [h.id, h.x0, h.x1]);
+  assert.deepEqual(lanes, [
+    ["hall_of_mirrors_beam", 2540, 3100],
+    ["mirror_court_beam", 7940, 8300],
+    ["sun_terrace_beam", 10440, 10800],
+  ]);
+  for (const hz of enc.hazards) {
+    assert.equal(hz.kind, "mirror_beam");
+    assert.equal(hz.name, "Mirror Beam");
+    assert.ok(hz.sectionId, "lane names its section");
+    const safe = hz.periodSeconds - hz.warningSeconds - hz.activeSeconds;
+    const crossing = (hz.x1 - hz.x0) / 205;
+    assert.ok(safe >= crossing + 0.4, `${hz.id}: safe window ${safe.toFixed(2)} s fits a crossing (${crossing.toFixed(2)} s + 0.4 s)`);
+    assert.ok(hz.damage > 0 && hz.knockback > 0, `${hz.id}: deals damage and knockback`);
+    const sec = enc.sections.find((s) => s.id === hz.sectionId);
+    assert.ok(sec && hz.x0 >= sec.x0 && hz.x1 <= sec.x1, `${hz.id} sits inside its section`);
+    for (const s of enc.terrain.solids) {
+      assert.ok(!(s.x1 > hz.x0 && s.x0 < hz.x1), `${hz.id}: no solid ${s.id} blocks the lane`);
+    }
+  }
+  // Loot containers and captured travellers never sit inside a mirror-beam lane.
+  for (const hz of enc.hazards) {
+    for (const l of enc.loot) {
+      assert.ok(!(l.x >= hz.x0 && l.x <= hz.x1), `${l.id}: loot container at x ${l.x} is not inside lane ${hz.id}`);
+    }
+    for (const c of enc.civilians) {
+      assert.ok(!(c.x >= hz.x0 && c.x <= hz.x1), `${c.id}: civilian at x ${c.x} is not inside lane ${hz.id}`);
+    }
+  }
+  // Online co-op slice for Mission 4.
+  const slice = data.encounters.encounters.find((e) => e.id === "m4_mirror_slice");
+  assert.ok(slice, "Mission 4 co-op slice exists");
+  assert.equal(slice.missionId, "mission_4_temple_of_mirrors");
+  assert.equal(slice.width, 2600);
+  assert.equal(slice.sections, undefined);
+  assert.equal(slice.waves.length, 4);
+  assert.equal(slice.waves.reduce((n, w) => n + w.spawns.length, 0), 10);
+  assert.equal(slice.civilians.length, 4);
+  assert.equal(slice.loot.length, 3);
+  assert.equal(slice.hazards, undefined, "the slice has no hazard lanes");
+  const sliceKinds = new Set(slice.waves.flatMap((w) => w.spawns.map((s) => s.enemyId)));
+  assert.deepEqual([...sliceKinds].sort(), ["gorgon_stalker", "petrified_guardian", "petrified_sentinel"]);
 });
 
 test("Rusk is the 128 px bandit captain with the Phase 6 boss kit", () => {
