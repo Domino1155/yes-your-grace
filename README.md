@@ -682,6 +682,60 @@ All four hosted links now serve the undercroft pillar fix build: `index.pck` 47,
 - **Hosted copies:** see "Hosted Copies Updated — Mission 3 Cutscene Build (2026-12-24)" below.
 - Full report addendum: [PHASE_17_REPORT.md §10](docs/PHASE_17_REPORT.md).
 
+## Mission 1 and Mission 2 Play Check on Halved Enemy Health (2026-12-24)
+
+Not a numbered phase and no game change: a bot played Mission 1 and Mission 2 in the browser on the halved-health build to measure the hits to kill and the feel of the waves.
+
+- **Build and method:** production link `https://yes-your-grace-4k28nh.freebuff.site/` (enemy health halved build, `index.pck` SHA-256 `7b856fbd…`), headless Chromium 936 × 659, Templar only (170 HP, sword 18 per hit, crit 27 at 5 %, shield 60 absorb, 3 potions), no god mode, no damage change and no teleport during play. Solo start via the mission entry hook with hero `templar`, **BEGIN MISSION** click, intro cutscene skipped with `Enter`. The bot (`var/play_mission_check.mjs`) sends only real input events (move, mouse aim, LMB attack / cast, jump, dash, block, potion, ability, interact) and reads the state feed `window.__realmbreakers` (published every 0.1 s). It walks, jumps over solids, stops 120 px before a wave trigger, opens barrels / crates / chests / supply piles, drinks at ≤ 55 % HP, arms the shield (R) then casts it (LMB), dodges telegraphed attacks, blocks when cornered, and against a halberdier stays at 142 px and steps in only while the enemy recovers. No console or page errors in the runs below. A few boots failed in the sandbox with a cut-off `index.wasm` download; a fresh browser start worked each time.
+- **Hits to kill (measured from the kill records; a kill = damage ≥ HP):**
+
+| Enemy | Mission | HP | Hits to kill | Kills measured (hit counts) | With one crit | Hits at old HP (computed) |
+| --- | --- | ---: | ---: | --- | ---: | ---: |
+| Bandit Swordsman | 1 | 55 | 4 | 30: 4 ×23, 3 ×7 | 3 | 7 |
+| Bandit Archer | 1 | 40 | 3 | 18: 3 ×13, 2 ×5 | 2 | 5 |
+| Bandit Brute | 1 | 160 | 10 | 3: 10 ×3 | 10 | 20 |
+| Bandit Commander | 1 | 220 | 15 | 2: 15, 14 (2 crits) | 14 | 30 |
+| Mercenary Halberdier | 2 | 82.5 | 6 | 26: 6 ×18, 5 ×7, 4 ×1 | 5 | 11 |
+| Mercenary Crossbowman | 2 | 45 | 3 | 17: 3 ×15, 2 ×2 | 2 | 5 |
+
+  Per-hit damage against the Templar: 18 (16 on the brute; 15 on the commander and the halberdier, after enemy defence); 27 on a crit. A lethal blow is counted even when it overkills. Regular enemies die in 2–6 sword hits with the Templar, the brute in 10 and the commander in 14–15. One crit (5 %) shortens a kill by one hit. With the old health every enemy needed twice the hits (computed, right column); the old health was not played in the browser.
+- **Mission 1 waves (Templar, run `var/play_m1_full.json`, bot stopped at 298 s):**
+
+| Wave | Enemies | Clear time | Hero HP | Potions left | Hero damage | Deaths |
+| --- | --- | ---: | --- | --- | ---: | ---: |
+| forest_trail_1 | 2 swordsman, 1 archer | 13.2 s | 170 → 155 | 3 → 3 | 15 | 0 |
+| forest_trail_2 | 3 swordsman, 1 archer | 16.9 s | 155 → 136 | 3 → 2 | 87 | 0 |
+| first_captive_1 | 2 swordsman, 1 archer | 25.4 s | 136 → 98 | 2 → 2 | 38 | 0 |
+| first_captive_2 | 2 swordsman, 2 archers | 18.5 s | 120 → 138 | 2 → 1 | 50 | 0 |
+| outer_camp_1 + outer_camp_2 | 5 swordsman, 3 archers, 1 brute (pulled together, 88.0 s → 146.3 s) | 58 s | 138 → 90 | 1 → 0 | 116 | 0 |
+| outer_camp_3 | commander, 3 swordsman, 2 archers | 37.7 s | 90 → 5 | 0 → 0 | 153 | 0 |
+| ambush_1 + ambush_2 + ambush_3 | 12 enemies: 2 brutes, 1 commander, 5 swordsman, 4 archers (pulled together, 182 s → 280 s) | 98 s | 5 → 41 | 0 → 0 | 113 + 268 + 283 (windows overlap) | 6 of the 6 |
+| loot_cache_guard | 1 swordsman, 1 archer | 45.8 s | 8 → 95 | 0 → 0 | 80 | 2 (same window as above) |
+| cave_1 | 3 swordsman, 2 archers | not cleared | 95 → … | 0 | — | — |
+
+  Run totals at 298 s: 43 kills, 6 deaths (all 6 between 196.6 s and 261.6 s, in the ambush and the loot cache), 5 potions used (3 at start, 2 from containers), 734 damage taken, section 9 of 12 (`cave_hidden_path`). A separate short pilot run (`var/play_m1_pilot.json`, waves 1–3 only, 0 deaths): forest_trail_1 14.3 s / 39 damage; forest_trail_2 16.6 s / 90 damage / 1 potion; first_captive_1 12.3 s / 15 damage.
+- **Mission 2 waves (Templar, run `var/play_m2_full.json`, bot stopped at 425 s):**
+
+| Wave | Enemies | Clear time | Hero HP | Potions left | Hero damage | Deaths |
+| --- | --- | ---: | --- | --- | ---: | ---: |
+| outer_gate_1 + outer_gate_2 | 4 halberdiers, 3 crossbowmen (pulled together, 76.9 s → 144.5 s) | 68 s | 170 → 128 | 3 → 1 | 167 | 0 |
+| arrow_run_1 | 2 halberdiers, 1 crossbowman (in the arrow-volley lane 2560–3120) | 69.6 s | 128 → 38 | 1 → 0 | 266 | 2 (178.1 s, 201.4 s) |
+| training_yard_1 + training_yard_2 | 5 halberdiers, 4 crossbowmen (pulled together, 215.0 s → 319.0 s) | 104 s | 49 → 3 | 0 → 0 | 191 + 239 (windows overlap) | 3 (235.4 s, 260.5 s, 281.2 s) |
+| prison_steps_1 | 2 halberdiers, 1 crossbowman | 75.4 s | 3 → 49 | 0 → 0 | 119 | 3 (328.1 s, 357.4 s, 388.9 s) |
+| prison_steps_2 | 2 halberdiers, 2 crossbowmen | not cleared | 49 → … | 0 | — | — |
+
+  Run totals at 425 s: 23 kills, 8 deaths, 4 potions used, 848 damage taken, section 7 of 12 (`prison_steps`). Potions left: 3 at start, 1 found in a container. First Mission 2 run (`var/play_m2_run1.json`, same bot before the halberdier stand-off rule, stopped at 368 s): outer_gate_1 + outer_gate_2 cleared by 60 s with 341 + 250 damage in overlapping windows and 3 potions, hero HP 170 → 11; totals 33 kills, 14 deaths (death times 71.9 s → 364.1 s), 4 potions, at `undercroft` x 7050 with 2 crossbowmen alive. The two runs differ only in bot policy, not in game data.
+- **What the numbers say:**
+  - **Hits to kill are fair:** 3–4 sword hits for a bandit swordsman, 2–3 for an archer or crossbowman, 5–6 for a halberdier. A regular enemy dies in 1.7–3.3 s of swings (0.55 s per swing). The brute (10 hits, 5.5 s) and the commander (14–15 hits, ~8 s) take a sustained fight.
+  - **Waves of 3–5 enemies feel right:** 13–17 s and 15–87 damage for the first two forest waves; 12–25 s and 15–38 damage for `first_captive`; 9 enemies (with a brute) in 58 s for 116 damage and 1 potion; Mission 2 outer gate (7 enemies in two waves) 68 s, 2 potions, no deaths; `loot_cache_guard` (2 enemies) 46 s and 80 damage.
+  - **Hot spots stay harsh for a solo Templar even at half health:**
+    - `outer_camp_3` (commander + 5) took 153 damage (90 → 5 HP) right before the ambushes → the hero entered the ambush at 5 HP with no potions.
+    - Mission 1 ambush: `ambush_1` + `ambush_2` + `ambush_3` (12 enemies) trigger within 21 s of each other (trigger lines 310 px apart, spawns 580–800 px ahead), so the hero meets them as one group. 6 deaths in 80 s; each death respawns the hero at 60 HP (35 %) with no potion refill.
+    - Mission 2 from `arrow_run` on: halberdiers out-reach the sword (thrust 112 px, sweep 124 px against sword 84 px) and hit for 17 / 21 (13 / 16 after the Templar's 25 % armour). Groups of 6–7 (3 halberdiers + 2 crossbowmen + leftovers) cost 190–270 damage each; after a respawn the hero (60 HP, no potion refill) died again within 19–42 s (intervals between the 8 deaths: 20.7–46.9 s, respawn 4.5 s; 7 respawns): a death loop, not a single-enemy problem.
+  - **Effect of the halving:** half the hits per enemy = half the enemy attack cycles per fight. With the old health every regular enemy would take 5–11 hits (right column of the table), twice the exposure measured here. No game data or balance value was changed in this check.
+- **Bug found, not fixed: respawn inside the cave deck (Mission 1, `cave_hidden_path`).** In an earlier run of the same bot (run 4, its JSON was overwritten by run 5) the hero died on the raised `cave_deck` and respawned stuck. Cause in `client/src/mission/mission.gd`: line 2562 stores `_last_safe_pos = hero.position` whenever the hero is on the ground (also on top of the deck, y 272); `_respawn_hero()` (line 2616) puts the hero at `Vector2(_last_safe_pos.x, ground_y)` (line 2621) = y 320. The solid `cave_deck` fills x 10120–10200 up to y 272 between `cave_stairs` (ends x 10120) and `cave_stairs_down` (starts x 10200), so the hero appears inside the deck column, 48 px below its top; the jump apex is 45.3 px. The bot stayed at x 10188–10190, y 320 for more than 30 s (jump and walk both fail) and was shot by archers from x 10371 → death loop. Not related to the enemy health change. Not fixed (not asked for).
+- **Not checked:** no human play-test; one hero only (Templar); the Mission 1 boss (Rusk) and the Mission 2 boss (Kael Vorn) were not reached and neither mission was finished by the bot; Mission 3 and co-op were not played; the bot does not rescue civilians (40 % potion reward), so its potion supply is lower than a human player's. The interface was seen only in screenshots (`var/play_shots/…`): `m1_pilot_01_first_fight.png`, `m1_pilot_02_big_wave.png`, `m1_full_03_low_hp.png`, `m2_full_01_first_fight.png` and `m2_full_03_big_wave.png` were viewed by eye; the others were not. Files: `var/play_mission_check.mjs` (bot, 6 browser starts on a boot failure), `var/play_report.py` (summary), data `var/play_m1_pilot.json`, `var/play_m1_full.json`, `var/play_m2_pilot.json`, `var/play_m2_pilot2.json`, `var/play_m2_run1.json`, `var/play_m2_full.json`; logs in `/tmp` (not tracked).
+
 ## Hosted Copies Updated — Enemy Health Halved Build (2026-12-24)
 
 All four hosted links now serve the enemy health build: `index.pck` 45,326,116 bytes, SHA-256 `7b856fbdb1f05259caf88f1a54bad20dd6dadd26d124624fdc13901ee3166a53` (same as the local export); engine files unchanged (`index.wasm` 32,012,415 bytes, SHA-256 `ff9a6dd128625680e56144c68144397c3ae8118f7b4af23ade85e5adee4446e0`).
