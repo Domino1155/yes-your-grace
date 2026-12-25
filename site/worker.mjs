@@ -5,7 +5,10 @@
 // pck/index.pck.0, .1, ...) to stay under the 25 MiB per-file site limit; this
 // worker joins them into /index.wasm and /index.pck. The chunk list is found
 // at request time (chunk 0, 1, 2, ... until one is missing), so a build with
-// more chunks (for example a 3-chunk Mission 3 pck) is served in full.
+// more chunks (for example a 4-chunk Mission 4 pck) is served in full.
+// Chunks are fetched one at a time while the response streams: fetching all
+// chunks up front left later response bodies idle, and the platform dropped
+// them before they were read, which cut /index.pck short without an error.
 //
 // Phase 10:
 //  - GET /healthz returns a small JSON status (basic uptime monitoring).
@@ -61,44 +64,54 @@ async function serveChunks(request, env, url, base, contentType, label) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method Not Allowed", { status: 405 });
   }
-  // Chunk list: base.0, base.1, ... until the first missing chunk.
-  const parts = [];
+  // Chunk list: base.0, base.1, ... until the first missing chunk. HEAD
+  // requests only find the count; no response bodies are held open.
+  const partUrls = [];
   for (let i = 0; i < MAX_CHUNKS; i += 1) {
-    const part = await env.ASSETS.fetch(new URL(`/${base}.${i}`, url).toString());
-    if (!part.ok) {
-      if (i === 0) return new Response(`${label} chunk missing`, { status: 502 });
-      break;
-    }
-    parts.push(part);
+    const partUrl = new URL(`/${base}.${i}`, url).toString();
+    const part = await env.ASSETS.fetch(partUrl, { method: "HEAD" });
+    if (!part.ok) break;
+    partUrls.push(partUrl);
   }
-  const total = parts.reduce((sum, part) => sum + Number(part.headers.get("Content-Length") || 0), 0);
+  if (partUrls.length === 0) return new Response(`${label} chunk missing`, { status: 502 });
   const headers = {
     "Content-Type": contentType,
-    "Content-Length": String(total),
     "Cache-Control": "no-cache",
     "X-Content-Type-Options": "nosniff",
   };
   if (request.method === "HEAD") {
     return new Response(null, { status: 200, headers });
   }
-  const readers = parts.map((part) => part.body.getReader());
-  let current = 0;
+  let next = 0;
+  let reader = null;
   const body = new ReadableStream({
     async pull(controller) {
-      while (current < readers.length) {
-        const { done, value } = await readers[current].read();
-        if (!done) {
-          controller.enqueue(value);
-          return;
+      for (;;) {
+        if (!reader) {
+          if (next >= partUrls.length) {
+            controller.close();
+            return;
+          }
+          const partIndex = next;
+          next += 1;
+          const part = await env.ASSETS.fetch(partUrls[partIndex]);
+          if (!part.ok || !part.body) {
+            controller.error(new Error(`${label} chunk ${partIndex} failed (${part.status})`));
+            return;
+          }
+          reader = part.body.getReader();
         }
-        current += 1;
+        const { done, value } = await reader.read();
+        if (done) {
+          reader = null;
+          continue;
+        }
+        controller.enqueue(value);
+        return;
       }
-      controller.close();
     },
-    cancel() {
-      for (const reader of readers) {
-        reader.cancel().catch(() => {});
-      }
+    cancel(reason) {
+      if (reader) reader.cancel(reason).catch(() => {});
     },
   });
   return new Response(body, { status: 200, headers });
