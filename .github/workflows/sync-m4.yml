@@ -1,0 +1,38 @@
+name: Sync Mission 4 cutscene build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Download, verify and unpack the bundle
+        run: |
+          set -euo pipefail
+          BASE="https://yes-your-grace-data-t3ogqi-preview.freebuff.site/data"
+          mkdir -p /tmp/m4sync
+          for p in M4SYNC.part-00.bin M4SYNC.part-01.bin M4SYNC.part-02.bin M4SYNC.part-03.bin M4SYNC.part-04.bin; do
+            curl -fsSL --retry 5 --retry-delay 3 "$BASE/$p" -o "/tmp/m4sync/$p"
+          done
+          cat /tmp/m4sync/M4SYNC.part-00.bin /tmp/m4sync/M4SYNC.part-01.bin /tmp/m4sync/M4SYNC.part-02.bin /tmp/m4sync/M4SYNC.part-03.bin /tmp/m4sync/M4SYNC.part-04.bin > /tmp/m4sync.zip
+          echo "7f618199797e0cc14e47b4355f149e105e9306dfaf51903d7b8f6b3424d9de4f  /tmp/m4sync.zip" | sha256sum -c -
+          unzip -o -q /tmp/m4sync.zip -d .
+      - name: Commit and push to main
+        run: |
+          set -euo pipefail
+          git status --porcelain | head -50
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat | tail -5
+          git commit -m "Mission 4 cutscene build: data, art, tests and docs"
+          git push origin HEAD:main
